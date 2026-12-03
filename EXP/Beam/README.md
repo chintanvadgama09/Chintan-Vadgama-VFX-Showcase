@@ -41,7 +41,7 @@ Tips:
 
 ## If she can't connect (rare)
 
-Most home and mobile networks connect directly. On very strict networks (some carriers or office Wi-Fi), WebRTC needs a **TURN relay**:
+Most home and mobile networks connect directly. Carrier-grade NAT (common on Jio/Airtel mobile data, JioFi and AirFiber), phone hotspots and office Wi-Fi often block that. When it happens, the phone shows **"Can't reach … directly"** and your PC shows a warning toast. Then WebRTC needs a **TURN relay**:
 
 1. Make a free account at metered.ca (Open Relay: 20 GB/month free).
 2. Copy your credentials API URL (looks like `https://<app>.metered.live/api/v1/turn/credentials?apiKey=…`).

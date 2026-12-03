@@ -569,8 +569,26 @@
     function send(v, msg) { try { if (v.conn && v.conn.open) v.conn.send(msg); } catch (e) { /* noop */ } }
     function broadcast(msg, except) { st.viewers.forEach(v => { if (v !== except) send(v, msg); }); }
 
+    // A viewer reached us through signaling but the P2P link never opened:
+    // almost always NAT / CGNAT / firewall, fixable only with a TURN relay.
+    function warnStalled() {
+      const now = Date.now();
+      if (now - (st.lastStallWarn || 0) < 60000) return;
+      st.lastStallWarn = now;
+      const hasTurn = st.turnIce.length > 0 || !!(S.turnUrl && S.turnUser && S.turnPass);
+      toast(hasTurn
+        ? '⚠ A viewer found your link but could not connect, even with your TURN relay. Double-check the TURN details.'
+        : '⚠ A viewer found your link, but your networks block a direct connection. Add a free TURN relay under “Connection & advanced”.', 'bad', 12000);
+      const adv = $('details.adv');
+      if (adv) { adv.open = true; adv.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+      flashTitle('⚠️');
+    }
+
     function onConn(conn) {
+      const stall = setTimeout(() => { if (!conn.open) warnStalled(); }, 12000);
+      conn.on('close', () => clearTimeout(stall));
       conn.on('open', () => {
+        clearTimeout(stall);
         let v = st.viewers.get(conn.peer);
         if (v && v.conn !== conn) { const oc = v.conn; v.conn = conn; try { oc.close(); } catch (e) { /* noop */ } }
         if (!v) {
@@ -1120,9 +1138,9 @@
       el.stateTitle.textContent = title;
       el.stateText.textContent = text || '';
       el.join.hidden = mode !== 'join';
-      el.retry.hidden = !['waitingHost', 'ended', 'error'].includes(mode);
+      el.retry.hidden = !['waitingHost', 'blocked', 'ended', 'error'].includes(mode);
       el.retry.textContent = mode === 'ended' ? 'Rejoin' : 'Try again now';
-      const spin = ['connecting', 'waitingHost', 'waitingShare'].includes(mode);
+      const spin = ['connecting', 'waitingHost', 'waitingShare', 'blocked'].includes(mode);
       el.spinner.hidden = !spin;
       el.stateIcon.hidden = spin;
       showControls();
@@ -1227,12 +1245,31 @@
       catch (e) { conn = null; }
       if (!conn) { scheduleConnect(2000); return; }
       st.conn = conn;
+      let opened = false;
+      if (!st.mediaOk && st.mode === 'connecting' && !st.failN) {
+        setState('connecting', 'Connecting…', `Opening a direct link to ${who() || 'the host'}…`);
+      }
+      // Signaling reached the host (no peer-unavailable) but the P2P link
+      // never opened: NAT / firewall. Say so instead of spinning forever.
+      const failed = () => {
+        st.failN = (st.failN || 0) + 1;
+        if (!st.mediaOk && !st.kicked) {
+          setStatus('bad', 'Can\'t connect');
+          setState('blocked', `Can't reach ${who() || 'the host'} directly`,
+            'Your networks are blocking a direct connection. Still retrying… Try switching your phone between Wi-Fi and mobile data, or ask them to add a TURN relay in Beam → Connection & advanced.');
+        }
+      };
       const timeout = setTimeout(() => {
-        if (st.conn === conn && !conn.open) { st.conn = null; try { conn.close(); } catch (e) { /* noop */ } scheduleConnect(300); }
+        if (st.conn === conn && !conn.open) {
+          st.conn = null; try { conn.close(); } catch (e) { /* noop */ }
+          failed();
+          scheduleConnect(300);
+        }
       }, 15000);
       conn.on('open', () => {
         clearTimeout(timeout);
         if (st.conn !== conn) return;
+        opened = true; st.failN = 0;
         conn.send({ type: 'join' });
         refresh();
         armNoStream();
@@ -1243,7 +1280,8 @@
         if (st.conn !== conn) return;
         st.conn = null;
         if (st.kicked) return;
-        if (!st.mediaOk) { setStatus('warn', 'Reconnecting'); setState('connecting', 'Reconnecting…', 'Hang tight, getting you back in.'); }
+        if (!opened) failed();
+        else if (!st.mediaOk) { setStatus('warn', 'Reconnecting'); setState('connecting', 'Reconnecting…', 'Hang tight, getting you back in.'); }
         scheduleConnect(1200);
       });
       conn.on('error', () => { /* close follows */ });
@@ -1539,7 +1577,7 @@
     }
 
     function fullReconnect() {
-      st.kicked = false;
+      st.kicked = false; st.failN = 0;
       teardown();
       setStatus('warn', 'Connecting');
       setState('connecting', 'Connecting…', 'Reaching the stream…');
