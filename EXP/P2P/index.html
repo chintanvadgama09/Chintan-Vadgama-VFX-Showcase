@@ -614,7 +614,10 @@
       <div id="viewer-overlay" class="absolute inset-0 bg-obsidian/90 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center z-30">
         <div id="viewer-spinner" class="w-10 h-10 rounded-full border-2 border-accent/30 border-t-accent animate-spin mb-4"></div>
         <h2 id="viewer-status-title" class="text-lg font-semibold text-white mb-1.5">Connecting to PC...</h2>
-        <p id="viewer-status-sub" class="text-xs text-[#a1a1aa] max-w-xs mb-6">Establishing direct P2P WebRTC connection.</p>
+        <p id="viewer-status-sub" class="text-xs text-[#a1a1aa] max-w-xs mb-3">Establishing direct P2P WebRTC connection.</p>
+        <div id="viewer-diag-step" class="px-3 py-1 rounded-full bg-panel border hairline text-[11px] font-mono text-accent mb-5 max-w-xs truncate">
+          Initializing...
+        </div>
         <div class="flex items-center gap-3">
           <button id="btn-viewer-retry" class="hidden px-5 py-2.5 rounded-xl bg-accent hover:bg-accentHover text-white text-xs font-medium transition">
             Reconnect
@@ -623,6 +626,11 @@
             Leave
           </button>
         </div>
+        <details class="mt-5 w-full max-w-xs text-left">
+          <summary class="text-[11px] text-[#71717a] hover:text-[#a1a1aa] cursor-pointer text-center select-none">Connection Details</summary>
+          <div id="viewer-diag-log" class="mt-2 bg-black/70 border hairline rounded-xl p-2.5 max-h-28 overflow-y-auto font-mono text-[10px] text-[#a1a1aa] space-y-1"></div>
+        </details>
+      </div>
       </div>
 
       <!-- Friendly Centered Unmute Pill (iOS / Android Autoplay) -->
@@ -843,6 +851,7 @@
       let hostPeer = null;
       let hostDataConns = new Map(); // viewerPeerId -> DataConnection
       let hostMediaCalls = new Map(); // viewerPeerId -> MediaConnection
+      let hostCallTimestamps = new Map(); // viewerPeerId -> last call timestamp (dedupe)
       let displayStream = null;
       let micStream = null;
       let testCanvasTimer = null;
@@ -877,6 +886,9 @@
       let viewerMediaCall = null;
       let viewerTargetCode = null;
       let viewerStatsInterval = null;
+      let viewerConnectWatchdog = null;
+      let viewerReadyInterval = null;
+      let viewerHasStream = false;
       let lastBytesRecv = 0;
       let lastRecvTime = 0;
       let wakeLock = null;
@@ -1027,7 +1039,94 @@
           : isHttp
             ? `${window.location.origin}${window.location.pathname}`
             : 'https://your-beamcast-url.com/';
-        return `${base}?watch=${roomCode}&sig=${signalingEngine}`;
+        const qs = new URLSearchParams({ watch: roomCode, sig: signalingEngine });
+        if (cfg.turnUrl.trim()) {
+          qs.set('turn', cfg.turnUrl.trim());
+          if (cfg.turnUser.trim()) qs.set('tu', cfg.turnUser.trim());
+          if (cfg.turnPass.trim()) qs.set('tp', cfg.turnPass.trim());
+        }
+        return `${base}?${qs.toString()}`;
+      }
+
+      function getIceServers() {
+        const list = [...DEFAULT_STUN];
+        if (cfg.turnUrl.trim()) {
+          const entry = { urls: cfg.turnUrl.trim() };
+          if (cfg.turnUser.trim()) entry.username = cfg.turnUser.trim();
+          if (cfg.turnPass.trim()) entry.credential = cfg.turnPass.trim();
+          list.push(entry);
+        }
+        return list;
+      }
+
+      function getPeerJsOptions() {
+        // Always enforce TLS on PeerJS Cloud (fixes hangs on file:// and http:// origins)
+        return {
+          host: '0.peerjs.com',
+          port: 443,
+          path: '/',
+          secure: true,
+          pingInterval: 5000,
+          debug: 1,
+          config: {
+            iceServers: getIceServers(),
+            iceCandidatePoolSize: 10
+          }
+        };
+      }
+
+      function transformSdp(sdp) {
+        try {
+          if (!sdp || typeof sdp !== 'string') return sdp;
+          const lines = sdp.split('\r\n');
+          let opusPt = null;
+          for (const l of lines) {
+            const m = l.match(/^a=rtpmap:(\d+)\s+opus\/48000/i);
+            if (m) { opusPt = m[1]; break; }
+          }
+          if (!opusPt) return sdp;
+
+          const maxAvg = cfg.audioBitrate * 1000;
+          const st = cfg.stereo ? '1' : '0';
+          let found = false;
+          const next = lines.map((l) => {
+            if (l.startsWith(`a=fmtp:${opusPt} `)) {
+              found = true;
+              const existingParams = l
+                .slice(`a=fmtp:${opusPt} `.length)
+                .split(';')
+                .map((s) => s.trim())
+                .filter((s) => s && !/^(maxaveragebitrate|stereo|sprop-stereo)=/i.test(s));
+              existingParams.push(`stereo=${st}`, `sprop-stereo=${st}`, `maxaveragebitrate=${maxAvg}`);
+              return `a=fmtp:${opusPt} ${existingParams.join(';')}`;
+            }
+            return l;
+          });
+          if (!found) {
+            const idx = next.findIndex((l) => l.startsWith(`a=rtpmap:${opusPt} `));
+            if (idx !== -1) {
+              next.splice(idx + 1, 0, `a=fmtp:${opusPt} minptime=10;useinbandfec=1;stereo=${st};sprop-stereo=${st};maxaveragebitrate=${maxAvg}`);
+            }
+          }
+          return next.join('\r\n');
+        } catch (err) {
+          console.warn('SDP transform skipped:', err);
+          return sdp;
+        }
+      }
+
+      function logViewerDiag(msg, stepLabel = null) {
+        if (stepLabel) {
+          const stepEl = $('viewer-diag-step');
+          if (stepEl) stepEl.textContent = stepLabel;
+        }
+        const logEl = $('viewer-diag-log');
+        if (!logEl) return;
+        const row = document.createElement('div');
+        const ts = new Date().toLocaleTimeString([], { hour12: false, minute: '2-digit', second: '2-digit' });
+        row.textContent = `[${ts}] ${msg}`;
+        logEl.appendChild(row);
+        logEl.scrollTop = logEl.scrollHeight;
       }
 
       function getIceServers() {
@@ -1173,10 +1272,7 @@
         setSignalingBadge('connecting', 'Connecting · Cloud P2P');
 
         try {
-          hostPeer = new Peer(peerId, {
-            debug: 0,
-            config: { iceServers: getIceServers() }
-          });
+          hostPeer = new Peer(peerId, getPeerJsOptions());
         } catch (err) {
           wsRestricted = true;
           signalingEngine = 'local';
@@ -1210,17 +1306,32 @@
 
         // Incoming DataConnection from a Phone Viewer
         hostPeer.on('connection', (conn) => {
-          conn.on('open', () => {
+          let openedHandled = false;
+          const onConnOpen = () => {
+            if (openedHandled) return;
+            openedHandled = true;
             hostDataConns.set(conn.peer, conn);
             updateViewersUI();
             // Send current status metadata
-            conn.send({
-              type: 'host-meta',
-              streaming: Boolean(outgoingStream),
-              paused: isVideoPaused,
-              profile: cfg.profileId
-            });
-          });
+            try {
+              conn.send({
+                type: 'host-meta',
+                streaming: Boolean(outgoingStream),
+                paused: isVideoPaused,
+                profile: cfg.profileId
+              });
+            } catch (e) {}
+            // Proactively start media call if stream is already live (eliminates viewer-ready race)
+            if (outgoingStream) {
+              callViewer(conn.peer);
+            }
+          };
+
+          if (conn.open) {
+            onConnOpen();
+          } else {
+            conn.on('open', onConnOpen);
+          }
 
           conn.on('data', (msg) => {
             if (!msg || typeof msg !== 'object') return;
@@ -1228,6 +1339,10 @@
               const vId = msg.peerId || conn.peer;
               if (outgoingStream) {
                 callViewer(vId);
+              } else {
+                try {
+                  conn.send({ type: 'host-meta', streaming: false, paused: false, profile: cfg.profileId });
+                } catch (e) {}
               }
             } else if (msg.type === 'reaction') {
               spawnReaction('host-reactions-layer', msg.value);
@@ -1245,16 +1360,28 @@
 
           conn.on('close', () => {
             hostDataConns.delete(conn.peer);
+            hostCallTimestamps.delete(conn.peer);
             const c = hostMediaCalls.get(conn.peer);
             if (c) { c.close(); hostMediaCalls.delete(conn.peer); }
             updateViewersUI();
           });
+
+          conn.on('error', (err) => {
+            console.warn('Host data connection error:', err);
+          });
         });
       }
 
-      function callViewer(viewerPeerId) {
+      function callViewer(viewerPeerId, force = false) {
         if (!hostPeer || !outgoingStream) return;
+        const now = Date.now();
+        const lastCall = hostCallTimestamps.get(viewerPeerId) || 0;
         const existing = hostMediaCalls.get(viewerPeerId);
+        // Prevent duplicate simultaneous calls from conn.open + viewer-ready firing back-to-back
+        if (!force && existing && existing.open && now - lastCall < 3000) return;
+        if (!force && existing && now - lastCall < 1800) return;
+
+        hostCallTimestamps.set(viewerPeerId, now);
         if (existing) existing.close();
 
         const call = hostPeer.call(viewerPeerId, outgoingStream, {
@@ -1270,112 +1397,19 @@
         startHostStatsLoop();
 
         call.on('close', () => {
-          hostMediaCalls.delete(viewerPeerId);
-          updateViewersUI();
-        });
-        call.on('error', () => {
-          hostMediaCalls.delete(viewerPeerId);
-          updateViewersUI();
-        });
-      }
-
-      function broadcastData(payload) {
-        hostDataConns.forEach((conn) => {
-          if (conn.open) conn.send(payload);
-        });
-        if (loopbackHostDC && loopbackHostDC.readyState === 'open') {
-          loopbackHostDC.send(JSON.stringify(payload));
-        }
-      }
-
-      function updateViewersUI() {
-        const loopbackCount = loopbackHostPC && loopbackHostPC.connectionState !== 'closed' ? 1 : 0;
-        const count = hostDataConns.size + loopbackCount;
-        $('host-viewer-count').textContent = `${count} viewer${count === 1 ? '' : 's'}`;
-        $('host-viewer-dot').className = count > 0
-          ? 'w-2 h-2 rounded-full bg-live'
-          : 'w-2 h-2 rounded-full bg-[#52525b]';
-
-        const list = $('host-viewers-list');
-        if (count === 0) {
-          list.innerHTML = '<div class="text-[#71717a]">No viewers connected yet.</div>';
-          return;
-        }
-        list.innerHTML = '';
-        if (loopbackCount) {
-          const row = document.createElement('div');
-          row.className = 'flex items-center justify-between bg-obsidian border hairline rounded-lg px-2.5 py-1.5';
-          row.innerHTML = `
-            <div class="flex items-center gap-2 min-w-0">
-              <span class="w-1.5 h-1.5 rounded-full bg-live shrink-0"></span>
-              <span class="text-white truncate">Local Phone Preview</span>
-            </div>
-            <span class="text-[10px] text-accent font-mono">Loopback</span>
-          `;
-          list.appendChild(row);
-        }
-        let idx = 1;
-        hostDataConns.forEach((conn, peerId) => {
-          const row = document.createElement('div');
-          row.className = 'flex items-center justify-between bg-obsidian border hairline rounded-lg px-2.5 py-1.5';
-          row.innerHTML = `
-            <div class="flex items-center gap-2 min-w-0">
-              <span class="w-1.5 h-1.5 rounded-full bg-live shrink-0"></span>
-              <span class="text-white truncate">Phone Viewer #${idx++}</span>
-            </div>
-            <button data-kick="${peerId}" class="text-[10px] text-red-400 hover:text-red-300 font-medium px-2 py-0.5 rounded bg-red-500/10">Kick</button>
-          `;
-          row.querySelector('[data-kick]').addEventListener('click', () => {
-            const c = hostMediaCalls.get(peerId);
-            if (c) c.close();
-            conn.close();
-            hostDataConns.delete(peerId);
-            hostMediaCalls.delete(peerId);
+          if (hostMediaCalls.get(viewerPeerId) === call) {
+            hostMediaCalls.delete(viewerPeerId);
             updateViewersUI();
-            showToast('Viewer disconnected', 'info');
-          });
-          list.appendChild(row);
+          }
+        });
+        call.on('error', (err) => {
+          console.warn('Host media call error:', err);
+          if (hostMediaCalls.get(viewerPeerId) === call) {
+            hostMediaCalls.delete(viewerPeerId);
+            updateViewersUI();
+          }
         });
       }
-
-      // =======================================================================
-      // 6. BULLETPROOF SCREEN CAPTURE, TEST STREAM & WEB AUDIO MIXER
-      // =======================================================================
-      async function startScreenCapture() {
-        // Call getDisplayMedia DIRECTLY inside click handler to preserve user gesture!
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-          showToast('Screen capture is not supported in this browser. Try "Camera / Test Stream".', 'error');
-          return;
-        }
-
-        const videoConstraints = {
-          frameRate: { ideal: cfg.fps, max: 60 }
-        };
-        if (cfg.resolution !== 'native') {
-          const h = parseInt(cfg.resolution, 10);
-          videoConstraints.height = { ideal: h };
-          videoConstraints.width = { ideal: Math.round((h * 16) / 9) };
-        }
-
-        try {
-          const stream = await navigator.mediaDevices.getDisplayMedia({
-            video: videoConstraints,
-            audio: {
-              echoCancellation: false,
-              noiseSuppression: false,
-              autoGainControl: false
-            }
-          });
-          await attachCapturedStream(stream, 'Screen / Tab');
-        } catch (err) {
-          if (err.name === 'NotAllowedError') {
-            showToast('Screen share cancelled or blocked by iframe permissions. Try standalone tab or "Camera / Test Stream".', 'warn');
-          } else {
-            showToast(`Screen capture failed: ${err.message}`, 'error');
-          }
-        }
-      }
-
       async function startCameraOrTestStream() {
         // Try camera first, fallback to animated Canvas test stream
         try {
@@ -1385,579 +1419,43 @@
           });
           await attachCapturedStream(stream, 'Camera');
         } catch (e) {
-          // Animated synthetic canvas test stream (always works!)
-          const canvas = document.createElement('canvas');
-          canvas.width = 1280;
-          canvas.height = 720;
-          const ctx = canvas.getContext('2d');
-          let frame = 0;
-          if (testCanvasTimer) clearInterval(testCanvasTimer);
-          testCanvasTimer = setInterval(() => {
-            frame++;
-            const grad = ctx.createLinearGradient(0, 0, 1280, 720);
-            grad.addColorStop(0, '#09090b');
-            grad.addColorStop(1, '#1e1b4b');
-            ctx.fillStyle = grad;
-            ctx.fillRect(0, 0, 1280, 720);
-
-            const cx = 640 + Math.sin(frame * 0.04) * 280;
-            const cy = 360 + Math.cos(frame * 0.03) * 140;
-            ctx.beginPath();
-            ctx.arc(cx, cy, 46, 0, Math.PI * 2);
-            ctx.fillStyle = '#6366f1';
-            ctx.fill();
-
-            ctx.fillStyle = '#f4f4f5';
-            ctx.font = '600 42px Inter, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.fillText('BeamCast P2P Test Stream', 640, 320);
-            ctx.fillStyle = '#10b981';
-            ctx.font = '500 26px JetBrains Mono, monospace';
-            ctx.fillText(`ROOM: ${roomCode}  ·  ${new Date().toLocaleTimeString()}`, 640, 385);
-          }, 33);
-
-          const stream = canvas.captureStream(30);
-          await attachCapturedStream(stream, 'Test Stream');
+          await attachCapturedStream(createSyntheticTestStream(), 'Test Stream');
         }
       }
 
-      async function attachCapturedStream(newStream, label) {
-        if (displayStream) {
-          displayStream.getTracks().forEach((t) => t.stop());
-        }
-        displayStream = newStream;
-        const vTrack = displayStream.getVideoTracks()[0];
-        if (vTrack) {
-          if ('contentHint' in vTrack) vTrack.contentHint = cfg.contentHint;
-          vTrack.onended = () => stopLocalCapture();
-        }
+      function createSyntheticTestStream() {
+        // Instant animated canvas stream (never blocks on camera permission prompts)
+        const canvas = document.createElement('canvas');
+        canvas.width = 1280;
+        canvas.height = 720;
+        const ctx = canvas.getContext('2d');
+        let frame = 0;
+        if (testCanvasTimer) clearInterval(testCanvasTimer);
+        testCanvasTimer = setInterval(() => {
+          frame++;
+          const grad = ctx.createLinearGradient(0, 0, 1280, 720);
+          grad.addColorStop(0, '#09090b');
+          grad.addColorStop(1, '#1e1b4b');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, 1280, 720);
 
-        await buildOutgoingStream();
+          const cx = 640 + Math.sin(frame * 0.04) * 280;
+          const cy = 360 + Math.cos(frame * 0.03) * 140;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 46, 0, Math.PI * 2);
+          ctx.fillStyle = '#6366f1';
+          ctx.fill();
 
-        // Update local preview
-        const preview = $('host-preview-video');
-        preview.srcObject = new MediaStream([vTrack]);
-        preview.classList.remove('hidden');
-        $('host-standby').classList.add('hidden');
-        $('host-paused-overlay').classList.add('hidden');
-        isVideoPaused = false;
-        isAudioMuted = false;
+          ctx.fillStyle = '#f4f4f5';
+          ctx.font = '600 42px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('BeamCast P2P Test Stream', 640, 320);
+          ctx.fillStyle = '#10b981';
+          ctx.font = '500 26px JetBrains Mono, monospace';
+          ctx.fillText(`ROOM: ${roomCode}  ·  ${new Date().toLocaleTimeString()}`, 640, 385);
+        }, 33);
 
-        // Enable controls
-        $('label-share-dock').textContent = 'Switch Source';
-        $('btn-pause-video').disabled = false;
-        $('btn-pause-video').textContent = 'Pause Video';
-        $('btn-mute-audio').disabled = false;
-        $('btn-mute-audio').textContent = 'Mute Audio';
-        $('btn-stop-capture').disabled = false;
-
-        $('host-live-dot').className = 'w-2 h-2 rounded-full bg-live animate-pulse';
-        $('host-live-label').textContent = 'LIVE';
-        $('host-live-badge').classList.add('text-live', 'border-live/40');
-        $('host-hud-stats').classList.remove('hidden');
-        $('host-hud-stats').classList.add('flex');
-
-        // Push tracks seamlessly to already-connected viewers, or call waiting viewers
-        broadcastData({ type: 'host-meta', streaming: true, paused: false, profile: cfg.profileId });
-        hostDataConns.forEach((conn, viewerId) => {
-          const existingCall = hostMediaCalls.get(viewerId);
-          if (existingCall && existingCall.peerConnection) {
-            const senders = existingCall.peerConnection.getSenders();
-            const vSender = senders.find((s) => s.track && s.track.kind === 'video');
-            const aSender = senders.find((s) => s.track && s.track.kind === 'audio');
-            const outV = outgoingStream.getVideoTracks()[0];
-            const outA = outgoingStream.getAudioTracks()[0];
-            if (vSender && outV) {
-              vSender.replaceTrack(outV).catch(() => callViewer(viewerId));
-              if (aSender && outA) aSender.replaceTrack(outA).catch(() => {});
-            } else {
-              callViewer(viewerId);
-            }
-          } else {
-            callViewer(viewerId);
-          }
-        });
-
-        await applyLiveEncodingParams();
-        showToast(`${label} is now live!`, 'success');
-      }
-
-      async function buildOutgoingStream() {
-        const tracks = [];
-        const vTrack = displayStream ? displayStream.getVideoTracks()[0] : null;
-        if (vTrack) tracks.push(vTrack);
-
-        const sysAudioTracks = displayStream ? displayStream.getAudioTracks() : [];
-        const hasSys = sysAudioTracks.length > 0;
-
-        // Use Web Audio API mixer whenever we have system audio or mic enabled
-        if (hasSys || cfg.mixMic) {
-          try {
-            if (cfg.mixMic && !micStream) {
-              micStream = await navigator.mediaDevices.getUserMedia({
-                audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-              });
-            }
-            if (!cfg.mixMic && micStream) {
-              micStream.getTracks().forEach((t) => t.stop());
-              micStream = null;
-            }
-
-            if (audioCtx) await audioCtx.close().catch(() => {});
-            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-            if (audioCtx.state === 'suspended') await audioCtx.resume();
-            mixedAudioDest = audioCtx.createMediaStreamDestination();
-
-            if (hasSys) {
-              const sysSrc = audioCtx.createMediaStreamSource(new MediaStream([sysAudioTracks[0]]));
-              sysGainNode = audioCtx.createGain();
-              sysGainNode.gain.value = isSysMuted ? 0 : cfg.sysVol / 100;
-              sysSrc.connect(sysGainNode).connect(mixedAudioDest);
-            }
-            if (cfg.mixMic && micStream) {
-              const micSrc = audioCtx.createMediaStreamSource(micStream);
-              micGainNode = audioCtx.createGain();
-              micGainNode.gain.value = isMicMuted ? 0 : cfg.micVol / 100;
-              micSrc.connect(micGainNode).connect(mixedAudioDest);
-            }
-
-            const mixedTrack = mixedAudioDest.stream.getAudioTracks()[0];
-            if (mixedTrack) {
-              mixedTrack.enabled = !isAudioMuted;
-              tracks.push(mixedTrack);
-            }
-          } catch (err) {
-            console.warn('Audio mixer fallback:', err);
-            if (hasSys) tracks.push(sysAudioTracks[0]);
-          }
-        }
-
-        outgoingStream = new MediaStream(tracks);
-
-        // Replace audio track on active calls if audio changed mid-stream
-        const newAudio = outgoingStream.getAudioTracks()[0];
-        if (newAudio) {
-          hostMediaCalls.forEach((call) => {
-            const pc = call.peerConnection;
-            if (!pc) return;
-            const aSender = pc.getSenders().find((s) => s.track && s.track.kind === 'audio');
-            if (aSender) aSender.replaceTrack(newAudio).catch(() => {});
-          });
-        }
-      }
-
-      function stopLocalCapture() {
-        if (testCanvasTimer) { clearInterval(testCanvasTimer); testCanvasTimer = null; }
-        if (displayStream) {
-          displayStream.getTracks().forEach((t) => t.stop());
-          displayStream = null;
-        }
-        outgoingStream = null;
-        $('host-preview-video').srcObject = null;
-        $('host-preview-video').classList.add('hidden');
-        $('host-standby').classList.remove('hidden');
-        $('host-paused-overlay').classList.add('hidden');
-
-        $('label-share-dock').textContent = 'Share Screen / Tab';
-        $('btn-pause-video').disabled = true;
-        $('btn-mute-audio').disabled = true;
-        $('btn-stop-capture').disabled = true;
-
-        $('host-live-dot').className = 'w-2 h-2 rounded-full bg-[#52525b]';
-        $('host-live-label').textContent = 'STANDBY';
-        $('host-live-badge').classList.remove('text-live', 'border-live/40');
-        $('host-hud-stats').classList.add('hidden');
-
-        broadcastData({ type: 'host-meta', streaming: false, paused: false });
-      }
-
-      // =======================================================================
-      // 7. LIVE ENCODING PARAMETERS & 5 PROFILES
-      // =======================================================================
-      function renderProfiles() {
-        const grid = $('profiles-grid');
-        grid.innerHTML = '';
-        PROFILES.forEach((p) => {
-          const active = cfg.profileId === p.id;
-          const btn = document.createElement('button');
-          btn.className = `text-left p-2.5 rounded-xl border transition-all ${
-            active
-              ? 'bg-accent/15 border-accent text-white shadow-sm'
-              : 'bg-panel hairline text-[#d4d4d8] hover:border-white/20'
-          }`;
-          btn.innerHTML = `
-            <div class="flex items-center justify-between gap-1 mb-0.5">
-              <span class="text-xs font-semibold truncate">${p.name}</span>
-            </div>
-            <div class="text-[10px] font-mono text-[#a1a1aa] truncate">${p.spec}</div>
-            <div class="mt-1.5 inline-block text-[9px] font-medium px-1.5 py-0.5 rounded ${
-              active ? 'bg-accent text-white' : 'bg-obsidian text-[#a1a1aa]'
-            }">${p.tag}</div>
-          `;
-          btn.addEventListener('click', () => applyProfile(p.id));
-          grid.appendChild(btn);
-        });
-      }
-
-      function applyProfile(id) {
-        const p = PROFILES.find((x) => x.id === id);
-        if (!p) return;
-        cfg.profileId = p.id;
-        cfg.resolution = p.resolution;
-        cfg.fps = p.fps;
-        cfg.videoBitrate = p.videoBitrate;
-        cfg.audioBitrate = p.audioBitrate;
-        cfg.stereo = p.stereo;
-        cfg.contentHint = p.contentHint;
-        cfg.degradation = p.degradation;
-
-        syncControlsUI();
-        renderProfiles();
-        $('host-profile-badge').textContent = p.name;
-        applyLiveEncodingParams();
-        broadcastData({ type: 'host-meta', streaming: Boolean(outgoingStream), paused: isVideoPaused, profile: p.name });
-        showToast(`Switched to ${p.name} (${p.spec})`, 'info');
-      }
-
-      function syncControlsUI() {
-        $('ctrl-resolution').value = cfg.resolution;
-        $('ctrl-fps').value = String(cfg.fps);
-        $('ctrl-bitrate').value = String(cfg.videoBitrate);
-        $('readout-bitrate').textContent = cfg.videoBitrate >= 1000
-          ? `${(cfg.videoBitrate / 1000).toFixed(1)} Mbps`
-          : `${cfg.videoBitrate} kbps`;
-        $('ctrl-content-hint').value = cfg.contentHint;
-        $('ctrl-degradation').value = cfg.degradation;
-        $('ctrl-codec').value = cfg.codec;
-        $('ctrl-audio-bitrate').value = String(cfg.audioBitrate);
-        $('ctrl-stereo').checked = cfg.stereo;
-      }
-
-      async function applyLiveEncodingParams() {
-        const vTrack = outgoingStream ? outgoingStream.getVideoTracks()[0] : null;
-        if (vTrack) {
-          if ('contentHint' in vTrack) vTrack.contentHint = cfg.contentHint;
-          const targetH = cfg.resolution === 'native' ? undefined : parseInt(cfg.resolution, 10);
-          try {
-            await vTrack.applyConstraints({
-              frameRate: { ideal: cfg.fps, max: cfg.fps },
-              ...(targetH ? { height: { ideal: targetH }, width: { ideal: Math.round((targetH * 16) / 9) } } : {})
-            });
-          } catch (e) {}
-
-          const settings = vTrack.getSettings();
-          const pcs = [];
-          hostMediaCalls.forEach((c) => c.peerConnection && pcs.push(c.peerConnection));
-          if (manualHostPC) pcs.push(manualHostPC);
-          if (loopbackHostPC) pcs.push(loopbackHostPC);
-
-          for (const pc of pcs) {
-            try {
-              const senders = pc.getSenders();
-              const vSender = senders.find((s) => s.track && s.track.kind === 'video');
-              if (vSender) {
-                const params = vSender.getParameters();
-                if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
-                params.encodings[0].maxBitrate = cfg.videoBitrate * 1000;
-                params.encodings[0].maxFramerate = cfg.fps;
-                if (targetH && settings.height && settings.height > targetH) {
-                  params.encodings[0].scaleResolutionDownBy = Math.max(1, settings.height / targetH);
-                } else {
-                  params.encodings[0].scaleResolutionDownBy = 1;
-                }
-                params.degradationPreference = cfg.degradation;
-                await vSender.setParameters(params);
-              }
-            } catch (e) {}
-          }
-        }
-      }
-
-      function startHostStatsLoop() {
-        if (hostStatsInterval) clearInterval(hostStatsInterval);
-        lastBytesSent = 0;
-        lastStatsTime = performance.now();
-
-        hostStatsInterval = setInterval(async () => {
-          const firstCall = hostMediaCalls.values().next().value;
-          const pc = firstCall ? firstCall.peerConnection : (loopbackHostPC || manualHostPC);
-          if (!pc) return;
-          $('stat-ice').textContent = pc.iceConnectionState || 'checking';
-
-          try {
-            const stats = await pc.getStats();
-            let bytes = 0, height = 0, fps = 0, rtt = null, packetsLost = 0, packetsSent = 0;
-            stats.forEach((r) => {
-              if (r.type === 'outbound-rtp' && r.kind === 'video') {
-                bytes = r.bytesSent || 0;
-                height = r.frameHeight || 0;
-                fps = Math.round(r.framesPerSecond || 0);
-                packetsSent = r.packetsSent || 0;
-              }
-              if (r.type === 'remote-inbound-rtp' && r.kind === 'video') {
-                packetsLost = r.packetsLost || 0;
-              }
-              if (r.type === 'candidate-pair' && r.state === 'succeeded' && r.currentRoundTripTime != null) {
-                rtt = Math.round(r.currentRoundTripTime * 1000);
-              }
-            });
-
-            const now = performance.now();
-            const dt = (now - lastStatsTime) / 1000;
-            const mbps = dt > 0 && lastBytesSent > 0 ? ((bytes - lastBytesSent) * 8) / (dt * 1e6) : 0;
-            lastBytesSent = bytes;
-            lastStatsTime = now;
-
-            const lossPct = packetsSent > 0 ? ((packetsLost / (packetsSent + packetsLost)) * 100).toFixed(1) : '0.0';
-            const resText = height ? `${height}p ${fps}fps` : '--';
-            const rttText = rtt !== null ? `${rtt} ms` : '-- ms';
-
-            $('hud-res-fps').textContent = resText;
-            $('hud-bitrate').textContent = `${mbps.toFixed(1)} Mbps`;
-            $('hud-rtt').textContent = rttText;
-
-            $('stat-bitrate').textContent = `${mbps.toFixed(2)} Mbps`;
-            $('stat-res-fps').textContent = resText;
-            $('stat-rtt-loss').textContent = `${rttText} · ${lossPct}%`;
-          } catch (e) {}
-        }, 1000);
-      }
-
-      // =======================================================================
-      // 8. MOBILE THEATER VIEWER ENGINE
-      // =======================================================================
-      function sendViewerMessage(payload) {
-        if (viewerDataConn && viewerDataConn.open) {
-          viewerDataConn.send(payload);
-          return true;
-        }
-        if (loopbackViewerDC && loopbackViewerDC.readyState === 'open') {
-          loopbackViewerDC.send(JSON.stringify(payload));
-          return true;
-        }
-        return false;
-      }
-
-      async function startLocalLoopbackViewer() {
-        closeLoopbackConnections();
-
-        if (!outgoingStream) {
-          // Auto-start synthetic test stream if host hasn't picked a screen yet
-          await startCameraOrTestStream();
-        }
-        if (!outgoingStream) {
-          setViewerOverlay('No Active Stream', 'Start sharing your screen or test stream on Host first.', false, false);
-          return;
-        }
-
-        setViewerOverlay('Connecting Local P2P...', 'Establishing direct WebRTC loopback...', true, false);
-
-        loopbackHostPC = new RTCPeerConnection({ iceServers: [] });
-        loopbackViewerPC = new RTCPeerConnection({ iceServers: [] });
-
-        // Wire ICE candidates directly between Host PC and Viewer PC
-        loopbackHostPC.onicecandidate = (e) => {
-          if (e.candidate && loopbackViewerPC) loopbackViewerPC.addIceCandidate(e.candidate).catch(() => {});
-        };
-        loopbackViewerPC.onicecandidate = (e) => {
-          if (e.candidate && loopbackHostPC) loopbackHostPC.addIceCandidate(e.candidate).catch(() => {});
-        };
-
-        // Wire DataChannel for live chat, reactions & pings
-        loopbackHostDC = loopbackHostPC.createDataChannel('beamcast-data');
-        loopbackHostDC.onmessage = (e) => {
-          try {
-            const msg = JSON.parse(e.data);
-            if (msg.type === 'reaction') spawnReaction('host-reactions-layer', msg.value);
-            else if (msg.type === 'ping') {
-              spawnReaction('host-reactions-layer', `⚡ ${msg.value}`);
-              appendChat('host-chat-messages', 'Phone Preview (Ping)', msg.value, false);
-            } else if (msg.type === 'chat') {
-              appendChat('host-chat-messages', 'Phone Preview', msg.text, false);
-            }
-          } catch (err) {}
-        };
-
-        loopbackViewerPC.ondatachannel = (e) => {
-          loopbackViewerDC = e.channel;
-          loopbackViewerDC.onmessage = (ev) => {
-            try {
-              const msg = JSON.parse(ev.data);
-              if (msg.type === 'chat') {
-                appendChat('viewer-chat-messages', 'PC Host', msg.text, false);
-                if ($('viewer-chat-drawer').classList.contains('hidden')) {
-                  $('viewer-chat-unread').classList.remove('hidden');
-                }
-              }
-            } catch (err) {}
-          };
-        };
-
-        // Attach host media tracks
-        outgoingStream.getTracks().forEach((track) => loopbackHostPC.addTrack(track, outgoingStream));
-
-        const remoteStream = new MediaStream();
-        loopbackViewerPC.ontrack = (e) => {
-          remoteStream.addTrack(e.track);
-          const video = $('remoteVideo');
-          video.srcObject = remoteStream;
-          $('viewer-overlay').classList.add('hidden');
-          $('theater-health-dot').className = 'w-2 h-2 rounded-full bg-live';
-          video.play().then(() => {
-            if (video.muted) $('btn-tap-unmute').classList.remove('hidden');
-          }).catch(() => {
-            video.muted = true;
-            video.play().catch(() => {});
-            $('btn-tap-unmute').classList.remove('hidden');
-          });
-          startViewerStatsLoop(loopbackViewerPC);
-          startHostStatsLoop();
-          resetHudTimer();
-        };
-
-        const offer = await loopbackHostPC.createOffer();
-        offer.sdp = transformSdp(offer.sdp);
-        await loopbackHostPC.setLocalDescription(offer);
-        await loopbackViewerPC.setRemoteDescription(offer);
-        const answer = await loopbackViewerPC.createAnswer();
-        await loopbackViewerPC.setLocalDescription(answer);
-        await loopbackHostPC.setRemoteDescription(answer);
-
-        updateViewersUI();
-        setTimeout(() => applyLiveEncodingParams(), 400);
-      }
-
-      function closeLoopbackConnections() {
-        if (loopbackHostDC) { loopbackHostDC.close(); loopbackHostDC = null; }
-        if (loopbackViewerDC) { loopbackViewerDC.close(); loopbackViewerDC = null; }
-        if (loopbackHostPC) { loopbackHostPC.close(); loopbackHostPC = null; }
-        if (loopbackViewerPC) { loopbackViewerPC.close(); loopbackViewerPC = null; }
-        updateViewersUI();
-      }
-
-      function joinRoomAsViewer(code, fromHostPreview = false) {
-        const clean = code.trim().toUpperCase();
-        if (clean.length < 4) {
-          showToast('Enter a valid 6-character room code', 'warn');
-          return;
-        }
-        returnToHostOnExit = fromHostPreview;
-        viewerTargetCode = clean;
-        setMode('theater');
-        $('theater-room-label').textContent = clean;
-        requestWakeLock();
-
-        // If viewing our own active room (or in Canvas preview), use real WebRTC loopback
-        if (clean === roomCode) {
-          startLocalLoopbackViewer();
-          return;
-        }
-
-        if (wsRestricted) {
-          setViewerOverlay(
-            'WebSockets Blocked in Canvas',
-            'External rooms require running beamcast.html outside Canvas (or use Manual SDP on the Watch screen).',
-            false,
-            false
-          );
-          return;
-        }
-
-        setViewerOverlay('Connecting to PC...', `Joining room ${clean} via Cloud P2P...`, true, false);
-        connectViewerPeer();
-      }
-
-      function connectViewerPeer() {
-        if (wsRestricted) {
-          setViewerOverlay('WebSockets Blocked in Canvas', 'Download beamcast.html to connect across devices via Cloud P2P.', false, false);
-          return;
-        }
-        if (typeof Peer === 'undefined') {
-          setViewerOverlay('PeerJS Unavailable', 'Check your internet connection.', false, true);
-          return;
-        }
-        if (viewerPeer && !viewerPeer.destroyed) viewerPeer.destroy();
-
-        const targetHostId = `beamcast-host-${viewerTargetCode.toLowerCase()}`;
-        viewerPeer = new Peer({
-          debug: 1,
-          config: { iceServers: getIceServers() }
-        });
-
-        viewerPeer.on('open', (myId) => {
-          // 1. Open DataConnection to Host
-          viewerDataConn = viewerPeer.connect(targetHostId, { reliable: true });
-          viewerDataConn.on('open', () => {
-            setViewerOverlay('Connected to PC', 'Waiting for host to start screen share...', true, false);
-            viewerDataConn.send({ type: 'viewer-ready', peerId: myId });
-          });
-
-          viewerDataConn.on('data', (msg) => {
-            if (!msg || typeof msg !== 'object') return;
-            if (msg.type === 'chat') {
-              appendChat('viewer-chat-messages', 'PC Host', msg.text, false);
-              if ($('viewer-chat-drawer').classList.contains('hidden')) {
-                $('viewer-chat-unread').classList.remove('hidden');
-              }
-            } else if (msg.type === 'host-meta') {
-              if (!msg.streaming) {
-                setViewerOverlay('Waiting for Host...', 'PC is in standby. Stream will appear automatically.', true, false);
-              } else if (msg.paused) {
-                setViewerOverlay('Stream Paused', 'The host paused video temporarily.', false, false);
-              } else {
-                $('viewer-overlay').classList.add('hidden');
-              }
-            }
-          });
-
-          viewerDataConn.on('close', () => {
-            setViewerOverlay('Disconnected', 'The PC host closed the session.', false, true);
-          });
-        });
-
-        // 2. Answer incoming MediaConnection from Host
-        viewerPeer.on('call', (call) => {
-          viewerMediaCall = call;
-          call.answer(); // Viewer sends no local media
-
-          call.on('stream', (remoteStream) => {
-            const video = $('remoteVideo');
-            video.srcObject = remoteStream;
-            $('viewer-overlay').classList.add('hidden');
-            $('theater-health-dot').className = 'w-2 h-2 rounded-full bg-live';
-
-            video.play().then(() => {
-              if (video.muted) $('btn-tap-unmute').classList.remove('hidden');
-            }).catch(() => {
-              video.muted = true;
-              video.play().catch(() => {});
-              $('btn-tap-unmute').classList.remove('hidden');
-            });
-
-            startViewerStatsLoop(call.peerConnection);
-            resetHudTimer();
-          });
-
-          call.on('close', () => {
-            setViewerOverlay('Stream Stopped', 'Waiting for host to resume...', false, true);
-          });
-        });
-
-        viewerPeer.on('error', (err) => {
-          if (err.type === 'peer-unavailable') {
-            setViewerOverlay('Room Not Found', `No active PC host found for "${viewerTargetCode}".`, false, true);
-          } else {
-            setViewerOverlay('Connection Issue', `P2P error: ${err.type}`, false, true);
-          }
-        });
-      }
-
-      function setViewerOverlay(title, sub, spinner, retry) {
-        $('viewer-overlay').classList.remove('hidden');
-        $('viewer-status-title').textContent = title;
-        $('viewer-status-sub').textContent = sub;
-        $('viewer-spinner').classList.toggle('hidden', !spinner);
-        $('btn-viewer-retry').classList.toggle('hidden', !retry);
+        return canvas.captureStream(30);
       }
 
       function startViewerStatsLoop(pc) {
@@ -2074,323 +1572,323 @@
           manualViewerPC.ontrack = (e) => {
             remoteStream.addTrack(e.track);
             const v = $('remoteVideo');
-            v.srcObject = remoteStream;
-            setMode('theater');
-            $('viewer-overlay').classList.add('hidden');
-            v.play().catch(() => $('btn-tap-unmute').classList.remove('hidden'));
-            startViewerStatsLoop(manualViewerPC);
+      async function startLocalLoopbackViewer() {
+        closeLoopbackConnections();
+
+        try {
+          if (!outgoingStream) {
+            // Auto-start instant synthetic test stream without blocking on camera prompt
+            await attachCapturedStream(createSyntheticTestStream(), 'Test Stream');
+          }
+          if (!outgoingStream) {
+            setViewerOverlay('No Active Stream', 'Start sharing your screen or test stream on Host first.', false, false);
+            return;
+          }
+
+          setViewerOverlay('Connecting Local P2P...', 'Establishing direct WebRTC loopback...', true, false);
+          logViewerDiag('Starting in-page WebRTC loopback', 'Loopback P2P');
+
+          loopbackHostPC = new RTCPeerConnection({ iceServers: [] });
+          loopbackViewerPC = new RTCPeerConnection({ iceServers: [] });
+
+          // Wire ICE candidates directly between Host PC and Viewer PC
+          loopbackHostPC.onicecandidate = (e) => {
+            if (e.candidate && loopbackViewerPC) loopbackViewerPC.addIceCandidate(e.candidate).catch(() => {});
           };
-          await manualViewerPC.setRemoteDescription(new RTCSessionDescription(offer));
-          const ans = await manualViewerPC.createAnswer();
-          await manualViewerPC.setLocalDescription(ans);
-          await waitForIceGathering(manualViewerPC);
-          $('manual-viewer-answer').value = JSON.stringify(manualViewerPC.localDescription);
-          copyToClipboard($('manual-viewer-answer').value, 'Answer SDP copied! Paste on Host.');
-        } catch (e) {
-          showToast('Invalid Offer SDP', 'error');
+          loopbackViewerPC.onicecandidate = (e) => {
+            if (e.candidate && loopbackHostPC) loopbackHostPC.addIceCandidate(e.candidate).catch(() => {});
+          };
+
+          // Wire DataChannel for live chat, reactions & pings
+          loopbackHostDC = loopbackHostPC.createDataChannel('beamcast-data');
+          loopbackHostDC.onmessage = (e) => {
+            try {
+              const msg = JSON.parse(e.data);
+              if (msg.type === 'reaction') spawnReaction('host-reactions-layer', msg.value);
+              else if (msg.type === 'ping') {
+                spawnReaction('host-reactions-layer', `⚡ ${msg.value}`);
+                appendChat('host-chat-messages', 'Phone Preview (Ping)', msg.value, false);
+              } else if (msg.type === 'chat') {
+                appendChat('host-chat-messages', 'Phone Preview', msg.text, false);
+              }
+            } catch (err) {}
+          };
+
+          loopbackViewerPC.ondatachannel = (e) => {
+            loopbackViewerDC = e.channel;
+            loopbackViewerDC.onmessage = (ev) => {
+              try {
+                const msg = JSON.parse(ev.data);
+                if (msg.type === 'chat') {
+                  appendChat('viewer-chat-messages', 'PC Host', msg.text, false);
+                  if ($('viewer-chat-drawer').classList.contains('hidden')) {
+                    $('viewer-chat-unread').classList.remove('hidden');
+                  }
+                }
+              } catch (err) {}
+            };
+          };
+
+          // Attach host media tracks
+          outgoingStream.getTracks().forEach((track) => loopbackHostPC.addTrack(track, outgoingStream));
+
+          const remoteStream = new MediaStream();
+          loopbackViewerPC.ontrack = (e) => {
+            remoteStream.addTrack(e.track);
+            attachRemoteVideoStream(remoteStream, loopbackViewerPC);
+            startHostStatsLoop();
+          };
+
+          const offer = await loopbackHostPC.createOffer();
+          await loopbackHostPC.setLocalDescription({ type: offer.type, sdp: transformSdp(offer.sdp) });
+          await loopbackViewerPC.setRemoteDescription(loopbackHostPC.localDescription);
+          const answer = await loopbackViewerPC.createAnswer();
+          await loopbackViewerPC.setLocalDescription(answer);
+          await loopbackHostPC.setRemoteDescription(loopbackViewerPC.localDescription);
+
+          updateViewersUI();
+          setTimeout(() => applyLiveEncodingParams(), 400);
+        } catch (err) {
+          console.error('Loopback error:', err);
+          logViewerDiag(`Loopback failed: ${err.message}`, 'Loopback error');
+          setViewerOverlay('Preview Failed', err.message || 'Could not start local loopback.', false, true);
         }
       }
 
-      // =======================================================================
-      // 10. EVENT BINDINGS
-      // =======================================================================
-      function bindUI() {
-        // Header Mode Switch
-        $('mode-btn-host').addEventListener('click', () => setMode('host'));
-        $('mode-btn-watch').addEventListener('click', () => setMode('watch-join'));
-
-        // Share Link, Code & QR
-        $('btn-copy-code').addEventListener('click', () => copyToClipboard(roomCode, `Room code ${roomCode} copied!`));
-        $('btn-copy-link').addEventListener('click', async () => {
-          const ok = await copyToClipboard(getWatchUrl(), 'Watch link copied! Send it to her phone.');
-          if (ok) {
-            $('label-copy-link').textContent = 'Copied!';
-            setTimeout(() => { $('label-copy-link').textContent = 'Copy Watch Link'; }, 1800);
-          }
-        });
-        $('btn-qr-copy').addEventListener('click', () => copyToClipboard(getWatchUrl(), 'Watch link copied!'));
-
-        $('btn-open-qr').addEventListener('click', () => {
-          const url = getWatchUrl();
-          $('qr-url-preview').textContent = url;
-          const qrBox = $('qr-box');
-          qrBox.innerHTML = '';
-          if (typeof QRCode !== 'undefined') {
-            new QRCode(qrBox, { text: url, width: 192, height: 192, colorDark: '#09090b', colorLight: '#ffffff' });
-          } else {
-            qrBox.innerHTML = `<div class="text-xs text-black font-mono p-4">Room Code:<br><strong class="text-lg">${roomCode}</strong></div>`;
-          }
-          $('modal-qr').classList.remove('hidden');
-        });
-        $('btn-close-qr').addEventListener('click', () => $('modal-qr').classList.add('hidden'));
-        $('modal-qr').addEventListener('click', (e) => { if (e.target === $('modal-qr')) $('modal-qr').classList.add('hidden'); });
-
-        $('custom-base-url').addEventListener('input', (e) => { customBaseUrl = e.target.value; });
-
-        // Canvas Sandbox Actions
-        $('btn-preview-phone').addEventListener('click', () => joinRoomAsViewer(roomCode, true));
-        $('btn-download-html').addEventListener('click', downloadStandaloneHtml);
-
-        // Signaling Engine Selector
-        $('ctrl-signaling').addEventListener('change', (e) => {
-          const val = e.target.value;
-          if (val === 'peerjs' && wsRestricted) {
-            showToast('Cloud P2P WebSockets are blocked inside Canvas. Download beamcast.html to use Cloud P2P.', 'warn');
-            $('ctrl-signaling').value = 'local';
-            return;
-          }
-          signalingEngine = val;
-          initHostPeer();
-        });
-
-        // Capture & Dock Buttons
-        $('btn-share-hero').addEventListener('click', startScreenCapture);
-        $('btn-share-dock').addEventListener('click', startScreenCapture);
-        $('btn-test-stream-hero').addEventListener('click', startCameraOrTestStream);
-        $('btn-test-dock').addEventListener('click', startCameraOrTestStream);
-        $('btn-stop-capture').addEventListener('click', stopLocalCapture);
-
-        $('btn-pause-video').addEventListener('click', () => {
-          const vt = outgoingStream && outgoingStream.getVideoTracks()[0];
-          if (!vt) return;
-          isVideoPaused = !isVideoPaused;
-          vt.enabled = !isVideoPaused;
-          $('host-paused-overlay').classList.toggle('hidden', !isVideoPaused);
-          $('btn-pause-video').textContent = isVideoPaused ? 'Resume Video' : 'Pause Video';
-          broadcastData({ type: 'host-meta', streaming: true, paused: isVideoPaused });
-        });
-
-        $('btn-mute-audio').addEventListener('click', () => {
-          const at = outgoingStream && outgoingStream.getAudioTracks()[0];
-          if (!at) { showToast('No audio track captured', 'warn'); return; }
-          isAudioMuted = !isAudioMuted;
-          at.enabled = !isAudioMuted;
-          $('btn-mute-audio').textContent = isAudioMuted ? 'Unmute Audio' : 'Mute Audio';
-        });
-
-        // Sidebar Tabs
-        document.querySelectorAll('.host-tab-btn').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const tab = btn.dataset.tab;
-            document.querySelectorAll('.host-tab-btn').forEach((b) => {
-              b.className = 'host-tab-btn py-2 rounded-lg text-xs font-medium text-[#a1a1aa] hover:text-white border border-transparent transition relative';
-            });
-            btn.className = 'host-tab-btn py-2 rounded-lg text-xs font-medium bg-control text-white border hairline transition relative';
-            $('tab-tune').classList.toggle('hidden', tab !== 'tune');
-            $('tab-network').classList.toggle('hidden', tab !== 'network');
-            $('tab-stats').classList.toggle('hidden', tab !== 'stats');
-            if (tab === 'stats') $('host-chat-unread').classList.add('hidden');
-          });
-        });
-
-        // Video & Audio Controls
-        const markCustom = () => {
-          cfg.profileId = 'custom';
-          $('host-profile-badge').textContent = 'Custom';
-          renderProfiles();
-        };
-        $('ctrl-resolution').addEventListener('change', (e) => { cfg.resolution = e.target.value; markCustom(); applyLiveEncodingParams(); });
-        $('ctrl-fps').addEventListener('change', (e) => { cfg.fps = parseInt(e.target.value, 10); markCustom(); applyLiveEncodingParams(); });
-        $('ctrl-bitrate').addEventListener('input', (e) => {
-          cfg.videoBitrate = parseInt(e.target.value, 10);
-          $('readout-bitrate').textContent = cfg.videoBitrate >= 1000
-            ? `${(cfg.videoBitrate / 1000).toFixed(1)} Mbps`
-            : `${cfg.videoBitrate} kbps`;
-        });
-        $('ctrl-bitrate').addEventListener('change', () => { markCustom(); applyLiveEncodingParams(); });
-        $('ctrl-content-hint').addEventListener('change', (e) => { cfg.contentHint = e.target.value; markCustom(); applyLiveEncodingParams(); });
-        $('ctrl-degradation').addEventListener('change', (e) => { cfg.degradation = e.target.value; markCustom(); applyLiveEncodingParams(); });
-        $('ctrl-codec').addEventListener('change', (e) => { cfg.codec = e.target.value; });
-        $('ctrl-audio-bitrate').addEventListener('change', (e) => { cfg.audioBitrate = parseInt(e.target.value, 10); });
-        $('ctrl-stereo').addEventListener('change', (e) => { cfg.stereo = e.target.checked; });
-
-        // Audio Mixer
-        $('ctrl-sys-vol').addEventListener('input', (e) => {
-          cfg.sysVol = parseInt(e.target.value, 10);
-          $('readout-sys-vol').textContent = `${cfg.sysVol}%`;
-          if (sysGainNode && !isSysMuted) sysGainNode.gain.value = cfg.sysVol / 100;
-        });
-        $('btn-mute-sys').addEventListener('click', () => {
-          isSysMuted = !isSysMuted;
-          $('btn-mute-sys').textContent = isSysMuted ? 'Unmute' : 'Mute';
-          if (sysGainNode) sysGainNode.gain.value = isSysMuted ? 0 : cfg.sysVol / 100;
-        });
-        $('ctrl-mix-mic').addEventListener('change', async (e) => {
-          cfg.mixMic = e.target.checked;
-          $('mic-mixer-controls').classList.toggle('opacity-40', !cfg.mixMic);
-          $('mic-mixer-controls').classList.toggle('pointer-events-none', !cfg.mixMic);
-          if (displayStream) await buildOutgoingStream();
-        });
-        $('ctrl-mic-vol').addEventListener('input', (e) => {
-          cfg.micVol = parseInt(e.target.value, 10);
-          $('readout-mic-vol').textContent = `${cfg.micVol}%`;
-          if (micGainNode && !isMicMuted) micGainNode.gain.value = cfg.micVol / 100;
-        });
-        $('btn-mute-mic').addEventListener('click', () => {
-          isMicMuted = !isMicMuted;
-          $('btn-mute-mic').textContent = isMicMuted ? 'Unmute' : 'Mute';
-          if (micGainNode) micGainNode.gain.value = isMicMuted ? 0 : cfg.micVol / 100;
-        });
-
-        // Network & Manual SDP
-        $('btn-apply-ice').addEventListener('click', () => {
-          cfg.turnUrl = $('ctrl-turn-url').value;
-          cfg.turnUser = $('ctrl-turn-user').value;
-          cfg.turnPass = $('ctrl-turn-pass').value;
-          initHostPeer();
-          showToast('ICE / TURN settings saved', 'success');
-        });
-        $('btn-manual-create-offer').addEventListener('click', createManualOffer);
-        $('btn-manual-accept-answer').addEventListener('click', acceptManualAnswer);
-        $('btn-manual-create-answer').addEventListener('click', createManualAnswer);
-
-        // Host Chat
-        $('host-chat-form').addEventListener('submit', (e) => {
-          e.preventDefault();
-          const txt = $('host-chat-input').value.trim();
-          if (!txt) return;
-          broadcastData({ type: 'chat', text: txt });
-          appendChat('host-chat-messages', 'You', txt, true);
-          $('host-chat-input').value = '';
-        });
-
-        // Watch Join Form
-        $('form-watch-join').addEventListener('submit', (e) => {
-          e.preventDefault();
-          joinRoomAsViewer($('input-join-code').value);
-        });
-
-        // Theater Viewer Controls
-        $('btn-theater-exit').addEventListener('click', leaveTheater);
-        $('btn-viewer-leave-overlay').addEventListener('click', leaveTheater);
-        $('btn-viewer-retry').addEventListener('click', connectViewerPeer);
-
-        $('btn-tap-unmute').addEventListener('click', () => {
-          const v = $('remoteVideo');
-          v.muted = false;
-          v.volume = parseInt($('viewer-volume').value, 10) / 100;
-          v.play().catch(() => {});
-          $('btn-tap-unmute').classList.add('hidden');
-          resetHudTimer();
-        });
-
-        // Tap to toggle HUD, double-tap to toggle Fit/Fill
-        let lastTap = 0;
-        $('theater-stage').addEventListener('click', (e) => {
-          if (e.target.closest('button')) return;
-          const now = Date.now();
-          if (now - lastTap < 280) {
-            scaleIdx = scaleIdx === 0 ? 1 : 0;
-            applyViewerScale();
-            lastTap = 0;
-            return;
-          }
-          lastTap = now;
-          if (hudVisible) {
-            hudVisible = false;
-            $('theater-hud').style.opacity = '0';
-            $('theater-hud').style.pointerEvents = 'none';
-          } else {
-            resetHudTimer();
-          }
-        });
-
-        function applyViewerScale() {
-          const m = SCALE_MODES[scaleIdx];
-          const v = $('remoteVideo');
-          v.classList.toggle('object-contain', m.fit === 'contain');
-          v.classList.toggle('object-cover', m.fit === 'cover');
-          panX = 0; panY = 0;
-          v.style.transform = `translate(0px, 0px) scale(${m.zoom})`;
-          $('btn-viewer-scale').textContent = m.label;
-          resetHudTimer();
+      function attachRemoteVideoStream(remoteStream, pc) {
+        viewerHasStream = true;
+        clearViewerTimers();
+        const video = $('remoteVideo');
+        if (video.srcObject !== remoteStream) {
+          video.srcObject = remoteStream;
         }
-        $('btn-viewer-scale').addEventListener('click', () => {
-          scaleIdx = (scaleIdx + 1) % SCALE_MODES.length;
-          applyViewerScale();
+        $('viewer-overlay').classList.add('hidden');
+        $('theater-health-dot').className = 'w-2 h-2 rounded-full bg-live';
+
+        video.play().then(() => {
+          if (video.muted) $('btn-tap-unmute').classList.remove('hidden');
+        }).catch(() => {
+          video.muted = true;
+          video.play().catch(() => {});
+          $('btn-tap-unmute').classList.remove('hidden');
         });
 
-        // Touch drag-to-pan when zoomed
-        let lastTouch = null;
-        $('theater-stage').addEventListener('touchstart', (e) => {
-          if (SCALE_MODES[scaleIdx].zoom > 1 && e.touches.length === 1) {
-            lastTouch = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-          }
-        }, { passive: true });
-        $('theater-stage').addEventListener('touchmove', (e) => {
-          const z = SCALE_MODES[scaleIdx].zoom;
-          if (z > 1 && lastTouch && e.touches.length === 1) {
-            panX = Math.max(-260, Math.min(260, panX + (e.touches[0].clientX - lastTouch.x)));
-            panY = Math.max(-180, Math.min(180, panY + (e.touches[0].clientY - lastTouch.y)));
-            $('remoteVideo').style.transform = `translate(${panX}px, ${panY}px) scale(${z})`;
-            lastTouch = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-          }
-        }, { passive: true });
-        $('theater-stage').addEventListener('touchend', () => { lastTouch = null; });
+        startViewerStatsLoop(pc);
+        resetHudTimer();
+      }
 
-        $('btn-viewer-mute').addEventListener('click', () => {
-          const v = $('remoteVideo');
-          v.muted = !v.muted;
-          $('viewer-volume').value = v.muted ? 0 : Math.round(v.volume * 100);
-          resetHudTimer();
-        });
-        $('viewer-volume').addEventListener('input', (e) => {
-          const v = $('remoteVideo');
-          const val = parseInt(e.target.value, 10) / 100;
-          v.volume = val;
-          v.muted = val === 0;
-          resetHudTimer();
-        });
+      function clearViewerTimers() {
+        if (viewerConnectWatchdog) { clearTimeout(viewerConnectWatchdog); viewerConnectWatchdog = null; }
+        if (viewerReadyInterval) { clearInterval(viewerReadyInterval); viewerReadyInterval = null; }
+      }
 
-        $('btn-viewer-fullscreen').addEventListener('click', async () => {
-          try {
-            if (!document.fullscreenElement) {
-              await document.documentElement.requestFullscreen();
-              if (screen.orientation && screen.orientation.lock) {
-                await screen.orientation.lock('landscape').catch(() => {});
-              }
-            } else {
-              await document.exitFullscreen();
-              if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
-            }
-          } catch (e) {
-            showToast('Fullscreen not supported on this browser', 'info');
-          }
-          resetHudTimer();
-        });
+      function closeLoopbackConnections() {
+        if (loopbackHostDC) { loopbackHostDC.close(); loopbackHostDC = null; }
+        if (loopbackViewerDC) { loopbackViewerDC.close(); loopbackViewerDC = null; }
+        if (loopbackHostPC) { loopbackHostPC.close(); loopbackHostPC = null; }
+        if (loopbackViewerPC) { loopbackViewerPC.close(); loopbackViewerPC = null; }
+        updateViewersUI();
+      }
 
-        // Viewer Reactions, Pings & Chat
-        document.querySelectorAll('.viewer-react-btn').forEach((b) => {
-          b.addEventListener('click', () => {
-            spawnReaction('viewer-reactions-layer', b.dataset.react);
-            sendViewerMessage({ type: 'reaction', value: b.dataset.react });
-            resetHudTimer();
-          });
-        });
-        document.querySelectorAll('.viewer-ping-btn').forEach((b) => {
-          b.addEventListener('click', () => {
-            showToast(`Sent "${b.dataset.ping}" to PC host`, 'info');
-            sendViewerMessage({ type: 'ping', value: b.dataset.ping });
-            resetHudTimer();
-          });
-        });
-        $('btn-viewer-chat').addEventListener('click', () => {
-          $('viewer-chat-drawer').classList.remove('hidden');
-          $('viewer-chat-unread').classList.add('hidden');
-        });
-        $('btn-close-viewer-chat').addEventListener('click', () => {
-          $('viewer-chat-drawer').classList.add('hidden');
-          resetHudTimer();
-        });
-        $('viewer-chat-form').addEventListener('submit', (e) => {
-          e.preventDefault();
-          const txt = $('viewer-chat-input').value.trim();
-          if (!txt) return;
-          if (sendViewerMessage({ type: 'chat', text: txt })) {
-            appendChat('viewer-chat-messages', 'You', txt, true);
-            $('viewer-chat-input').value = '';
+      function joinRoomAsViewer(code, fromHostPreview = false) {
+        const clean = code.trim().toUpperCase();
+        if (clean.length < 4) {
+          showToast('Enter a valid 6-character room code', 'warn');
+          return;
+        }
+        returnToHostOnExit = fromHostPreview;
+        viewerTargetCode = clean;
+        viewerHasStream = false;
+        const logEl = $('viewer-diag-log');
+        if (logEl) logEl.innerHTML = '';
+        setMode('theater');
+        $('theater-room-label').textContent = clean;
+        requestWakeLock();
+
+        // If viewing our own active room (or in Canvas preview), use real WebRTC loopback
+        if (clean === roomCode && fromHostPreview) {
+          startLocalLoopbackViewer();
+          return;
+        }
+        if (clean === roomCode && wsRestricted) {
+          startLocalLoopbackViewer();
+          return;
+        }
+
+        if (wsRestricted) {
+          setViewerOverlay(
+            'WebSockets Blocked in Canvas',
+            'External rooms require running beamcast.html outside Canvas (or use Manual SDP on the Watch screen).',
+            false,
+            false
+          );
+          return;
+        }
+
+        setViewerOverlay('Connecting to PC...', `Joining room ${clean} via Cloud P2P...`, true, false);
+        connectViewerPeer();
+      }
+
+      function connectViewerPeer() {
+        clearViewerTimers();
+        viewerHasStream = false;
+
+        if (wsRestricted) {
+          setViewerOverlay('WebSockets Blocked in Canvas', 'Download beamcast.html to connect across devices via Cloud P2P.', false, false);
+          return;
+        }
+        if (typeof Peer === 'undefined') {
+          setViewerOverlay('PeerJS Unavailable', 'Check your internet connection.', false, true);
+          return;
+        }
+        if (viewerPeer && !viewerPeer.destroyed) viewerPeer.destroy();
+
+        const targetHostId = `beamcast-host-${viewerTargetCode.toLowerCase()}`;
+        let signalingOpened = false;
+        let dataOpened = false;
+
+        setViewerOverlay('Connecting to PC...', `Connecting to Cloud P2P signaling for ${viewerTargetCode}...`, true, false);
+        logViewerDiag(`Connecting to PeerJS Cloud (0.peerjs.com:443)`, 'Step 1/3 · Signaling');
+
+        // Watchdog so the viewer NEVER hangs forever on "Connecting to PC..."
+        viewerConnectWatchdog = setTimeout(() => {
+          if (dataOpened || viewerHasStream) return;
+          if (!signalingOpened) {
+            logViewerDiag('Signaling server timed out after 14s', 'Signaling timeout');
+            setViewerOverlay(
+              'Signaling Server Timeout',
+              'Could not reach PeerJS Cloud (0.peerjs.com). Check internet or firewall and tap Reconnect.',
+              false,
+              true
+            );
           } else {
-            showToast('Not connected to host yet', 'warn');
+            logViewerDiag('P2P handshake timed out (likely NAT/firewall or PC host offline)', 'ICE timeout');
+            setViewerOverlay(
+              'P2P Connection Blocked',
+              'PC host did not complete WebRTC handshake. Make sure the PC tab is open, try connecting both devices to the same Wi-Fi, or add a TURN relay in PC Network settings.',
+              false,
+              true
+            );
+          }
+        }, 14000);
+
+        viewerPeer = new Peer(getPeerJsOptions());
+
+        viewerPeer.on('open', (myId) => {
+          signalingOpened = true;
+          logViewerDiag(`Signaling ready (ID: ${myId.slice(0, 8)}...)`, 'Step 2/3 · Dialing PC');
+          setViewerOverlay('Connecting to PC...', `Dialing PC host ${viewerTargetCode}...`, true, false);
+
+          // 1. Open DataConnection to Host using JSON serialization (avoids BinaryPack/reliable shim stalls)
+          viewerDataConn = viewerPeer.connect(targetHostId, { serialization: 'json' });
+
+          const handleDataOpen = () => {
+            if (dataOpened) return;
+            dataOpened = true;
+            if (viewerConnectWatchdog) { clearTimeout(viewerConnectWatchdog); viewerConnectWatchdog = null; }
+            logViewerDiag('P2P data channel open! Requesting stream...', 'Step 3/3 · Connected');
+            if (!viewerHasStream) {
+              setViewerOverlay('Connected to PC', 'Waiting for host to start screen share...', true, false);
+            }
+            const sendReady = () => {
+              if (viewerDataConn && viewerDataConn.open && !viewerHasStream) {
+                try {
+                  viewerDataConn.send({ type: 'viewer-ready', peerId: myId });
+                } catch (e) {}
+              }
+            };
+            sendReady();
+            // Retry viewer-ready every 2.5s until video stream arrives
+            if (viewerReadyInterval) clearInterval(viewerReadyInterval);
+            viewerReadyInterval = setInterval(() => {
+              if (viewerHasStream || !viewerDataConn || !viewerDataConn.open) {
+                clearInterval(viewerReadyInterval);
+                viewerReadyInterval = null;
+                return;
+              }
+              sendReady();
+            }, 2500);
+          };
+
+          if (viewerDataConn.open) {
+            handleDataOpen();
+          } else {
+            viewerDataConn.on('open', handleDataOpen);
+          }
+
+          // Track live WebRTC ICE negotiation state for clear diagnostics
+          viewerDataConn.on('iceStateChanged', (state) => {
+            logViewerDiag(`ICE state: ${state}`, `Step 2/3 · ICE ${state}`);
+            if (state === 'failed') {
+              clearViewerTimers();
+              setViewerOverlay(
+                'Direct P2P Blocked by Network',
+                'Mobile carrier NAT / firewall blocked direct P2P. Connect both devices to the same Wi-Fi, or configure a TURN server in PC Network settings.',
+                false,
+                true
+              );
+            }
+          });
+
+          viewerDataConn.on('error', (err) => {
+            logViewerDiag(`DataChannel error: ${err?.message || err}`, 'Connection error');
+          });
+
+          viewerDataConn.on('data', (msg) => {
+            if (!msg || typeof msg !== 'object') return;
+            if (msg.type === 'chat') {
+              appendChat('viewer-chat-messages', 'PC Host', msg.text, false);
+              if ($('viewer-chat-drawer').classList.contains('hidden')) {
+                $('viewer-chat-unread').classList.remove('hidden');
+              }
+            } else if (msg.type === 'host-meta') {
+              if (!msg.streaming) {
+                setViewerOverlay('Waiting for Host...', 'PC is in standby. Stream will appear automatically.', true, false);
+              } else if (msg.paused) {
+                setViewerOverlay('Stream Paused', 'The host paused video temporarily.', false, false);
+              } else if (viewerHasStream) {
+                $('viewer-overlay').classList.add('hidden');
+              } else {
+                setViewerOverlay('Starting Video...', 'PC is live — receiving video feed...', true, false);
+              }
+            }
+          });
+
+          viewerDataConn.on('close', () => {
+            clearViewerTimers();
+            setViewerOverlay('Disconnected', 'The PC host closed the session.', false, true);
+          });
+        });
+
+        // 2. Answer incoming MediaConnection from Host
+        viewerPeer.on('call', (call) => {
+          logViewerDiag('Incoming media stream from PC — answering...', 'Step 3/3 · Receiving Video');
+          viewerMediaCall = call;
+          call.answer(); // Viewer sends no local media
+
+          call.on('stream', (remoteStream) => {
+            logViewerDiag('Video stream active!', 'Live');
+            attachRemoteVideoStream(remoteStream, call.peerConnection);
+          });
+
+          call.on('error', (err) => {
+            logViewerDiag(`Media call error: ${err?.message || err}`, 'Media error');
+            setViewerOverlay('Stream Error', 'Could not start video stream. Tap Reconnect.', false, true);
+          });
+
+          call.on('close', () => {
+            viewerHasStream = false;
+            setViewerOverlay('Stream Stopped', 'Waiting for host to resume...', false, true);
+          });
+        });
+
+        viewerPeer.on('error', (err) => {
+          logViewerDiag(`PeerJS error: ${err.type}`, `Error: ${err.type}`);
+          clearViewerTimers();
+          if (err.type === 'peer-unavailable') {
+            setViewerOverlay('Room Not Found', `No active PC host found for "${viewerTargetCode}". Verify the code and keep the PC tab open.`, false, true);
+          } else {
+            setViewerOverlay('Connection Issue', `P2P error: ${err.type}. Tap Reconnect to try again.`, false, true);
           }
         });
       }
@@ -2398,18 +1896,19 @@
       // =======================================================================
       // 11. BOOTSTRAP
       // =======================================================================
-      window.addEventListener('DOMContentLoaded', () => {
-        wsRestricted = isWebSocketRestricted();
-        $('host-room-code').textContent = roomCode;
-        renderProfiles();
-        syncControlsUI();
-        bindUI();
-
-        // Show subtle protocol notice if running in file:, blob:, or srcdoc
-        const isHttp = window.location.protocol === 'http:' || window.location.protocol === 'https:';
-        if (!isHttp) {
-          $('protocol-notice').classList.remove('hidden');
-        }
+      function leaveTheater() {
+        clearViewerTimers();
+        viewerHasStream = false;
+        if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+        if (viewerStatsInterval) clearInterval(viewerStatsInterval);
+        if (viewerPeer && !viewerPeer.destroyed) viewerPeer.destroy();
+        if (manualViewerPC) { manualViewerPC.close(); manualViewerPC = null; }
+        closeLoopbackConnections();
+        $('remoteVideo').srcObject = null;
+        $('btn-tap-unmute').classList.add('hidden');
+        setMode(returnToHostOnExit ? 'host' : 'watch-join');
+        returnToHostOnExit = false;
+      }
 
         if (wsRestricted) {
           signalingEngine = 'local';
@@ -2419,6 +1918,15 @@
 
         // Check URL params for direct phone watch link (?watch=CODE)
         const params = new URLSearchParams(window.location.search);
+        const turnParam = params.get('turn');
+        if (turnParam) {
+          cfg.turnUrl = turnParam;
+          cfg.turnUser = params.get('tu') || '';
+          cfg.turnPass = params.get('tp') || '';
+          $('ctrl-turn-url').value = cfg.turnUrl;
+          $('ctrl-turn-user').value = cfg.turnUser;
+          $('ctrl-turn-pass').value = cfg.turnPass;
+        }
         const watchCode = params.get('watch');
         if (watchCode) {
           joinRoomAsViewer(watchCode);
