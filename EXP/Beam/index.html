@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0b10">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Private peer-to-peer screen sharing. Share your screen with one link.">
+  <title>Beam · Watch together</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%237c6cff'/%3E%3Cpath d='M11 9.5v13l11-6.5z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="booting">
+
+<!-- ============================ HOST (PC) ============================ -->
+<div id="host" class="host-app" hidden>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span>
+      <span class="brand-name">Beam</span>
+    </div>
+    <div class="topbar-right">
+      <span id="signalPill" class="pill pill-muted"><i class="dot"></i><span>Starting…</span></span>
+    </div>
+  </header>
+
+  <main class="host-grid">
+    <!-- Left column -->
+    <div class="col-main">
+      <section class="card stage">
+        <div class="preview" id="previewWrap">
+          <video id="preview" muted autoplay playsinline></video>
+          <div class="preview-empty" id="previewEmpty">
+            <div class="empty-icon"><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div>
+            <h2>Share your screen</h2>
+            <p>Pick a tab, window or your whole screen. Tick <b>“Share audio”</b> in the picker for sound.</p>
+            <button class="btn btn-primary btn-lg" id="startBtn">
+              <svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>Start sharing
+            </button>
+          </div>
+          <div class="preview-paused" id="previewPaused" hidden>
+            <svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+            <span>Paused. Viewers see a pause screen.</span>
+          </div>
+          <div class="preview-hidden" id="previewHiddenNote" hidden>Preview hidden to save resources</div>
+          <div class="preview-top">
+            <span class="live-badge" id="liveBadge" hidden><i></i>LIVE</span>
+            <span class="chip" id="sendStats" hidden></span>
+          </div>
+          <div class="reactions-layer" id="hostReactions"></div>
+        </div>
+        <div class="stage-bar" id="stageBar" hidden>
+          <div class="stage-actions">
+            <button class="btn btn-ghost" id="changeSrcBtn" title="Pick a different screen, window or tab">
+              <svg viewBox="0 0 24 24"><path d="M4 7h11l-3-3M20 17H9l3 3"/></svg>Change source
+            </button>
+            <button class="btn btn-ghost" id="pauseBtn" title="Temporarily hide your screen and mute">
+              <svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><span>Pause</span>
+            </button>
+            <button class="btn btn-danger" id="stopBtn">
+              <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>Stop
+            </button>
+          </div>
+          <div class="stage-actions">
+            <div class="react-row" id="hostReactRow"></div>
+            <button class="icon-btn" id="togglePreviewBtn" title="Hide or show preview">
+              <svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h3>Stream settings</h3>
+          <span class="muted small" id="customTag" hidden>Custom</span>
+        </div>
+
+        <div class="settings-grid">
+          <div class="field">
+            <label for="setRes">Resolution</label>
+            <select id="setRes" data-key="resolution">
+              <option value="source">Source (native)</option>
+              <option value="2160">2160p · 4K</option>
+              <option value="1440">1440p · QHD</option>
+              <option value="1080">1080p · Full HD</option>
+              <option value="720">720p · HD</option>
+              <option value="540">540p</option>
+              <option value="360">360p</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label>Frame rate</label>
+            <div class="seg" data-key="fps" data-type="num">
+              <button data-v="15">15</button><button data-v="24">24</button><button data-v="30">30</button><button data-v="60">60</button>
+            </div>
+          </div>
+
+          <div class="field span-2">
+            <label for="setVbr">Video bitrate <span class="val" id="vbrVal"></span></label>
+            <input type="range" id="setVbr" data-key="videoBitrate" data-type="num" min="300" max="25000" step="100">
+          </div>
+
+          <div class="field">
+            <label for="setCodec">Codec</label>
+            <select id="setCodec" data-key="codec">
+              <option value="auto">Auto</option>
+              <option value="H264">H.264 · best for phones</option>
+              <option value="VP9">VP9 · sharper per bit</option>
+              <option value="VP8">VP8 · most compatible</option>
+              <option value="AV1">AV1 · newest</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="setDeg">When bandwidth drops</label>
+            <select id="setDeg" data-key="degradation">
+              <option value="balanced">Balance both</option>
+              <option value="maintain-framerate">Keep it smooth (lower res)</option>
+              <option value="maintain-resolution">Keep it sharp (lower fps)</option>
+            </select>
+          </div>
+
+          <div class="field span-2">
+            <label>Content type</label>
+            <div class="seg" data-key="contentHint">
+              <button data-v="motion">🎬 Video / Movie</button><button data-v="detail">🖥️ Screen / Desktop</button><button data-v="text">📄 Text / Slides</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="settings-grid">
+          <div class="toggle-row span-2">
+            <div><div class="t-title">Share audio</div><div class="t-sub">Tab audio, or system audio when sharing a whole screen</div></div>
+            <label class="switch"><input type="checkbox" data-key="audio"><span></span></label>
+          </div>
+          <div class="field">
+            <label for="setAbr">Audio quality</label>
+            <select id="setAbr" data-key="audioBitrate" data-type="num">
+              <option value="64">64 kbps · voice</option>
+              <option value="96">96 kbps</option>
+              <option value="128">128 kbps · good</option>
+              <option value="160">160 kbps</option>
+              <option value="192">192 kbps · great</option>
+              <option value="256">256 kbps · excellent</option>
+              <option value="320">320 kbps · max</option>
+            </select>
+          </div>
+          <div class="toggle-row">
+            <div><div class="t-title">Stereo</div><div class="t-sub">Left/right channels</div></div>
+            <label class="switch"><input type="checkbox" data-key="stereo"><span></span></label>
+          </div>
+          <div class="toggle-row span-2">
+            <div><div class="t-title">Microphone</div><div class="t-sub">Talk over the stream (headphones recommended)</div></div>
+            <label class="switch"><input type="checkbox" data-key="mic" id="micToggle"><span></span></label>
+          </div>
+        </div>
+        <p class="hint" id="renegHint" hidden>Codec / stereo changes reconnect viewers for a second.</p>
+      </section>
+    </div>
+
+    <!-- Right column -->
+    <aside class="col-side">
+      <section class="card">
+        <div class="card-head"><h3>Invite link</h3><button class="link-btn" id="newLinkBtn" title="Create a fresh link (disconnects current viewers)">New link</button></div>
+        <div class="link-box">
+          <input id="shareLink" readonly value="Connecting…" aria-label="Invite link">
+          <button class="btn btn-primary" id="copyBtn"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg><span>Copy</span></button>
+        </div>
+        <div class="share-row">
+          <a class="btn btn-ghost btn-sm" id="waBtn" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-11.8 7L4 20l1.1-4A8 8 0 1 1 20 12z"/></svg>WhatsApp</a>
+          <button class="btn btn-ghost btn-sm" id="nativeShareBtn" hidden><svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>Share…</button>
+          <button class="btn btn-ghost btn-sm" id="qrBtn"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3h-3z"/></svg>QR</button>
+        </div>
+        <div class="qr" id="qrBox" hidden></div>
+        <p class="hint">The link stays the same every time you open Beam, so she can bookmark it.</p>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h3>Quick profiles</h3><span class="muted small">Quality → Speed</span></div>
+        <div class="profiles" id="profiles"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h3>Viewers</h3><span class="count" id="viewerCount">0</span></div>
+        <div id="viewerList" class="viewer-list">
+          <div class="empty-small" id="viewerEmpty">Nobody yet. Send the link 💌</div>
+        </div>
+      </section>
+
+      <section class="card">
+        <details class="adv">
+          <summary><h3>Connection &amp; advanced</h3><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></summary>
+          <div class="adv-body">
+            <div class="field">
+              <label for="setName">Your name (shown to viewer)</label>
+              <input id="setName" data-key="hostName" maxlength="24" placeholder="e.g. Chintan">
+            </div>
+            <div class="sub-head">TURN relay (optional)</div>
+            <p class="hint">Only needed if she can't connect, e.g. on strict mobile networks. Paste credentials from a free TURN provider (e.g. Metered: 20&nbsp;GB/mo free).</p>
+            <div class="field">
+              <label for="setTurnApi">Credentials API URL (Metered-style)</label>
+              <input id="setTurnApi" data-key="turnApi" placeholder="https://yourapp.metered.live/api/v1/turn/credentials?apiKey=…" spellcheck="false">
+            </div>
+            <div class="field">
+              <label for="setTurnUrl">…or TURN URL(s), comma separated</label>
+              <input id="setTurnUrl" data-key="turnUrl" placeholder="turn:host:3478, turns:host:443?transport=tcp" spellcheck="false">
+            </div>
+            <div class="settings-grid">
+              <div class="field"><label for="setTurnUser">Username</label><input id="setTurnUser" data-key="turnUser" spellcheck="false" autocomplete="off"></div>
+              <div class="field"><label for="setTurnPass">Password</label><input id="setTurnPass" data-key="turnPass" type="password" autocomplete="off"></div>
+            </div>
+            <div class="toggle-row">
+              <div><div class="t-title">Force relay</div><div class="t-sub">Testing only: always route through TURN</div></div>
+              <label class="switch"><input type="checkbox" data-key="forceRelay"><span></span></label>
+            </div>
+            <div class="sub-head">Signaling server</div>
+            <div class="field">
+              <label for="setSignal">Custom PeerJS server (blank = free public server)</label>
+              <input id="setSignal" data-key="signal" placeholder="https://my-peer-server.example.com:443/" spellcheck="false">
+            </div>
+            <button class="btn btn-ghost btn-sm" id="applyNetBtn">Apply connection settings</button>
+          </div>
+        </details>
+      </section>
+    </aside>
+  </main>
+</div>
+
+<!-- ============================ VIEWER (phone) ============================ -->
+<div id="viewer" class="viewer-app" hidden>
+  <div class="player" id="player">
+    <video id="remote" autoplay playsinline></video>
+    <div class="reactions-layer" id="viewReactions"></div>
+
+    <!-- State screen (join / connecting / waiting / paused / ended) -->
+    <div class="state" id="stateScreen">
+      <div class="state-card">
+        <div class="brand-mark big" id="stateIcon"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></div>
+        <div class="spinner" id="stateSpinner" hidden></div>
+        <h1 id="stateTitle">You're invited to watch</h1>
+        <p id="stateText">Tap below to join. Turn your phone sideways for the best view.</p>
+        <button class="btn btn-primary btn-xl" id="joinBtn">
+          <svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>Join stream
+        </button>
+        <button class="btn btn-ghost" id="retryBtn" hidden>Try again now</button>
+      </div>
+    </div>
+
+    <button class="unmute-cta" id="unmuteCta" hidden>
+      <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg>Tap for sound
+    </button>
+
+    <div class="v-top" id="vTop">
+      <span class="pill" id="vStatus"><i class="dot"></i><span>Connecting…</span></span>
+      <span class="chip" id="vChip" hidden></span>
+    </div>
+
+    <div class="v-controls" id="vControls">
+      <button class="icon-btn lg" id="muteBtn" aria-label="Mute">
+        <svg class="i-on" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg>
+        <svg class="i-off" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
+      </button>
+      <div class="react-row" id="viewReactRow"></div>
+      <div class="v-right">
+        <button class="icon-btn lg" id="fitBtn" aria-label="Fill screen" title="Fit / Fill (or double-tap)">
+          <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+        </button>
+        <button class="icon-btn lg" id="infoBtn" aria-label="Stream info">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>
+        </button>
+        <button class="icon-btn lg" id="fsBtn" aria-label="Fullscreen">
+          <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="sheet" id="infoSheet" hidden>
+      <div class="sheet-head"><h3>Stream info</h3><button class="icon-btn" id="closeSheet" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <div class="stats-grid" id="vStatsGrid"></div>
+      <div class="field">
+        <label>Playback buffer</label>
+        <div class="seg" id="bufferSeg">
+          <button data-v="low">⚡ Instant</button><button data-v="smooth">🌊 Smooth</button>
+        </div>
+      </div>
+      <button class="btn btn-ghost btn-block" id="reconnectBtn">
+        <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>Reconnect
+      </button>
+    </div>
+  </div>
+</div>
+
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
+<noscript><div class="noscript">Beam needs JavaScript enabled.</div></noscript>
+
+<script src="vendor/peerjs.min.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
