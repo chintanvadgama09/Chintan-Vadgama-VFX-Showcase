@@ -2,12 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0a0b10">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#09090b">
   <meta name="color-scheme" content="dark">
   <meta name="description" content="Private peer-to-peer screen sharing. Share your screen with one link.">
   <title>Beam · Watch together</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%237c6cff'/%3E%3Cpath d='M11 9.5v13l11-6.5z' fill='white'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23fafafa'/%3E%3Cpath d='M11 9.5v13l11-6.5z' fill='%2309090b'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="booting">
@@ -47,7 +50,7 @@
             <span class="live-badge" id="liveBadge" hidden><i></i>LIVE</span>
             <span class="chip" id="sendStats" hidden></span>
           </div>
-          <div class="reactions-layer" id="hostReactions"></div>
+          <div class="rx-layer" id="hostReactions"></div>
         </div>
         <div class="stage-bar" id="stageBar" hidden>
           <div class="stage-actions">
@@ -62,7 +65,7 @@
             </button>
           </div>
           <div class="stage-actions">
-            <div class="react-row" id="hostReactRow"></div>
+            <div id="hostStrip"></div>
             <button class="icon-btn" id="togglePreviewBtn" title="Hide or show preview">
               <svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
             </button>
@@ -179,6 +182,20 @@
         <p class="hint">The link stays the same every time you open Beam, so she can bookmark it.</p>
       </section>
 
+      <section class="card social" id="socialCard" data-rx-root>
+        <div class="card-head">
+          <h3>Chat &amp; reactions <span class="muted small" id="chatSub"></span></h3>
+          <div class="head-actions">
+            <button class="btn btn-ghost btn-sm" id="popoutBtn" hidden title="Keep chat on top of other windows while you watch">
+              <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1"/></svg><span>Pop out</span>
+            </button>
+          </div>
+        </div>
+        <div id="hostStrip2" class="social-strip"></div>
+        <div id="hostChat" class="host-chat"></div>
+        <div class="rx-layer" id="socialFx"></div>
+      </section>
+
       <section class="card">
         <div class="card-head"><h3>Quick profiles</h3><span class="muted small">Quality → Speed</span></div>
         <div class="profiles" id="profiles"></div>
@@ -232,65 +249,91 @@
 
 <!-- ============================ VIEWER (phone) ============================ -->
 <div id="viewer" class="viewer-app" hidden>
-  <div class="player" id="player">
-    <video id="remote" autoplay playsinline></video>
-    <div class="reactions-layer" id="viewReactions"></div>
+  <div class="player" id="player" data-rx-root>
+    <!-- Video region: shrinks to make room for the docked chat -->
+    <div class="stage-v" id="stageV">
+      <video id="remote" autoplay playsinline></video>
+      <div class="rx-layer" id="viewReactions"></div>
+      <div class="chat-floats" id="chatFloats"></div>
 
-    <!-- State screen (join / connecting / waiting / paused / ended) -->
-    <div class="state" id="stateScreen">
-      <div class="state-card">
-        <div class="brand-mark big" id="stateIcon"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></div>
-        <div class="spinner" id="stateSpinner" hidden></div>
-        <h1 id="stateTitle">You're invited to watch</h1>
-        <p id="stateText">Tap below to join. Turn your phone sideways for the best view.</p>
-        <button class="btn btn-primary btn-xl" id="joinBtn">
-          <svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>Join stream
-        </button>
-        <button class="btn btn-ghost" id="retryBtn" hidden>Try again now</button>
-      </div>
-    </div>
-
-    <button class="unmute-cta" id="unmuteCta" hidden>
-      <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg>Tap for sound
-    </button>
-
-    <div class="v-top" id="vTop">
-      <span class="pill" id="vStatus"><i class="dot"></i><span>Connecting…</span></span>
-      <span class="chip" id="vChip" hidden></span>
-    </div>
-
-    <div class="v-controls" id="vControls">
-      <button class="icon-btn lg" id="muteBtn" aria-label="Mute">
-        <svg class="i-on" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg>
-        <svg class="i-off" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
+      <button class="unmute-cta" id="unmuteCta" hidden>
+        <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg>Tap for sound
       </button>
-      <div class="react-row" id="viewReactRow"></div>
-      <div class="v-right">
-        <button class="icon-btn lg" id="fitBtn" aria-label="Fill screen" title="Fit / Fill (or double-tap)">
-          <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
-        </button>
-        <button class="icon-btn lg" id="infoBtn" aria-label="Stream info">
-          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>
-        </button>
-        <button class="icon-btn lg" id="fsBtn" aria-label="Fullscreen">
-          <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg>
-        </button>
-      </div>
-    </div>
 
-    <div class="sheet" id="infoSheet" hidden>
-      <div class="sheet-head"><h3>Stream info</h3><button class="icon-btn" id="closeSheet" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-      <div class="stats-grid" id="vStatsGrid"></div>
-      <div class="field">
-        <label>Playback buffer</label>
-        <div class="seg" id="bufferSeg">
-          <button data-v="low">⚡ Instant</button><button data-v="smooth">🌊 Smooth</button>
+      <div class="v-top" id="vTop">
+        <span class="pill" id="vStatus"><i class="dot"></i><span>Connecting…</span></span>
+        <span class="chip" id="vChip" hidden></span>
+      </div>
+
+      <div class="v-controls" id="vControls">
+        <button class="icon-btn lg" id="muteBtn" aria-label="Mute">
+          <svg class="i-on" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg>
+          <svg class="i-off" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
+        </button>
+        <div id="viewStrip"></div>
+        <div class="v-right">
+          <button class="icon-btn lg" id="chatBtn" aria-label="Chat" title="Chat">
+            <svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/></svg>
+            <span class="badge" id="chatBadge" hidden>0</span>
+          </button>
+          <button class="icon-btn lg" id="fitBtn" aria-label="Fill screen" title="Fit / Fill (double-tap or pinch)">
+            <svg viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/><path d="M4 4l5 5M20 4l-5 5M4 20l5-5M20 20l-5-5"/></svg>
+          </button>
+          <button class="icon-btn lg" id="infoBtn" aria-label="Settings" title="Stream info &amp; settings">
+            <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+          </button>
+          <button class="icon-btn lg" id="fsBtn" aria-label="Fullscreen" title="Fullscreen">
+            <svg class="i-on" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+            <svg class="i-off" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+          </button>
         </div>
       </div>
-      <button class="btn btn-ghost btn-block" id="reconnectBtn">
-        <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>Reconnect
-      </button>
+
+      <div class="sheet" id="infoSheet" hidden>
+        <div class="sheet-head"><h3>Stream info</h3><button class="icon-btn" id="closeSheet" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <div class="stats-grid" id="vStatsGrid"></div>
+        <div class="field">
+          <label>Playback buffer</label>
+          <div class="seg" id="bufferSeg">
+            <button data-v="low">⚡ Instant</button><button data-v="smooth">🌊 Smooth</button>
+          </div>
+        </div>
+        <button class="btn btn-ghost btn-block" id="reconnectBtn">
+          <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>Reconnect
+        </button>
+      </div>
+
+      <!-- State screen (join / connecting / waiting / paused / ended) -->
+      <div class="state" id="stateScreen">
+        <div class="state-card">
+          <div class="brand-mark big" id="stateIcon"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></div>
+          <div class="spinner" id="stateSpinner" hidden></div>
+          <h1 id="stateTitle">You're invited to watch</h1>
+          <p id="stateText">Tap below to join. Turn your phone sideways for the best view.</p>
+          <div class="join-name" id="joinName">
+            <input id="nameInput" maxlength="24" placeholder="Your name (for chat)" autocomplete="nickname" enterkeyhint="go" aria-label="Your name">
+          </div>
+          <button class="btn btn-primary btn-xl" id="joinBtn">
+            <svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>Join stream
+          </button>
+          <button class="btn btn-ghost" id="retryBtn" hidden>Try again now</button>
+          <button class="btn btn-ghost btn-sm" id="stateChatBtn" hidden>
+            <svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/></svg>Open chat
+          </button>
+        </div>
+      </div>
     </div>
+
+    <!-- Chat: docked under the video (portrait) or beside it (landscape) -->
+    <aside class="chat-dock" id="chatDock" aria-label="Chat" aria-hidden="true">
+      <div class="dock-head">
+        <div class="dock-title"><b>Live chat</b><span id="dockSub"></span></div>
+        <button class="me-btn" id="meBtn" title="Change your name"></button>
+        <button class="icon-btn" id="dockClose" aria-label="Close chat"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+      </div>
+      <div id="dockStrip" class="dock-strip"></div>
+      <div id="viewChat" class="dock-chat"></div>
+    </aside>
   </div>
 </div>
 
@@ -300,6 +343,7 @@
 
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
+<script src="social.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

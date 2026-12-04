@@ -11,7 +11,7 @@
   const ROOM_PREFIX = 'beam-';
   const room = (params.get('w') || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 32);
   const MODE = room ? 'viewer' : 'host';
-  const REACTIONS = ['❤️', '😂', '😮', '😭', '👏', '🔥'];
+  const SOC = window.BeamSocial;
   const NET_ERRORS = ['network', 'server-error', 'socket-error', 'socket-closed'];
 
   const DEFAULT_ICE = [
@@ -76,37 +76,16 @@
     elm.querySelector('span').textContent = text;
   }
 
-  function showReaction(layer, emoji) {
-    if (!REACTIONS.includes(emoji) || !layer) return;
-    const s = document.createElement('span');
-    s.className = 'float-emoji';
-    s.textContent = emoji;
-    s.style.left = (8 + Math.random() * 80) + '%';
-    s.style.setProperty('--dx', Math.round(Math.random() * 80 - 40) + 'px');
-    layer.appendChild(s);
-    const kill = () => s.remove();
-    s.addEventListener('animationend', kill);
-    setTimeout(kill, 3200);
+  // Per-sender rate limit for relayed reactions / chat (protects everyone from spam)
+  function rateOk(bucket, max, windowMs) {
+    const now = Date.now();
+    while (bucket.length && now - bucket[0] > windowMs) bucket.shift();
+    if (bucket.length >= max) return false;
+    bucket.push(now);
+    return true;
   }
 
-  function buildReactRow(row, onPick) {
-    let last = 0;
-    REACTIONS.forEach(e => {
-      const b = document.createElement('button');
-      b.className = 'react-btn';
-      b.type = 'button';
-      b.textContent = e;
-      b.setAttribute('aria-label', 'React ' + e);
-      b.addEventListener('click', ev => {
-        ev.stopPropagation();
-        const now = Date.now();
-        if (now - last < 150) return;
-        last = now;
-        onPick(e);
-      });
-      row.appendChild(b);
-    });
-  }
+
 
   // ----------------------------------------------------------- signaling cfg
   function parseSignal(str) {
@@ -336,8 +315,10 @@
       viewers: new Map(), seq: 0,
       display: null, video: null, sysAudio: null,
       ctx: null, dest: null, mixTrack: null, sysGain: null, micGain: null, sysSrc: null, mic: null, micSrc: null,
-      paused: false, previewOn: true, lastScale: 1, turnIce: [], statsTimer: null, recallTimer: null, titleTimer: null
+      paused: false, previewOn: true, lastScale: 1, turnIce: [], statsTimer: null, recallTimer: null, titleTimer: null,
+      chat: [], pip: null, leaving: new Map()
     };
+    const wire = SOC.Wire();
 
     const el = {
       pill: $('#signalPill'), preview: $('#preview'), empty: $('#previewEmpty'), paused: $('#previewPaused'),
@@ -565,9 +546,11 @@
     });
 
     // ---------- viewers
-    function label(v) { return `Viewer ${v.n}` + (v.device ? ` · ${v.device}` : ''); }
-    function send(v, msg) { try { if (v.conn && v.conn.open) v.conn.send(msg); } catch (e) { /* noop */ } }
+    function vname(v) { return v.name || `Viewer ${v.n}`; }
+    function label(v) { return vname(v) + (v.device ? ` · ${v.device}` : ''); }
+    function send(v, msg) { if (v.conn && v.conn.open) wire.send(v.conn, msg); }
     function broadcast(msg, except) { st.viewers.forEach(v => { if (v !== except) send(v, msg); }); }
+    function hostName() { return S.hostName || 'Host'; }
 
     // A viewer reached us through signaling but the P2P link never opened:
     // almost always NAT / CGNAT / firewall, fixable only with a TURN relay.
@@ -591,21 +574,40 @@
         clearTimeout(stall);
         let v = st.viewers.get(conn.peer);
         if (v && v.conn !== conn) { const oc = v.conn; v.conn = conn; try { oc.close(); } catch (e) { /* noop */ } }
+        let fresh = false;
         if (!v) {
           const md = conn.metadata || {};
-          v = { id: conn.peer, n: ++st.seq, device: String(md.device || '').slice(0, 16), conn, call: null, out: null, theirs: null };
+          const cid = /^[a-z0-9]{6,16}$/.test(md.cid || '') ? md.cid : conn.peer;
+          // Same phone reconnecting (reload / network blip): retire the stale entry quietly
+          const stale = [...st.viewers.values()].find(x => x.cid === cid);
+          if (stale) dropViewer(stale, false);
+          v = {
+            id: conn.peer, cid, n: stale ? stale.n : ++st.seq, device: String(md.device || '').slice(0, 16), name: SOC.cleanName(md.name),
+            conn, call: null, out: null, theirs: null, rxBucket: [], chatBucket: []
+          };
           st.viewers.set(conn.peer, v);
-          toast(`👋 ${label(v)} joined`, 'ok');
-          flashTitle('👋');
+          const pendingLeave = st.leaving.get(cid);
+          if (pendingLeave) { clearTimeout(pendingLeave); st.leaving.delete(cid); }
+          fresh = !stale && !pendingLeave;
         }
         send(v, { type: 'hello', name: S.hostName || '', live: !!st.video, paused: st.paused });
+        const defs = SOC.Reactions.customs();
+        if (defs.length) send(v, { type: 'rdefs', list: defs });
+        if (st.chat.length) send(v, { type: 'history', list: st.chat.slice(-60) });
+        if (fresh) {
+          toast(`👋 ${label(v)} joined`, 'ok');
+          flashTitle('👋');
+          sysMsg(`${vname(v)} joined`);
+        }
+        sendRoom();
         renderViewers();
         ensureStatsLoop();
       });
       conn.on('data', d => {
         const v = st.viewers.get(conn.peer);
-        if (!v || v.conn !== conn || !d || typeof d !== 'object') return;
-        onViewerMsg(v, d);
+        if (!v || v.conn !== conn) return;
+        const m = wire.recv(conn, d);
+        if (m) onViewerMsg(v, m);
       });
       conn.on('close', () => {
         const v = st.viewers.get(conn.peer);
@@ -618,9 +620,44 @@
       switch (d.type) {
         case 'join': if (st.video && !callAlive(v.call)) callViewer(v); break;
         case 'rejoin': if (st.video) callViewer(v); break;
-        case 'react':
-          if (REACTIONS.includes(d.e)) { showReaction(el.reactLayer, d.e); flashTitle(d.e); broadcast({ type: 'react', e: d.e }, v); }
+        case 'react': {
+          const def = SOC.Reactions.get(d.e);
+          if (!def || !rateOk(v.rxBucket, 10, 1000)) break;
+          showRx(def, { name: vname(v) });
+          flashTitle(def.e || '✨');
+          broadcast({ type: 'react', e: def.id, name: vname(v), from: v.cid }, v);
           break;
+        }
+        case 'chat': {
+          const text = SOC.cleanText(d.text);
+          if (!text || !rateOk(v.chatBucket, 6, 4000)) break;
+          const m = { id: String(d.id || '').slice(0, 16) || SOC.rid(), name: vname(v), from: v.cid, text, ts: Date.now() };
+          pushChat(m);
+          broadcast({ type: 'chat', m });
+          chat.add(m, false);
+          flashTitle('💬');
+          break;
+        }
+        case 'typing':
+          chat.setTyping(vname(v));
+          broadcast({ type: 'typing', name: vname(v), from: v.cid }, v);
+          break;
+        case 'name': {
+          const n = SOC.cleanName(d.name);
+          if (!n || n === v.name) break;
+          const old = vname(v);
+          v.name = n;
+          if (v.el) v.el.querySelector('.viewer-name').textContent = label(v);
+          sysMsg(`${old} is now ${n}`);
+          break;
+        }
+        case 'rdefs': {
+          if (!Array.isArray(d.list)) break;
+          const fresh = [];
+          d.list.slice(0, 20).forEach(def => { const r = SOC.Reactions.add(def, false); if (r && r.isNew) fresh.push(r.def); });
+          if (fresh.length) broadcast({ type: 'rdefs', list: fresh }, v);
+          break;
+        }
         case 'stats': v.theirs = d.s && typeof d.s === 'object' ? d.s : null; break;
         case 'bye': dropViewer(v, true); break;
       }
@@ -632,8 +669,115 @@
       if (v.call) { try { v.call.close(); } catch (e) { /* noop */ } v.call = null; }
       if (v.conn) { try { v.conn.close(); } catch (e) { /* noop */ } }
       if (v.el) v.el.remove();
-      if (announce) toast(`${label(v)} left`);
+      if (announce) {
+        // Wait a moment: a reload or network blip brings the same phone straight back
+        const who = label(v), nm = vname(v);
+        clearTimeout(st.leaving.get(v.cid));
+        st.leaving.set(v.cid, setTimeout(() => { st.leaving.delete(v.cid); toast(`${who} left`); sysMsg(`${nm} left`); }, 8000));
+      }
+      sendRoom();
       renderViewers();
+    }
+
+    // ---------- chat + reactions (host is the hub: it relays to every viewer)
+    const fx = SOC.FX(() => (st.pip ? $('#socialFx') : el.reactLayer));
+    function showRx(def, opt) {
+      fx.play(def, opt);
+    }
+    function pushChat(m) {
+      st.chat.push(m);
+      if (st.chat.length > 120) st.chat.splice(0, st.chat.length - 120);
+    }
+    function sysMsg(text) {
+      const m = { id: SOC.rid(), sys: true, text, ts: Date.now() };
+      pushChat(m);
+      chat.add(m, false);
+      broadcast({ type: 'chat', m });
+    }
+    function sendRoom() {
+      const n = st.viewers.size;
+      broadcast({ type: 'room', n });
+      $('#chatSub').textContent = n ? `· ${n} watching` : '';
+    }
+    const chat = SOC.ChatView($('#hostChat'), {
+      placeholder: 'Message everyone…',
+      empty: 'Chat with your viewers here. They can chat and react from their phones.',
+      onSend(text) {
+        const m = { id: SOC.rid(), name: hostName(), host: true, from: 'host', text, ts: Date.now() };
+        pushChat(m);
+        chat.add(m, true);
+        broadcast({ type: 'chat', m });
+      },
+      onTyping() { broadcast({ type: 'typing', name: hostName(), from: 'host' }); }
+    });
+    function react(def, btn) {
+      showRx(def, { from: btn, self: true });
+      broadcast({ type: 'react', e: def.id, name: hostName(), from: 'host' });
+    }
+    const creator = SOC.Creator({
+      getName: hostName,
+      onSave(def) {
+        const r = SOC.Reactions.add(def, true);
+        if (!r) throw new Error('Add an emoji, some text or a picture');
+        SOC.Recent.bump(r.def.id);
+        broadcast({ type: 'rdefs', list: [r.def] });
+        toast('Reaction added ✓', 'ok', 1800);
+      }
+    });
+    const picker = SOC.Picker({ onPick: react, onCreate: a => creator.open(a) });
+    SOC.Strip($('#hostStrip'), { count: 6, onPick: react, onMore: b => picker.toggle(b) });
+    SOC.Strip($('#hostStrip2'), { count: 7, onPick: react, onMore: b => picker.toggle(b) });
+    const moreBtn = document.createElement('button');
+    moreBtn.type = 'button';
+    moreBtn.className = 'chat-emoji';
+    moreBtn.setAttribute('aria-label', 'Reactions');
+    moreBtn.innerHTML = SOC.svg('<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8M9 9.5h.01M15 9.5h.01"/>');
+    moreBtn.addEventListener('click', e => { e.stopPropagation(); picker.toggle(moreBtn); });
+    chat.slot.appendChild(moreBtn);
+
+
+    // Pop the chat out into an always-on-top window (Chrome / Edge), so the
+    // host sees chat + reactions while watching in another tab or app.
+    const popBtn = $('#popoutBtn');
+    if ('documentPictureInPicture' in window) {
+      popBtn.hidden = false;
+      popBtn.addEventListener('click', togglePip);
+    }
+    async function togglePip() {
+      if (st.pip) { st.pip.close(); return; }
+      const card = $('#socialCard');
+      let w;
+      try { w = await window.documentPictureInPicture.requestWindow({ width: 380, height: 600 }); }
+      catch (e) { toast('Could not pop out: ' + (e.message || e.name), 'bad'); return; }
+      Array.from(document.styleSheets).forEach(ss => {
+        try {
+          const s = w.document.createElement('style');
+          s.textContent = Array.from(ss.cssRules, r => r.cssText).join('\n');
+          w.document.head.appendChild(s);
+        } catch (e) {
+          if (ss.href) { const l = w.document.createElement('link'); l.rel = 'stylesheet'; l.href = ss.href; w.document.head.appendChild(l); }
+        }
+      });
+      w.document.title = 'Beam chat';
+      w.document.body.className = 'pip-body';
+      const ph = document.createElement('section');
+      ph.className = 'card pip-placeholder';
+      ph.innerHTML = '<span>💬 Chat is in a floating window</span>';
+      const back = document.createElement('button');
+      back.className = 'btn btn-ghost btn-sm'; back.textContent = 'Bring it back';
+      back.addEventListener('click', () => w.close());
+      ph.appendChild(back);
+      card.replaceWith(ph);
+      w.document.body.appendChild(card);
+      st.pip = w;
+      popBtn.querySelector('span').textContent = 'Dock';
+      chat.toEnd();
+      w.addEventListener('pagehide', () => {
+        ph.replaceWith(card);
+        st.pip = null;
+        popBtn.querySelector('span').textContent = 'Pop out';
+        chat.toEnd();
+      });
     }
 
     function callAlive(call) {
@@ -825,7 +969,8 @@
       ensureMixer(); // inside the click, so audio is allowed to start
       const audio = S.audio ? {
         echoCancellation: false, noiseSuppression: false, autoGainControl: false,
-        channelCount: 2, sampleRate: 48000, suppressLocalAudioPlayback: false
+        channelCount: 2, sampleRate: 48000, suppressLocalAudioPlayback: false,
+        restrictOwnAudio: true // keep this tab's own audio out of the shared system audio
       } : false;
       const opts = {
         video: videoConstraints(), audio,
@@ -916,7 +1061,6 @@
     el.stop.addEventListener('click', () => stopShare(false));
     el.pause.addEventListener('click', togglePause);
     el.togglePrev.addEventListener('click', () => { st.previewOn = !st.previewOn; setPreview(); });
-    buildReactRow($('#hostReactRow'), e => { showReaction(el.reactLayer, e); broadcast({ type: 'react', e }); });
 
     // ---------- link + sharing
     function linkUrl() {
@@ -1114,7 +1258,10 @@
       stateText: $('#stateText'), stateIcon: $('#stateIcon'), spinner: $('#stateSpinner'), join: $('#joinBtn'),
       retry: $('#retryBtn'), unmute: $('#unmuteCta'), status: $('#vStatus'), chip: $('#vChip'),
       mute: $('#muteBtn'), fit: $('#fitBtn'), info: $('#infoBtn'), fs: $('#fsBtn'), sheet: $('#infoSheet'),
-      statsGrid: $('#vStatsGrid'), reactLayer: $('#viewReactions')
+      statsGrid: $('#vStatsGrid'), reactLayer: $('#viewReactions'), stage: $('#stageV'),
+      chatBtn: $('#chatBtn'), badge: $('#chatBadge'), dock: $('#chatDock'), dockClose: $('#dockClose'),
+      dockSub: $('#dockSub'), me: $('#meBtn'), floats: $('#chatFloats'), nameInput: $('#nameInput'),
+      joinName: $('#joinName'), stateChat: $('#stateChatBtn')
     };
 
     const st = {
@@ -1122,8 +1269,17 @@
       retryTimer: null, peerRetryTimer: null, peerRetryN: 0,
       hostLive: null, hostPaused: false, hostName, mediaOk: false, wantMuted: false,
       stats: null, statsTimer: null, statsN: 0, wake: null, discTimer: null, noStreamTimer: null,
-      buffer: store.get('beam.buffer', 'smooth'), idleTimer: null, mode: 'join'
+      buffer: store.get('beam.buffer', 'smooth'), idleTimer: null, mode: 'join',
+      myName: SOC.cleanName(store.get('beam.name', '')), chatOpen: false, unread: 0, watching: 0
     };
+    const wire = SOC.Wire();
+    // Stable per-phone id, so 'my messages' survive reloads and reconnects
+    let CID = store.get('beam.cid', '');
+    if (!/^[a-z0-9]{6,16}$/.test(CID)) { CID = SOC.rid(12); store.set('beam.cid', CID); }
+    const tx = msg => !!(st.conn && st.conn.open && wire.send(st.conn, msg));
+    // Toasts must live inside the player, or they vanish in fullscreen
+    el.player.appendChild($('#toasts'));
+    el.nameInput.value = st.myName;
 
     const who = () => st.hostName || hostName;
     el.stateTitle.textContent = who() ? `${who()} invited you to watch` : 'You\'re invited to watch';
@@ -1131,13 +1287,16 @@
 
     function setState(mode, title, text) {
       st.mode = mode;
-      el.player.classList.toggle('blocking', mode !== 'hidden' && mode !== 'paused');
-      if (mode === 'hidden') { el.state.hidden = true; scheduleIdle(); return; }
-      el.state.hidden = false;
+      el.player.classList.toggle('blocking', !(mode === 'hidden' || mode === 'paused' || (mode === 'waitingShare' && st.mediaOk)));
+      el.player.classList.toggle('in-room', !!(st.conn && st.conn.open));
+      if (mode === 'hidden') { el.state.classList.add('gone'); scheduleIdle(); return; }
+      el.state.classList.remove('gone');
       el.state.classList.toggle('soft', mode === 'paused' || (mode === 'waitingShare' && st.mediaOk));
       el.stateTitle.textContent = title;
       el.stateText.textContent = text || '';
       el.join.hidden = mode !== 'join';
+      el.joinName.hidden = mode !== 'join';
+      el.stateChat.hidden = !(['waitingShare', 'paused'].includes(mode) && st.conn && st.conn.open) || st.chatOpen;
       el.retry.hidden = !['waitingHost', 'blocked', 'ended', 'error'].includes(mode);
       el.retry.textContent = mode === 'ended' ? 'Rejoin' : 'Try again now';
       const spin = ['connecting', 'waitingHost', 'waitingShare', 'blocked'].includes(mode);
@@ -1241,7 +1400,7 @@
       if (st.conn && st.conn.open) return;
       if (st.conn) { const c = st.conn; st.conn = null; try { c.close(); } catch (e) { /* noop */ } }
       let conn;
-      try { conn = p.connect(ROOM_PREFIX + room, { reliable: true, serialization: 'json', metadata: { device: deviceLabel() } }); }
+      try { conn = p.connect(ROOM_PREFIX + room, { reliable: true, serialization: 'json', metadata: { device: deviceLabel(), name: st.myName, cid: CID } }); }
       catch (e) { conn = null; }
       if (!conn) { scheduleConnect(2000); return; }
       st.conn = conn;
@@ -1270,11 +1429,17 @@
         clearTimeout(timeout);
         if (st.conn !== conn) return;
         opened = true; st.failN = 0;
-        conn.send({ type: 'join' });
+        tx({ type: 'join' });
+        const mine = SOC.Reactions.mine();
+        if (mine.length) tx({ type: 'rdefs', list: mine });
         refresh();
         armNoStream();
       });
-      conn.on('data', d => { if (st.conn === conn && d && typeof d === 'object') onMsg(d); });
+      conn.on('data', d => {
+        if (st.conn !== conn) return;
+        const m = wire.recv(conn, d);
+        if (m) onMsg(m);
+      });
       conn.on('close', () => {
         clearTimeout(timeout);
         if (st.conn !== conn) return;
@@ -1299,7 +1464,16 @@
           if (st.hostLive) armNoStream();
           refresh();
           break;
-        case 'react': showReaction(el.reactLayer, d.e); break;
+        case 'react': {
+          const def = SOC.Reactions.get(d.e);
+          if (def) showRx(def, { name: SOC.cleanName(d.name) });
+          break;
+        }
+        case 'chat': if (d.m && typeof d.m === 'object') onChat(d.m, false); break;
+        case 'history': if (Array.isArray(d.list)) d.list.slice(-80).forEach(m => onChat(m, true)); break;
+        case 'typing': if (d.from !== myId()) chat.setTyping(SOC.cleanName(d.name) || 'Someone'); break;
+        case 'rdefs': if (Array.isArray(d.list)) d.list.slice(0, 60).forEach(def => SOC.Reactions.add(def, false)); break;
+        case 'room': st.watching = Math.max(0, d.n | 0); renderDockSub(); break;
         case 'kick':
           st.kicked = true;
           teardown();
@@ -1436,37 +1610,96 @@
       showControls();
     });
 
-    // Fit / fill
-    function toggleFit() {
-      el.player.classList.toggle('fill');
-      el.fit.classList.toggle('active', el.player.classList.contains('fill'));
-      toast(el.player.classList.contains('fill') ? 'Fill screen' : 'Fit to screen', '', 1000);
+    // ---------- fit / fill (button, double-tap or pinch)
+    function setFill(on, quiet) {
+      if (on === el.player.classList.contains('fill')) return;
+      el.player.classList.toggle('fill', on);
+      el.fit.classList.toggle('active', on);
+      el.fit.setAttribute('aria-label', on ? 'Fit to screen' : 'Fill screen');
+      if (!quiet) toast(on ? 'Zoomed to fill' : 'Fit to screen', '', 900);
     }
+    const toggleFit = () => setFill(!el.player.classList.contains('fill'));
     el.fit.addEventListener('click', e => { e.stopPropagation(); toggleFit(); showControls(); });
 
-    // Fullscreen (Android: real fullscreen + landscape lock; iPhone: native player)
-    function isFs() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
-    function iosFs() {
-      if (el.video.webkitEnterFullscreen) { try { el.video.webkitEnterFullscreen(); } catch (e) { /* noop */ } }
-      else toast('Rotate your phone for a bigger view', '', 2000);
+    // ---------- fullscreen
+    // Android, desktop and iPad: the whole player (video + chat + reactions)
+    // goes fullscreen, and the screen locks to the video's orientation.
+    // iPhone has no element fullscreen, so it falls back to the native player.
+    const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+    const canFs = !!((el.player.requestFullscreen || el.player.webkitRequestFullscreen) &&
+      (document.fullscreenEnabled || document.webkitFullscreenEnabled));
+    function lockOrientation() {
+      const o = screen.orientation;
+      if (!o || !o.lock || !fsElement()) return;
+      const w = el.video.videoWidth, ht = el.video.videoHeight;
+      o.lock(w && ht && ht > w * 1.1 ? 'portrait' : 'landscape').catch(() => { /* desktop / not allowed */ });
     }
-    el.fs.addEventListener('click', e => {
-      e.stopPropagation();
-      if (isFs()) {
-        const exit = document.exitFullscreen || document.webkitExitFullscreen;
-        if (exit) Promise.resolve(exit.call(document)).catch(() => {});
-        try { screen.orientation && screen.orientation.unlock && screen.orientation.unlock(); } catch (er) { /* noop */ }
-        return;
+    async function enterFs() {
+      if (canFs) {
+        try {
+          if (el.player.requestFullscreen) await el.player.requestFullscreen({ navigationUI: 'hide' });
+          else await el.player.webkitRequestFullscreen();
+          lockOrientation();
+          return;
+        } catch (e) { /* fall through */ }
       }
-      const t = el.player;
-      const req = t.requestFullscreen || t.webkitRequestFullscreen;
-      if (req && (document.fullscreenEnabled || document.webkitFullscreenEnabled)) {
-        Promise.resolve(req.call(t, { navigationUI: 'hide' })).then(() => {
-          const wide = el.video.videoWidth >= el.video.videoHeight;
-          if (wide && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
-        }).catch(iosFs);
-      } else iosFs();
+      if (el.video.webkitEnterFullscreen && el.video.readyState > 0) {
+        try { el.video.webkitEnterFullscreen(); return; } catch (e) { /* noop */ }
+      }
+      toast('Turn your phone sideways for a bigger view', '', 2200);
+    }
+    function unlockOrientation() {
+      try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) { /* noop */ }
+    }
+    function exitFs() {
+      unlockOrientation();
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exit && fsElement()) Promise.resolve(exit.call(document)).catch(() => {});
+    }
+    function onFsChange() {
+      const on = !!fsElement();
+      el.player.classList.toggle('is-fs', on);
+      el.fs.classList.toggle('on', on);
+      el.fs.setAttribute('aria-label', on ? 'Exit fullscreen' : 'Fullscreen');
+      if (!on) unlockOrientation();
+      showControls();
+    }
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
+    el.video.addEventListener('resize', lockOrientation);
+    el.fs.addEventListener('click', e => { e.stopPropagation(); if (fsElement()) exitFs(); else enterFs(); });
+
+    // First time the phone is turned sideways without fullscreen, point at the button
+    if (window.matchMedia) {
+      const mq = matchMedia('(orientation: landscape) and (max-height: 560px)');
+      const hint = () => {
+        if (!mq.matches || fsElement() || !st.mediaOk || store.get('beam.fsHint', false)) return;
+        store.set('beam.fsHint', true);
+        showControls();
+        toast('Tip: tap ⛶ for true fullscreen', '', 2600);
+      };
+      if (mq.addEventListener) mq.addEventListener('change', hint); else if (mq.addListener) mq.addListener(hint);
+    }
+
+    // Pinch on the video: spread fingers → fill, pinch in → fit
+    const pts = new Map();
+    let pinch0 = 0;
+    const pdist = () => { const [a, b] = Array.from(pts.values()); return Math.hypot(a.x - b.x, a.y - b.y); };
+    el.video.addEventListener('pointerdown', e => {
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 2) pinch0 = pdist();
     });
+    el.video.addEventListener('pointermove', e => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size !== 2 || !pinch0) return;
+      const r = pdist() / pinch0;
+      if (r > 1.18) { setFill(true); pinch0 = 0; } else if (r < 0.85) { setFill(false); pinch0 = 0; }
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => el.video.addEventListener(ev, e => {
+      pts.delete(e.pointerId);
+      if (pts.size < 2) pinch0 = 0;
+    }));
 
     // Info sheet
     el.info.addEventListener('click', e => { e.stopPropagation(); el.sheet.hidden = !el.sheet.hidden; el.info.classList.toggle('active', !el.sheet.hidden); showControls(); renderStats(); });
@@ -1499,12 +1732,128 @@
     }));
     syncBuffer();
 
-    // Reactions
-    buildReactRow($('#viewReactRow'), e => {
-      showReaction(el.reactLayer, e);
-      if (st.conn && st.conn.open) { try { st.conn.send({ type: 'react', e }); } catch (er) { /* noop */ } }
+
+    // ---------- reactions
+    const fx = SOC.FX(() => el.reactLayer);
+    const myId = () => CID;
+    function showRx(def, opt) { fx.play(def, opt); }
+    function react(def, btn) {
+      showRx(def, { from: btn, self: true });
+      tx({ type: 'react', e: def.id });
       showControls();
+    }
+    const creator = SOC.Creator({
+      getName: () => st.myName,
+      onSave(def) {
+        const r = SOC.Reactions.add(def, true);
+        if (!r) throw new Error('Add an emoji, some text or a picture');
+        SOC.Recent.bump(r.def.id);
+        tx({ type: 'rdefs', list: [r.def] });
+        toast('Reaction added ✓', 'ok', 1800);
+      }
     });
+    const picker = SOC.Picker({ onPick: react, onCreate: a => creator.open(a) });
+    SOC.Strip($('#viewStrip'), { count: 6, onPick: react, onMore: b => { picker.toggle(b); showControls(); } });
+    SOC.Strip($('#dockStrip'), { count: 9, onPick: react, onMore: b => picker.toggle(b) });
+
+    // ---------- chat
+    const chat = SOC.ChatView($('#viewChat'), {
+      placeholder: 'Say something…',
+      onSend(text) {
+        if (!(st.conn && st.conn.open)) { toast('Not connected yet', 'warn', 1600); return false; }
+        const m = { id: SOC.rid(), name: st.myName || 'You', text, ts: Date.now() };
+        chat.add(m, true);
+        tx({ type: 'chat', id: m.id, text });
+        return true;
+      },
+      onTyping() { tx({ type: 'typing' }); }
+    });
+    const emojiBtn = document.createElement('button');
+    emojiBtn.type = 'button';
+    emojiBtn.className = 'chat-emoji';
+    emojiBtn.setAttribute('aria-label', 'Reactions');
+    emojiBtn.innerHTML = SOC.svg('<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8M9 9.5h.01M15 9.5h.01"/>');
+    emojiBtn.addEventListener('click', e => { e.stopPropagation(); picker.toggle(emojiBtn); });
+    chat.slot.appendChild(emojiBtn);
+    const floats = SOC.Floats(el.floats, () => setChat(true));
+
+    function onChat(m, history) {
+      if (!m || typeof m.text !== 'string') return;
+      const text = SOC.cleanText(m.text);
+      if (!text) return;
+      const mine = !!(m.from && m.from === myId());
+      const msg = { id: String(m.id || '').slice(0, 16), name: SOC.cleanName(m.name), from: m.from, host: !!m.host, sys: !!m.sys, text, ts: Number(m.ts) || Date.now() };
+      if (!chat.add(msg, mine) || mine || history || msg.sys) return;
+      if (!st.chatOpen) {
+        st.unread++;
+        renderBadge();
+        floats.push(msg);
+      }
+    }
+    function renderBadge() { el.badge.hidden = !st.unread; el.badge.textContent = st.unread > 9 ? '9+' : String(st.unread); }
+    function renderDockSub() { el.dockSub.textContent = st.watching > 1 ? `${st.watching} watching` : ''; }
+    function renderMe() {
+      el.me.textContent = st.myName || 'Set your name';
+      el.me.insertAdjacentHTML('beforeend', SOC.svg('<path d="M4 20h4L19 9l-4-4L4 16v4z"/>'));
+    }
+    function setChat(open) {
+      st.chatOpen = open;
+      el.player.classList.toggle('chat-open', open);
+      el.dock.setAttribute('aria-hidden', String(!open));
+      el.chatBtn.classList.toggle('active', open);
+      if (open) {
+        st.unread = 0; renderBadge(); floats.clear();
+        el.stateChat.hidden = true;
+        setTimeout(() => chat.toEnd(), 60);
+      } else {
+        chat.input.blur();
+        picker.close();
+      }
+      showControls();
+    }
+    el.chatBtn.addEventListener('click', e => { e.stopPropagation(); setChat(!st.chatOpen); });
+    el.dockClose.addEventListener('click', () => setChat(false));
+    el.stateChat.addEventListener('click', e => { e.stopPropagation(); setChat(true); });
+
+    function setName(n) {
+      n = SOC.cleanName(n);
+      if (n === st.myName) return;
+      st.myName = n;
+      store.set('beam.name', n);
+      renderMe();
+      if (n) tx({ type: 'name', name: n });
+    }
+    el.me.addEventListener('click', () => {
+      const inp = document.createElement('input');
+      inp.className = 'me-input';
+      inp.maxLength = 24;
+      inp.value = st.myName;
+      inp.placeholder = 'Your name';
+      inp.setAttribute('enterkeyhint', 'done');
+      el.me.hidden = true;
+      el.me.after(inp);
+      inp.focus();
+      inp.select();
+      inp.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); inp.blur(); }
+        if (e.key === 'Escape') { inp.value = st.myName; inp.blur(); }
+      });
+      inp.addEventListener('blur', () => { setName(inp.value); inp.remove(); el.me.hidden = false; }, { once: true });
+    });
+    renderMe();
+
+    // On-screen keyboard: keep the composer above it (iOS ignores interactive-widget)
+    if (window.visualViewport) {
+      const vv = window.visualViewport;
+      const upd = () => {
+        const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+        el.player.style.setProperty('--kb', (kb > 80 ? kb : 0) + 'px');
+      };
+      vv.addEventListener('resize', upd);
+      vv.addEventListener('scroll', upd);
+    }
+    chat.input.addEventListener('focus', () => { el.player.classList.add('typing'); showControls(); });
+    chat.input.addEventListener('blur', () => { el.player.classList.remove('typing'); setTimeout(() => window.scrollTo(0, 0), 50); });
 
     // ---------- controls auto-hide + gestures
     function showControls() {
@@ -1514,13 +1863,15 @@
     function scheduleIdle() {
       clearTimeout(st.idleTimer);
       st.idleTimer = setTimeout(() => {
-        if (st.mode === 'hidden' && el.sheet.hidden && st.mediaOk) el.player.classList.add('idle');
+        if (st.mode === 'hidden' && el.sheet.hidden && st.mediaOk && !picker.isOpen &&
+            !el.player.classList.contains('typing')) el.player.classList.add('idle');
+        else if (st.mode === 'hidden') scheduleIdle();
       }, 3500);
     }
     let lastTap = 0, tapTimer = null;
-    el.player.addEventListener('click', e => {
-      if (e.target.closest('button, .sheet')) return;
-      if (!el.state.hidden) return;
+    el.stage.addEventListener('click', e => {
+      if (e.target.closest('button, input, .sheet, .v-controls, .rx-picker')) return;
+      if (!el.state.classList.contains('gone') || pts.size) return;
       const now = Date.now();
       if (now - lastTap < 300) { clearTimeout(tapTimer); lastTap = 0; toggleFit(); return; }
       lastTap = now;
@@ -1602,7 +1953,12 @@
     window.addEventListener('online', nudge);
     window.addEventListener('pagehide', () => { if (st.conn && st.conn.open) { try { st.conn.send({ type: 'bye' }); } catch (e) { /* noop */ } } });
 
+    el.nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); el.join.click(); } });
     el.join.addEventListener('click', () => {
+      st.myName = SOC.cleanName(el.nameInput.value);
+      store.set('beam.name', st.myName);
+      renderMe();
+      el.nameInput.blur();
       st.joined = true;
       try { el.video.load(); } catch (e) { /* noop: unlocks playback on iOS */ }
       requestWake();

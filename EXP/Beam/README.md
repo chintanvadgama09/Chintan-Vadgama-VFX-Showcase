@@ -5,7 +5,7 @@ Share your PC screen, a window or a browser tab with someone on their phone. The
 ## Put it on GitHub Pages (2 minutes)
 
 1. Create a new repo on GitHub, e.g. `beam`.
-2. Upload **everything in this folder** (`index.html`, `style.css`, `app.js`, the `vendor/` folder, `.nojekyll`) to the repo root.
+2. Upload **everything in this folder** (`index.html`, `style.css`, `app.js`, `social.js`, the `vendor/` folder, `.nojekyll`) to the repo root.
 3. Repo → **Settings → Pages** → Source: *Deploy from a branch* → Branch: `main` / `(root)` → Save.
 4. After about a minute it's live at `https://<your-username>.github.io/beam/`.
 
@@ -23,6 +23,18 @@ It's pure static files with no build step. If you use your custom domain, put it
 **On her phone:** open the link and tap **Join stream**. That's it. Turn the phone sideways or tap fullscreen. Double-tap to switch between fit and fill.
 
 The link is **permanent** (stored in your browser), so she can bookmark it. If she opens it before you're online, it waits and connects automatically when you open Beam.
+
+## Chat & reactions
+
+- **Chat:** everyone in the room can chat. On the phone, tap 💬. It docks under the video when the phone is upright, and beside it when the phone is sideways. With the chat closed, new messages pop up briefly over the video. Late joiners see the recent history.
+- **Pop-out chat (PC, Chrome/Edge):** click **Pop out** on the Chat card. Chat and reactions then float on top of everything while you watch in another tab or app.
+- **Reactions:** 18 built-in reactions, each with its own animation (silent). Tap the smiley ➕ for the full set. On a phone held sideways, your recent reactions sit in a rail on the right edge.
+- **Custom reactions:** in the reaction picker, tap **＋** and use any emoji, short text (e.g. "LOL") or a picture. It's shared with everyone in the room automatically, and saved in your browser for next time.
+
+## Phone viewing
+
+- **Fullscreen** (⛶) takes the whole player fullscreen, chat and reactions included, and turns the screen to match the video. On iPhone, Safari only allows the native video player to go fullscreen, so chat and reactions are hidden there. Turning the phone sideways without fullscreen also works well.
+- **Pinch** or **double-tap** the video to switch between fit and fill.
 
 ## Profiles
 
