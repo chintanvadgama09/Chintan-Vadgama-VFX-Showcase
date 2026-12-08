@@ -2,7 +2,8 @@
 import { app } from "./ctx.js";
 import { $, $$, h, esc, openSheet, seg, toast, haptic, armed, isPhone } from "./ui.js";
 import { icon } from "./icons.js";
-import { catList, catById, METHODS, money, sym, today, addDays, fmtDay, relDay } from "./data.js";
+import { catList, catById, METHODS, methodName, money, sym, today, addDays, fmtDay, relDay } from "./data.js";
+import { t } from "./i18n.js";
 
 const KEYS = ["1", "2", "3", "back", "4", "5", "6", "+", "7", "8", "9", "-", ".", "0", "00", "="];
 const mem = { get: (k, d) => { try { return localStorage.getItem("cvx:" + k) || d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem("cvx:" + k, v); } catch {} } };
@@ -30,31 +31,31 @@ export function openTxn(existing = null, preset = {}) {
   const el = h(`<form class="tx" autocomplete="off" novalidate>
     <header class="tx-head sheet-drag">
       <div data-x="type"></div>
-      <span class="tx-title">${existing ? "EDIT ENTRY" : "NEW ENTRY"}</span>
-      <button type="button" class="icon-btn" data-close aria-label="Close">${icon("x")}</button>
+      <span class="tx-title">${t(existing ? "tx.edit" : "tx.new")}</span>
+      <button type="button" class="icon-btn" data-close aria-label="${t("c.close")}">${icon("x")}</button>
     </header>
     <div class="tx-amt-wrap">
       <div class="tx-amt" data-amt><span class="tx-cur">${esc(sym(cur))}</span><span class="tx-expr" data-expr></span><span class="caret"></span></div>
       <div class="tx-eval" data-eval></div>
     </div>
     <div class="tx-side">
-      <p class="k k-sub">Category</p>
-      <div class="chips cats" data-cats role="radiogroup" aria-label="Category"></div>
-      <p class="k k-sub">When</p>
+      <p class="k k-sub">${t("tx.category")}</p>
+      <div class="chips cats" data-cats role="radiogroup" aria-label="${t("tx.category")}"></div>
+      <p class="k k-sub">${t("tx.when")}</p>
       <div class="chips" data-dates>
-        <button type="button" class="chip" data-d="${today()}">Today</button>
-        <button type="button" class="chip" data-d="${addDays(today(), -1)}">Yesterday</button>
-        <label class="chip chip-date" data-dpick>${icon("calendar")}<span data-dlabel>Pick date</span><input type="date" data-dinput aria-label="Pick a date"></label>
+        <button type="button" class="chip" data-d="${today()}">${t("tx.today")}</button>
+        <button type="button" class="chip" data-d="${addDays(today(), -1)}">${t("tx.yesterday")}</button>
+        <label class="chip chip-date" data-dpick>${icon("calendar")}<span data-dlabel>${t("tx.pick")}</span><input type="date" data-dinput aria-label="${t("tx.pick")}"></label>
       </div>
-      <p class="k k-sub">Paid with</p>
-      <div class="chips" data-methods>${METHODS.map(([id, n]) => `<button type="button" class="chip" data-m="${id}">${n}</button>`).join("")}</div>
-      <p class="k k-sub">Note</p>
-      <input class="field" data-note maxlength="80" placeholder="What was it for?" value="${esc(existing?.note || "")}" enterkeyhint="done">
+      <p class="k k-sub">${t("tx.paid")}</p>
+      <div class="chips" data-methods>${METHODS.map((id) => `<button type="button" class="chip" data-m="${id}">${methodName(id)}</button>`).join("")}</div>
+      <p class="k k-sub">${t("tx.note")}</p>
+      <input class="field" data-note maxlength="80" placeholder="${esc(t("tx.note_ph"))}" value="${esc(existing?.note || "")}" enterkeyhint="done">
     </div>
     <div class="keypad" data-pad>${KEYS.map((k) => `<button type="button" class="key${/[+\-=]|back/.test(k) ? " op" : ""}" data-k="${k}" aria-label="${k === "back" ? "Backspace" : k}">${k === "back" ? icon("back") : k === "-" ? "−" : k}</button>`).join("")}</div>
     <footer class="tx-foot">
-      ${existing ? `<button type="button" class="btn danger" data-del>${icon("trash")}<span>Delete</span></button>` : ""}
-      <button type="submit" class="btn-save" data-save><span>${existing ? "Save changes" : "Save entry"}</span>${icon("arrow")}</button>
+      ${existing ? `<button type="button" class="btn danger" data-del>${icon("trash")}<span>${t("c.delete")}</span></button>` : ""}
+      <button type="submit" class="btn-save" data-save><span>${t(existing ? "tx.save_ch" : "tx.save")}</span>${icon("arrow")}</button>
     </footer>
   </form>`);
 
@@ -84,7 +85,7 @@ export function openTxn(existing = null, preset = {}) {
     const isQuick = date === today() || date === addDays(today(), -1);
     pressMark(q("[data-dates]"), "data-d", isQuick ? date : "");
     q("[data-dpick]").setAttribute("aria-pressed", !isQuick);
-    q("[data-dlabel]").textContent = isQuick ? "Pick date" : fmtDay(date);
+    q("[data-dlabel]").textContent = isQuick ? t("tx.pick") : fmtDay(date);
     dinput.value = date;
   }
 
@@ -108,7 +109,7 @@ export function openTxn(existing = null, preset = {}) {
   function flashKey(k) { const b = q(`[data-k="${k}"]`); if (!b) return; b.classList.add("hit"); setTimeout(() => b.classList.remove("hit"), 120); }
 
   // ── events
-  const typeSeg = seg(q('[data-x="type"]'), [["expense", "Expense"], ["income", "Income"]], type, (v) => { type = v; renderCats(true); renderAmt(); });
+  const typeSeg = seg(q('[data-x="type"]'), [["expense", t("tx.expense")], ["income", t("tx.income")]], type, (v) => { type = v; renderCats(true); renderAmt(); });
   q('[data-x="type"]').classList.add("seg-type");
   q("[data-pad]").addEventListener("click", (e) => { const b = e.target.closest("[data-k]"); if (b) press(b.dataset.k); });
   catsEl.addEventListener("click", (e) => { const b = e.target.closest("[data-c]"); if (!b) return; category = b.dataset.c; $$("[data-c]", catsEl).forEach((x) => { x.setAttribute("aria-pressed", x === b); x.setAttribute("aria-checked", x === b); }); haptic(); });
@@ -131,32 +132,32 @@ export function openTxn(existing = null, preset = {}) {
   function save() {
     const amount = evaluate(expr);
     if (!(amount > 0)) return nudge();
-    const t = { type, amount, category, date, method, note: noteEl.value.trim() };
+    const fields = { type, amount, category, date, method, note: noteEl.value.trim() };
     const c = catById(S, category);
     mem.set("cat:" + type, category); mem.set("method", method);
     if (existing) {
-      app.store.update(existing.id, { ...t, updatedAt: Date.now() });
-      toast(`Updated · ${c.name} · ${money(amount, cur)}`);
+      app.store.update(existing.id, { ...fields, updatedAt: Date.now() });
+      toast(`${t("tx.updated")} · ${c.name} · ${money(amount, cur)}`);
     } else {
-      const rec = { id: app.store.newId(), ...t, createdAt: Date.now() };
+      const rec = { id: app.store.newId(), ...fields, createdAt: Date.now() };
       app.store.add(rec);
-      toast(`${type === "income" ? "Income" : "Saved"} · ${c.name} · ${money(amount, cur)}${date !== today() ? " · " + relDay(date) : ""}`, { action: "Undo", onAction: () => app.store.remove(rec.id) });
+      toast(`${t(type === "income" ? "tx.income" : "tx.saved")} · ${c.name} · ${money(amount, cur)}${date !== today() ? " · " + relDay(date) : ""}`, { action: t("c.undo"), onAction: () => app.store.remove(rec.id) });
     }
     haptic(18);
     sheet.close();
   }
 
   const del = q("[data-del]");
-  if (del) armed(del, "Tap to confirm", () => {
+  if (del) armed(del, t("tx.confirm"), () => {
     const snap = { ...existing };
     app.store.remove(existing.id);
-    toast("Entry deleted", { action: "Undo", onAction: () => app.store.add(snap) });
+    toast(t("tx.deleted"), { action: t("c.undo"), onAction: () => app.store.add(snap) });
     sheet.close();
   });
 
   renderCats(false); renderDate(); pressMark(q("[data-methods]"), "data-m", method); renderAmt();
   el.dataset.type = type;
-  const sheet = openSheet(el, { label: existing ? "Edit entry" : "New entry", width: 820 });
+  const sheet = openSheet(el, { label: t(existing ? "tx.edit_l" : "app.new_entry"), width: 820 });
   // focus the form so physical keyboards type straight into the amount
   el.tabIndex = -1;
   setTimeout(() => { if (!isPhone()) el.focus({ preventScroll: true }); }, 80);

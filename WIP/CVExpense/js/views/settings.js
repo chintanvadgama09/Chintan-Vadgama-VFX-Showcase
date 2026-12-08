@@ -1,4 +1,4 @@
-// Settings — account, preferences, custom categories, data import/export.
+// Settings — account, appearance, preferences (language, currency), custom categories, data import/export.
 import { app } from "../ctx.js";
 import { $, $$, h, esc, refs, scramble, seg, toast, armed, download } from "../ui.js";
 import { icon, ICON_NAMES } from "../icons.js";
@@ -6,11 +6,12 @@ import { CURRENCIES, PALETTE, catList, sortTx, catById, methodName, today } from
 import { isConfigured } from "../config.js";
 import { newLocalId } from "../store.js";
 import { ACCENTS, SIZES, DENSITIES, getAccent, applyAccent, getScale, applyScale, getDensity, applyDensity } from "../appearance.js";
+import { t, LANGS, getLang } from "../i18n.js";
 
 export function exportCSV() {
   const S = app.state.settings;
   const q = (s) => `"${String(s ?? "").replace(/"/g, '""')}"`;
-  const rows = [...app.state.txns].sort(sortTx).map((t) => [t.date, t.type, q(catById(S, t.category).name), t.amount, methodName(t.method), q(t.note)].join(","));
+  const rows = [...app.state.txns].sort(sortTx).map((k) => [k.date, k.type, q(catById(S, k.category).name), k.amount, methodName(k.method), q(k.note)].join(","));
   download(`expenses-${today()}.csv`, ["date,type,category,amount,method,note", ...rows].join("\n"), "text/csv");
 }
 export function exportJSON() {
@@ -18,60 +19,62 @@ export function exportJSON() {
 }
 
 export function mount(el) {
+  const row = (label, sub, ctl) => `<div class="set-row"><span>${label}<small>${sub}</small></span>${ctl}</div>`;
   el.innerHTML = `
-    <header class="page-head reveal" style="--i:0"><h1 class="page-title" data-x="title">Settings</h1></header>
+    <header class="page-head reveal" style="--i:0"><h1 class="page-title" data-x="title">${t("nav.settings")}</h1></header>
     <section class="set-grid">
       <article class="card set-acc reveal" style="--i:1" data-x="acc"></article>
       <article class="card set-appear reveal" style="--i:2">
-        <p class="k">Appearance</p>
+        <p class="k">${t("s.appearance")}</p>
         <div class="ap-prev" aria-hidden="true">
-          <div class="ap-tile"><small>Today's spend</small><b>1,240</b></div>
+          <div class="ap-tile"><small>${t("d.today")}</small><b>1,240</b></div>
           <div class="ap-bars"><i style="--h:.45"></i><i style="--h:.7"></i><i class="on" style="--h:1"></i><i style="--h:.6"></i><i style="--h:.55"></i></div>
           <div class="ap-ring"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="16"/><circle cx="20" cy="20" r="16" pathLength="100"/></svg></div>
         </div>
-        <div class="set-row"><span>Accent colour<small>Synced to your account</small></span>
-          <div class="swatches" data-x="sw">${ACCENTS.map(([c, n]) => `<button type="button" class="sw-btn" style="--c:${c}" data-acc="${c}" aria-label="${n}" title="${n}"></button>`).join("")}<label class="sw-btn sw-custom" title="Custom colour">${icon("plus")}<input type="color" data-x="accCustom" aria-label="Custom accent colour"></label></div></div>
-        <div class="set-row"><span>Text size<small>This device</small></span><div data-x="fs"></div></div>
-        <div class="set-row"><span>Spacing<small>This device</small></span><div data-x="dens"></div></div>
-        <div class="set-row"><span>Theme<small>This device</small></span><div data-x="theme"></div></div>
+        ${row(t("s.accent"), t("s.synced"), `<div class="swatches" data-x="sw">${ACCENTS.map(([c, n]) => `<button type="button" class="sw-btn" style="--c:${c}" data-acc="${c}" aria-label="${n}" title="${n}"></button>`).join("")}<label class="sw-btn sw-custom" title="${esc(t("s.custom_col"))}">${icon("plus")}<input type="color" data-x="accCustom" aria-label="${esc(t("s.custom_col"))}"></label></div>`)}
+        ${row(t("s.text"), t("sync.local"), `<div data-x="fs"></div>`)}
+        ${row(t("s.spacing"), t("sync.local"), `<div data-x="dens"></div>`)}
+        ${row(t("s.theme"), t("sync.local"), `<div data-x="theme"></div>`)}
       </article>
       <article class="card reveal" style="--i:3">
-        <p class="k">Preferences</p>
-        <div class="set-row"><span>Currency<small>Used for every amount</small></span>
-          <select class="select" data-x="cur">${CURRENCIES.map(([c, , n]) => `<option value="${c}">${c} — ${n}</option>`).join("")}</select></div>
-        <div class="set-row"><span>Shortcuts<small>Keyboard, on desktop</small></span>
-          <span class="kbd-list"><span><kbd>N</kbd> expense</span><span><kbd>I</kbd> income</span><span><kbd>Ctrl K</kbd> command</span><span><kbd>/</kbd> search</span><span><kbd>1–5</kbd> pages</span></span></div>
+        <p class="k">${t("s.prefs")}</p>
+        ${row(t("s.lang"), t("s.synced"), `<div data-x="lang" class="seg-lang"></div>`)}
+        ${row(t("s.currency"), t("s.cur_sub"), `<select class="select" data-x="cur">${CURRENCIES.map(([c, , n]) => `<option value="${c}">${c} — ${n}</option>`).join("")}</select>`)}
+        ${row(t("s.shortcuts"), t("s.kbd_sub"), `<span class="kbd-list"><span><kbd>N</kbd> ${t("s.k_exp")}</span><span><kbd>I</kbd> ${t("s.k_inc")}</span><span><kbd>Ctrl K</kbd> ${t("s.k_cmd")}</span><span><kbd>/</kbd> ${t("s.k_search")}</span><span><kbd>1–5</kbd> ${t("s.k_pages")}</span></span>`)}
       </article>
       <article class="card set-cats reveal" style="--i:4">
-        <p class="k"><span>Your categories</span><span class="k-dim">custom</span></p>
+        <p class="k"><span>${t("s.cats")}</span><span class="k-dim">${t("s.custom")}</span></p>
         <ul class="cc-list" data-x="cc"></ul>
         <form class="cc-form" data-x="ccf" autocomplete="off">
-          <div class="cc-top"><input class="field" name="name" maxlength="24" placeholder="New category name" required aria-label="Category name"><div data-x="cctype"></div></div>
+          <div class="cc-top"><input class="field" name="name" maxlength="24" placeholder="${esc(t("s.cat_ph"))}" required aria-label="${esc(t("s.cat_name"))}"><div data-x="cctype"></div></div>
           <div class="cc-icons" data-x="icons">${ICON_NAMES.map((n, i) => `<button type="button" class="icon-btn" data-icon="${n}" aria-pressed="${i === 0}" aria-label="${n}">${icon(n)}</button>`).join("")}</div>
-          <div class="cc-colors" data-x="colors">${PALETTE.map((c, i) => `<button type="button" style="--c:${c}" data-color="${c}" aria-pressed="${i === 0}" aria-label="Colour ${i + 1}"></button>`).join("")}</div>
-          <button class="btn solid" type="submit">${icon("plus")}Add category</button>
+          <div class="cc-colors" data-x="colors">${PALETTE.map((c, i) => `<button type="button" style="--c:${c}" data-color="${c}" aria-pressed="${i === 0}" aria-label="${esc(t("s.colour", { n: i + 1 }))}"></button>`).join("")}</div>
+          <button class="btn solid" type="submit">${icon("plus")}${t("s.add_cat")}</button>
         </form>
       </article>
       <article class="card reveal" style="--i:5">
-        <p class="k">Data</p>
-        <div class="set-row"><span>Export spreadsheet<small>CSV — opens in Excel / Sheets</small></span><button type="button" class="btn" data-x="csv">${icon("download")}CSV</button></div>
-        <div class="set-row"><span>Full backup<small>JSON, includes settings</small></span><button type="button" class="btn" data-x="json">${icon("download")}Backup</button></div>
-        <div class="set-row"><span>Restore backup<small>Merges entries from a JSON backup</small></span><label class="btn">${icon("upload")}Import<input type="file" accept="application/json,.json" data-x="file" hidden></label></div>
-        <div class="set-row"><span>Sample data<small>~4 months of realistic entries</small></span><button type="button" class="btn" data-x="sample">Load</button></div>
-        <div class="set-row"><span>Delete all entries<small>Cannot be undone</small></span><button type="button" class="btn danger" data-x="wipe">${icon("trash")}<span>Delete all</span></button></div>
+        <p class="k">${t("s.data")}</p>
+        ${row(t("s.csv"), t("s.csv_sub"), `<button type="button" class="btn" data-x="csv">${icon("download")}CSV</button>`)}
+        ${row(t("s.backup"), t("s.backup_sub"), `<button type="button" class="btn" data-x="json">${icon("download")}${t("s.backup_btn")}</button>`)}
+        ${row(t("s.restore"), t("s.restore_sub"), `<label class="btn">${icon("upload")}${t("s.import")}<input type="file" accept="application/json,.json" data-x="file" hidden></label>`)}
+        ${row(t("s.sample"), t("s.sample_sub"), `<button type="button" class="btn" data-x="sample">${t("s.load")}</button>`)}
+        ${row(t("s.wipe"), t("s.wipe_sub"), `<button type="button" class="btn danger" data-x="wipe">${icon("trash")}<span>${t("s.wipe_btn")}</span></button>`)}
       </article>
     </section>`;
 
   const { x } = refs(el);
-  scramble(x.title, "Settings");
+  scramble(x.title, t("nav.settings"));
   let ccType = "expense", ccIcon = ICON_NAMES[0], ccColor = PALETTE[0];
 
+  // language: switch instantly, then sync to the account
+  seg(x.lang, LANGS, getLang(), (v) => setTimeout(() => app.setLang(v), 260));
+
   x.cur.addEventListener("change", () => app.store.saveSettings({ currency: x.cur.value }));
-  const themeSeg = seg(x.theme, [["dark", "Dark"], ["light", "Light"]], document.documentElement.dataset.theme || "dark", (v) => {
+  const themeSeg = seg(x.theme, [["dark", t("s.dark")], ["light", t("s.light")]], document.documentElement.dataset.theme || "dark", (v) => {
     const b = $('[data-v="' + v + '"]', x.theme).getBoundingClientRect();
     app.setTheme(v, [b.left + b.width / 2, b.top + b.height / 2]);
   });
-  seg(x.cctype, [["expense", "Out"], ["income", "In"]], ccType, (v) => (ccType = v));
+  seg(x.cctype, [["expense", t("d.out")], ["income", t("d.in")]], ccType, (v) => (ccType = v));
 
   // appearance
   const markAccent = (hex) => {
@@ -88,7 +91,7 @@ export function mount(el) {
   x.accCustom.addEventListener("change", () => setAccent(x.accCustom.value, true));
   markAccent(getAccent());
   seg(x.fs, SIZES, getScale(), (v) => applyScale(v));
-  seg(x.dens, DENSITIES, getDensity(), (v) => applyDensity(v));
+  seg(x.dens, DENSITIES.map(([v, l]) => [v, t(v === "compact" ? "s.compact" : "s.airy") || l]), getDensity(), (v) => applyDensity(v));
   x.icons.addEventListener("click", (e) => { const b = e.target.closest("[data-icon]"); if (!b) return; ccIcon = b.dataset.icon; $$("[data-icon]", x.icons).forEach((n) => n.setAttribute("aria-pressed", n === b)); });
   x.colors.addEventListener("click", (e) => { const b = e.target.closest("[data-color]"); if (!b) return; ccColor = b.dataset.color; $$("[data-color]", x.colors).forEach((n) => n.setAttribute("aria-pressed", n === b)); });
   x.ccf.addEventListener("submit", (e) => {
@@ -98,16 +101,16 @@ export function mount(el) {
     const list = [...(app.state.settings.customCats || []), { id: "c_" + newLocalId(), name, icon: ccIcon, color: ccColor, type: ccType }];
     app.store.saveSettings({ customCats: list });
     x.ccf.reset();
-    toast(`Category “${name}” added`);
+    toast(t("s.cat_added", { n: name }));
   });
   x.cc.addEventListener("click", (e) => {
     const b = e.target.closest("[data-rm]");
     if (!b) return;
     const S = app.state.settings, c = (S.customCats || []).find((k) => k.id === b.dataset.rm);
     if (!c) return;
-    const used = app.state.txns.filter((t) => t.category === c.id).length;
+    const used = app.state.txns.filter((k) => k.category === c.id).length;
     app.store.saveSettings({ customCats: (S.customCats || []).filter((k) => k.id !== c.id) });
-    toast(`Removed “${c.name}”${used ? ` · ${used} entries now uncategorised` : ""}`, { action: "Undo", onAction: () => app.store.saveSettings({ customCats: [...(app.state.settings.customCats || []), c] }) });
+    toast(t("s.removed", { n: c.name }) + (used ? t("s.uncat", { n: used }) : ""), { action: t("c.undo"), onAction: () => app.store.saveSettings({ customCats: [...(app.state.settings.customCats || []), c] }) });
   });
 
   x.csv.addEventListener("click", exportCSV);
@@ -119,24 +122,24 @@ export function mount(el) {
     if (!f) return;
     try {
       const d = JSON.parse(await f.text());
-      const have = new Set(app.state.txns.map((t) => t.id));
-      const list = (d.txns || []).filter((t) => t && t.id && !have.has(t.id) && (t.type === "expense" || t.type === "income") && +t.amount > 0 && /^\d{4}-\d{2}-\d{2}$/.test(t.date))
-        .map((t) => ({ id: String(t.id), type: t.type, amount: +t.amount, category: String(t.category || "other"), date: t.date, method: t.method || "", note: String(t.note || "").slice(0, 80), createdAt: +t.createdAt || Date.now() }));
+      const have = new Set(app.state.txns.map((k) => k.id));
+      const list = (d.txns || []).filter((k) => k && k.id && !have.has(k.id) && (k.type === "expense" || k.type === "income") && +k.amount > 0 && /^\d{4}-\d{2}-\d{2}$/.test(k.date))
+        .map((k) => ({ id: String(k.id), type: k.type, amount: +k.amount, category: String(k.category || "other"), date: k.date, method: k.method || "", note: String(k.note || "").slice(0, 80), createdAt: +k.createdAt || Date.now() }));
       if (d.settings && d.settings.customCats) {
         const ids = new Set((app.state.settings.customCats || []).map((c) => c.id));
         const add = d.settings.customCats.filter((c) => c && c.id && !ids.has(c.id));
         if (add.length) app.store.saveSettings({ customCats: [...(app.state.settings.customCats || []), ...add] });
       }
       if (list.length) await app.store.bulkAdd(list);
-      toast(list.length ? `Imported ${list.length} entries` : "Nothing new to import");
+      toast(list.length ? t("s.imported", { n: list.length }) : t("s.nothing"));
     } catch (err) {
-      toast("That file isn't a valid backup", { kind: "err" });
+      toast(t("s.bad"), { kind: "err" });
     }
   });
-  armed(x.wipe, "Tap again to delete everything", async () => {
+  armed(x.wipe, t("s.wipe_confirm"), async () => {
     const n = app.state.txns.length;
     await app.store.clearAll();
-    toast(`Deleted ${n} entries`);
+    toast(t("s.deleted", { n }));
   });
 
   function update() {
@@ -144,23 +147,23 @@ export function mount(el) {
     if (document.activeElement !== x.cur) x.cur.value = S.currency;
     if (document.activeElement !== x.accCustom) markAccent(getAccent());
     themeSeg.set(document.documentElement.dataset.theme || "dark");
-    const name = u ? u.displayName || u.email : "Guest";
+    const name = u ? u.displayName || u.email : t("who.guest");
     x.acc.innerHTML = `
-      <p class="k"><span>Account</span><span class="badge ${cloud ? "on" : ""}">${icon(cloud ? "cloud" : "device")}${cloud ? "Cloud sync" : "This device only"}</span></p>
+      <p class="k"><span>${t("s.account")}</span><span class="badge ${cloud ? "on" : ""}">${icon(cloud ? "cloud" : "device")}${t(cloud ? "s.cloud" : "s.device_only")}</span></p>
       <div class="acc-row">
         <span class="avatar lg">${u && u.photoURL ? `<img src="${esc(u.photoURL)}" alt="" referrerpolicy="no-referrer">` : esc((name || "G")[0].toUpperCase())}</span>
-        <span class="acc-name"><b>${esc(name)}</b><small>${cloud ? esc(u.email || "") : "Entries are stored in this browser only."}</small></span>
+        <span class="acc-name"><b>${esc(name)}</b><small>${cloud ? esc(u.email || "") : t("s.local_only")}</small></span>
       </div>
-      <p class="acc-meta">${app.state.txns.length} entries · ${cloud ? "synced to your Google account across devices" : isConfigured() ? "sign in to back up and sync" : "cloud sync not configured yet — see README.md"}</p>
+      <p class="acc-meta">${t("s.n_entries", { n: app.state.txns.length })} · ${cloud ? t("s.synced_g") : isConfigured() ? t("s.sign_hint") : t("s.not_conf")}</p>
       <div class="btn-row">
-        ${cloud ? `<button type="button" class="btn" data-out>${icon("logout")}Sign out</button>`
-          : `${isConfigured() ? `<button type="button" class="btn solid" data-in>${icon("login")}Sign in with Google</button>` : ""}<button type="button" class="btn" data-out>${icon("logout")}Exit</button>`}
+        ${cloud ? `<button type="button" class="btn" data-out>${icon("logout")}${t("s.sign_out")}</button>`
+          : `${isConfigured() ? `<button type="button" class="btn solid" data-in>${icon("login")}${t("s.sign_in")}</button>` : ""}<button type="button" class="btn" data-out>${icon("logout")}${t("s.exit")}</button>`}
       </div>`;
     $("[data-in]", x.acc)?.addEventListener("click", () => app.signIn());
     $("[data-out]", x.acc)?.addEventListener("click", () => app.signOut());
     const cc = (S.customCats || []);
-    x.cc.innerHTML = cc.length ? cc.map((c) => `<li style="--c:${c.color}"><span class="ci sm">${icon(c.icon)}</span><span>${esc(c.name)}<small>${c.type === "income" ? "income" : "expense"}</small></span><button type="button" class="icon-btn sm" data-rm="${c.id}" aria-label="Remove ${esc(c.name)}">${icon("x")}</button></li>`).join("")
-      : `<li class="ml-empty">No custom categories yet. ${catList(S, "expense").length} built-in ones are ready to use.</li>`;
+    x.cc.innerHTML = cc.length ? cc.map((c) => `<li style="--c:${c.color}"><span class="ci sm">${icon(c.icon)}</span><span>${esc(c.name)}<small>${t(c.type === "income" ? "s.k_inc" : "s.k_exp")}</small></span><button type="button" class="icon-btn sm" data-rm="${c.id}" aria-label="${esc(t("s.remove", { n: c.name }))}">${icon("x")}</button></li>`).join("")
+      : `<li class="ml-empty">${t("s.no_custom", { n: catList(S, "expense").length })}</li>`;
   }
   return { update };
 }

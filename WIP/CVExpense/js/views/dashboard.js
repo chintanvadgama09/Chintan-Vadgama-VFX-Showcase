@@ -1,8 +1,9 @@
 // Overview — the tile dashboard.
 import { app } from "../ctx.js";
-import { $, $$, esc, refs, odometer, scramble, bars, ring, seg } from "../ui.js";
+import { $, $$, esc, refs, odometer, scramble, bars, ring, seg, pips } from "../ui.js";
 import { icon } from "../icons.js";
-import { series, insights, money, num, sym, catById, relDay, MON, sortTx, pctStr, change, methodName } from "../data.js";
+import { series, insights, money, num, sym, catById, relDay, sortTx, pctStr, change, methodName } from "../data.js";
+import { t } from "../i18n.js";
 
 const ART = `<svg class="ins-art" viewBox="0 0 200 200" aria-hidden="true"><g class="ins-rot">
   <circle cx="150" cy="40" r="96" pathLength="1"/>
@@ -16,22 +17,23 @@ export function mount(el) {
 
   el.innerHTML = `<section class="dash">
     <article class="card accent t-today reveal" style="--i:0">
-      <p class="k"><span>Today's spend</span><span class="k-dim" data-x="safeL"></span></p>
+      <p class="k"><span>${t("d.today")}</span><span class="k-dim" data-x="safeL"></span></p>
       <div class="bigrow"><span class="cur" data-x="cur"></span><span class="big odo" data-o="today"></span><span class="of" data-x="allow"></span></div>
     </article>
-    <article class="card t-count reveal" style="--i:1">
-      <p class="k"><span>Entries · <span data-x="mon"></span></span></p>
-      <div class="bigrow"><span class="big odo" data-o="count"></span><span class="of" data-x="countPrev"></span></div>
+    <article class="card t-count t-rate reveal" style="--i:1" role="button" tabindex="0" data-x="rate">
+      <p class="k"><span>${t("r.title")}</span><span class="k-dim" data-x="rateL"></span></p>
+      <div class="bigrow"><span class="big odo" data-o="rate"></span><span class="of">/ 5</span></div>
+      <div data-x="pips"></div>
     </article>
     <article class="card t-flow reveal" style="--i:2">
-      <p class="k"><span>Net this month</span></p>
+      <p class="k"><span>${t("d.net")}</span></p>
       <div class="bigrow"><span class="cur" data-x="cur"></span><span class="big odo" data-o="net"></span></div>
       <div class="split" aria-hidden="true"><i data-x="sIn"></i><i data-x="sOut"></i></div>
-      <div class="kv"><span><i class="sw sw-in"></i>In</span><b class="odo" data-o="in"></b></div>
-      <div class="kv"><span><i class="sw sw-out"></i>Out</span><b class="odo" data-o="out"></b></div>
+      <div class="kv"><span><i class="sw sw-in"></i>${t("d.in")}</span><b class="odo" data-o="in"></b></div>
+      <div class="kv"><span><i class="sw sw-out"></i>${t("d.out")}</span><b class="odo" data-o="out"></b></div>
     </article>
     <article class="card t-spent reveal" style="--i:3">
-      <div class="k"><span>Total spent</span><div data-x="range" class="seg mini"></div></div>
+      <div class="k"><span>${t("d.total")}</span><div data-x="range" class="seg mini"></div></div>
       <div class="spent-body">
         <div class="spent-num">
           <p class="cap" data-x="avg"></p>
@@ -41,10 +43,10 @@ export function mount(el) {
       </div>
     </article>
     <article class="card t-recent reveal" style="--i:4">
-      <div class="k"><span>Last 7 days</span><a href="#/ledger" class="arrow-btn" aria-label="Open ledger">${icon("arrow")}</a></div>
+      <div class="k"><span>${t("d.last7")}</span><a href="#/ledger" class="arrow-btn" aria-label="${t("d.open_ledger")}">${icon("arrow")}</a></div>
       <div class="bigrow"><span class="cur" data-x="cur"></span><span class="big odo" data-o="week"></span><span class="of" data-x="weekCh"></span></div>
       <hr class="hr">
-      <p class="k k-sub">Recent</p>
+      <p class="k k-sub">${t("d.recent")}</p>
       <ul class="mini-list" data-x="recent"></ul>
     </article>
     <article class="card accent t-ins reveal" style="--i:5" aria-roledescription="carousel">
@@ -52,8 +54,8 @@ export function mount(el) {
       <div class="ins-stage" data-x="ins" aria-live="polite"></div>
       <div class="ins-dots" data-x="dots" role="tablist"></div>
     </article>
-    <article class="card t-cat reveal" style="--i:6" role="button" tabindex="0" title="Tap to cycle categories">
-      <div class="k"><span class="cat-name" data-x="catName">Top category</span><span class="k-dim" data-x="catIdx"></span></div>
+    <article class="card t-cat reveal" style="--i:6" role="button" tabindex="0" title="${t("d.cycle")}">
+      <div class="k"><span class="cat-name" data-x="catName">${t("d.top")}</span><span class="k-dim" data-x="catIdx"></span></div>
       <div class="bigrow"><span class="cur" data-x="cur"></span><span class="big odo" data-o="cat"></span><span class="of" data-x="catOf"></span></div>
       <div class="meter-line"><i data-x="catBar"></i></div>
     </article>
@@ -64,7 +66,7 @@ export function mount(el) {
     </article>
     <article class="card sand t-cta reveal" style="--i:8" role="button" tabindex="0" data-x="cta">
       <span class="arrow-btn dark">${icon("plus")}</span>
-      <div class="cta-row"><h3 class="cta-h">Add<br>expense</h3><span class="cta-meta" data-x="logged"></span></div>
+      <div class="cta-row"><h3 class="cta-h">${t("d.cta1")}<br>${t("d.cta2")}</h3><span class="cta-meta" data-x="logged"></span></div>
     </article>
   </section>`;
 
@@ -79,11 +81,13 @@ export function mount(el) {
   const add = () => app.openTxn(null, { type: "expense" });
   const onKey = (fn) => (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(); } };
   x.cta.addEventListener("click", add); x.cta.addEventListener("keydown", onKey(add));
-  const t = $(".t-ring", el), goBud = () => app.go("budgets");
-  t.addEventListener("click", goBud); t.addEventListener("keydown", onKey(goBud));
+  const tr = $(".t-ring", el), goBud = () => app.go("budgets");
+  tr.addEventListener("click", goBud); tr.addEventListener("keydown", onKey(goBud));
+  x.rate.addEventListener("click", goBud); x.rate.addEventListener("keydown", onKey(goBud));
+  const pp = pips(x.pips);
   const tc = $(".t-cat", el), next = () => { catIdx++; renderCat(true); };
   tc.addEventListener("click", next); tc.addEventListener("keydown", onKey(next));
-  x.recent.addEventListener("click", (e) => { const li = e.target.closest("[data-id]"); if (li) { const tx = app.state.txns.find((t) => t.id === li.dataset.id); tx && app.openTxn(tx); } });
+  x.recent.addEventListener("click", (e) => { const li = e.target.closest("[data-id]"); if (li) { const tx = app.state.txns.find((k) => k.id === li.dataset.id); tx && app.openTxn(tx); } });
   x.dots.addEventListener("click", (e) => { const b = e.target.closest("[data-n]"); if (b) showIns(+b.dataset.n); });
   const insCard = $(".t-ins", el);
   insCard.addEventListener("pointerenter", () => insCard.classList.add("paused"));
@@ -99,13 +103,13 @@ export function mount(el) {
     const total = d.reduce((s, v) => s + v.v, 0);
     odometer(o.spent, num(total, cur(), { compact: true }));
     const days = range === "7D" ? 7 : range === "30D" ? 30 : 0;
-    x.avg.textContent = days ? `avg ${money(total / days, cur())} / day` : `avg ${money(total / d.length, cur(), { compact: true })} / month`;
+    x.avg.textContent = days ? t("d.avg_d", { v: money(total / days, cur()) }) : t("d.avg_m", { v: money(total / d.length, cur(), { compact: true }) });
   }
 
   function renderCat(animate) {
     const S = app.state.settings, A = app.A, list = A.cats.slice(0, 6);
     if (!list.length) {
-      x.catName.textContent = "Top category"; x.catIdx.textContent = "";
+      x.catName.textContent = t("d.top"); x.catIdx.textContent = "";
       odometer(o.cat, "0"); x.catOf.textContent = ""; x.catBar.style.transform = "scaleX(0)"; return;
     }
     const i = catIdx % list.length, c = list[i], meta = catById(S, c.id);
@@ -113,7 +117,7 @@ export function mount(el) {
     animate ? scramble(x.catName, meta.name) : (x.catName.textContent = meta.name);
     x.catIdx.textContent = `${String(i + 1).padStart(2, "0")}/${String(list.length).padStart(2, "0")}`;
     odometer(o.cat, num(c.v, cur(), { compact: true }));
-    x.catOf.textContent = b ? `/ ${num(b, cur(), { compact: true })}` : `${Math.round((c.v / A.monthOut) * 100)}% of spend`;
+    x.catOf.textContent = b ? `/ ${num(b, cur(), { compact: true })}` : t("d.pct", { p: Math.round((c.v / A.monthOut) * 100) });
     const p = b ? c.v / b : c.v / A.monthOut;
     x.catBar.style.transform = `scaleX(${Math.min(1, p)})`;
     x.catBar.parentElement.classList.toggle("over", b > 0 && p > 1);
@@ -137,17 +141,18 @@ export function mount(el) {
   function update() {
     const st = app.state, S = st.settings, A = app.A, c = cur();
     $$('[data-x="cur"]', el).forEach((e) => (e.textContent = sym(c)));
-    const monName = MON[+A.m.slice(5) - 1];
-    x.mon.textContent = monName;
-    x.countPrev.title = "Entries last month";
+
 
     odometer(o.today, num(A.todayOut, c, { compact: true }));
-    x.safeL.textContent = A.budget ? "safe / day" : "avg / day";
+    x.safeL.textContent = t(A.budget ? "d.safe" : "d.avgday");
     x.allow.textContent = "/ " + num(A.allowance, c, { compact: true, dec: 0 });
     $(".t-today", el).classList.toggle("over", A.todayOut > A.allowance && A.allowance > 0);
 
-    odometer(o.count, String(A.countMonth));
-    x.countPrev.textContent = "/ " + A.countPrev;
+    const R = A.rating;
+    odometer(o.rate, R ? R.score.toFixed(1) : "—");
+    x.rateL.textContent = R ? R.label : t("d.set_budget");
+    x.rate.dataset.lv = R ? R.level : "";
+    pp.set(R ? R.score : 0);
 
     odometer(o.net, num(A.net, c, { compact: true }));
     odometer(o.in, money(A.monthIn, c), { delay: 120 });
@@ -159,17 +164,18 @@ export function mount(el) {
 
     odometer(o.week, num(A.last7, c, { compact: true }));
     const wc = change(A.last7, A.prev7);
-    x.weekCh.textContent = wc == null ? "new" : pctStr(wc);
+    x.weekCh.textContent = wc == null ? t("tk.new") : pctStr(wc);
     x.weekCh.className = "of " + (wc > 0 ? "up" : wc < 0 ? "down" : "");
 
     const recent = [...st.txns].sort(sortTx).slice(0, 3);
-    const rs = JSON.stringify(recent.map((t) => [t.id, t.amount, t.category, t.note, t.date]) ) + c;
+    const lang = document.documentElement.lang;
+    const rs = JSON.stringify(recent.map((k) => [k.id, k.amount, k.category, k.note, k.date, k.method])) + c + lang;
     if (rs !== recentSig) {
       recentSig = rs;
-      x.recent.innerHTML = recent.length ? recent.map((t, i) => {
-        const m = catById(S, t.category);
-        return `<li data-id="${t.id}" style="--i:${i}"><span class="ci sm" style="--c:${m.color}">${icon(m.icon)}</span><span class="ml-t"><b>${esc(t.note || m.name)}</b><small>${esc(relDay(t.date))}${t.method ? " · " + methodName(t.method) : ""}</small></span><span class="amt sm ${t.type === "income" ? "in" : ""}">${t.type === "income" ? "+" : "−"}${num(t.amount, c)}</span></li>`;
-      }).join("") : `<li class="ml-empty">Nothing yet — your latest entries land here.</li>`;
+      x.recent.innerHTML = recent.length ? recent.map((k, i) => {
+        const m = catById(S, k.category);
+        return `<li data-id="${k.id}" style="--i:${i}"><span class="ci sm" style="--c:${m.color}">${icon(m.icon)}</span><span class="ml-t"><b>${esc(k.note || m.name)}</b><small>${esc(relDay(k.date))}${k.method ? " · " + methodName(k.method) : ""}</small></span><span class="amt sm ${k.type === "income" ? "in" : ""}">${k.type === "income" ? "+" : "−"}${num(k.amount, c)}</span></li>`;
+      }).join("") : `<li class="ml-empty">${t("d.empty")}</li>`;
     }
 
     renderCat(false);
@@ -178,18 +184,18 @@ export function mount(el) {
       rg.set(A.monthOut / A.budget);
       const left = A.budget - A.monthOut;
       odometer(o.ring, num(left, c, { compact: true, dec: 0 }));
-      x.ringL.textContent = left >= 0 ? "left of budget" : "over budget";
+      x.ringL.textContent = t(left >= 0 ? "d.left" : "d.over");
     } else {
-      rg.set(0); odometer(o.ring, "—"); x.ringL.textContent = "set a budget";
+      rg.set(0); odometer(o.ring, "—"); x.ringL.textContent = t("d.set_budget");
     }
 
-    x.logged.innerHTML = `<b>${A.daysLogged}</b>/ ${A.dayN} days logged`;
+    x.logged.innerHTML = `<b>${A.daysLogged}</b>/ ${A.dayN} ${esc(t("d.logged"))}`;
 
     const ins = insights(A, st.txns, S), sig = JSON.stringify(ins);
     if (sig !== insSig) {
       insSig = sig;
       x.ins.innerHTML = ins.map((s, i) => `<div class="ins-slide" role="tabpanel"><p class="k ins-k">${esc(s.k)}</p><h3 class="ins-title" data-t="${esc(s.t)}">${esc(s.t)}</h3><p class="ins-body">${esc(s.b)}</p></div>`).join("");
-      x.dots.innerHTML = ins.map((_, i) => `<button type="button" role="tab" data-n="${i}" aria-label="Insight ${i + 1}"></button>`).join("");
+      x.dots.innerHTML = ins.map((_, i) => `<button type="button" role="tab" data-n="${i}" aria-label="${esc(t("d.insight", { n: i + 1 }))}"></button>`).join("");
       showIns(Math.min(insIdx, ins.length - 1));
     }
   }

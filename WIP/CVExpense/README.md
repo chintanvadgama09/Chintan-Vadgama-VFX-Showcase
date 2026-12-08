@@ -106,10 +106,16 @@ For store listings, also export PNG icons (192 and 512 px) from `icon.svg`.
 
 Every delete shows an **Undo** toast.
 
+**Language** — English (default), हिन्दी, ગુજરાતી. Switch in Settings → Preferences or from `Ctrl K`; it syncs to your account.
+
+**Spend rating (0–5)** — set a monthly budget (and optionally a max limit) on the Budgets page. The rating projects your month-end spend from your recent daily pace (one-off big days are smoothed out):
+up to 60% of budget = 5 · up to the budget slides to 3 · budget → max limit falls to 1 · past the max heads to 0.
+Already over budget caps it at 2.5; already past the max is a flat 0. A tighter max limit makes the score fall faster.
+
 ## Data model
 
 ```
 users/{uid}/transactions/{id}  { type: "expense"|"income", amount, category, date: "YYYY-MM-DD",
                                  method, note, createdAt, updatedAt? }
-users/{uid}/meta/settings      { currency, monthlyBudget, catBudgets: {catId: amount}, customCats: [...] }
+users/{uid}/meta/settings      { currency, monthlyBudget, maxLimit, lang, accent, catBudgets: {catId: amount}, customCats: [...] }
 ```

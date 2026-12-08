@@ -41,17 +41,20 @@ export function odometer(el, text, { delay = 0 } = {}) {
 
 // ── text scramble (terminal "decode") ─────────────────────────
 const GLYPHS = "#%&*+=<>/\\_-01";
+const SEG = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
 export function scramble(el, text, dur = 520) {
   if (!el) return;
   text = String(text);
   cancelAnimationFrame(el._scr);
   if (reduced() || !el.isConnected) { el.textContent = text; return; }
-  const start = performance.now(), len = text.length;
+  // split by grapheme so Devanagari / Gujarati conjuncts never break apart mid-decode
+  const chars = SEG ? [...SEG.segment(text)].map((g) => g.segment) : [...text];
+  const start = performance.now(), len = chars.length;
   const tick = (now) => {
     const p = Math.min(1, (now - start) / dur);
     let s = "";
     for (let i = 0; i < len; i++) {
-      const c = text[i];
+      const c = chars[i];
       if (c === " " || i < p * len) s += c;
       else s += GLYPHS[(Math.random() * GLYPHS.length) | 0];
     }
@@ -102,6 +105,18 @@ export function bars(el, { fmt = (v) => v, onPick } = {}) {
   cols.addEventListener("pointerleave", () => { hover = -1; focus(def); });
   cols.addEventListener("click", (e) => onPick && data.length && onPick(data[idxAt(e)]));
   return { set };
+}
+
+// ── rating pips: n segments, each fills by its share of the score ──
+export function pips(el, n = 5) {
+  el.classList.add("pips");
+  el.innerHTML = Array.from({ length: n }, (_, i) => `<i style="--i:${i}"><b></b></i>`).join("");
+  const fills = $$("b", el);
+  return {
+    set(score) {
+      requestAnimationFrame(() => fills.forEach((b, i) => (b.style.transform = `scaleX(${Math.max(0, Math.min(1, score - i))})`)));
+    },
+  };
 }
 
 // ── ring gauge ────────────────────────────────────────────────

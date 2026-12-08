@@ -2,37 +2,38 @@
 import { app } from "../ctx.js";
 import { $, esc, refs, odometer, scramble, seg, toast, haptic } from "../ui.js";
 import { icon } from "../icons.js";
-import { catById, catList, num, money, ym, today, addMonths, fmtMonth, relDay, sortTx, methodName } from "../data.js";
+import { catById, catList, num, money, ym, today, addDays, addMonths, fmtMonth, relDay, sortTx, methodName } from "../data.js";
+import { t } from "../i18n.js";
 
 export function mount(el, params) {
   let day = params.get("d") || "";
   let month = day ? ym(day) : params.get("m") || ym(today());
   let q = "", type = "all", cat = "";
-  let known = new Set(app.state.txns.map((t) => t.id));
+  let known = new Set(app.state.txns.map((k) => k.id));
   let suppressClick = false;
 
   el.innerHTML = `
     <header class="page-head reveal" style="--i:0">
-      <h1 class="page-title" data-x="title">Ledger</h1>
-      <div class="month-nav"><button type="button" class="icon-btn" data-m="-1" aria-label="Previous month">${icon("chevL")}</button><span data-x="mlabel"></span><button type="button" class="icon-btn" data-m="1" aria-label="Next month">${icon("chevR")}</button></div>
-      <div class="head-stats"><span><small>Out</small><b class="odo" data-o="out"></b></span><span><small>In</small><b class="odo" data-o="in"></b></span><span><small>Entries</small><b class="odo" data-o="n"></b></span></div>
+      <h1 class="page-title" data-x="title">${t("nav.ledger")}</h1>
+      <div class="month-nav"><button type="button" class="icon-btn" data-m="-1" aria-label="${t("l.prev")}">${icon("chevL")}</button><span data-x="mlabel"></span><button type="button" class="icon-btn" data-m="1" aria-label="${t("l.next")}">${icon("chevR")}</button></div>
+      <div class="head-stats"><span><small>${t("d.out")}</small><b class="odo" data-o="out"></b></span><span><small>${t("d.in")}</small><b class="odo" data-o="in"></b></span><span><small>${t("l.entries")}</small><b class="odo" data-o="n"></b></span></div>
     </header>
     <div class="toolbar reveal" style="--i:1">
-      <label class="search">${icon("search")}<input type="search" data-x="q" placeholder="Search notes, categories, amounts" aria-label="Search"><kbd>/</kbd></label>
+      <label class="search">${icon("search")}<input type="search" data-x="q" placeholder="${esc(t("l.search_ph"))}" aria-label="${esc(t("l.search"))}"><kbd>/</kbd></label>
       <div data-x="type"></div>
-      <select class="select" data-x="cat" aria-label="Category filter"></select>
+      <select class="select" data-x="cat" aria-label="${esc(t("l.cat_filter"))}"></select>
     </div>
     <div class="filter-pill" data-x="pill" hidden></div>
     <div class="ledger" data-x="list"></div>`;
 
   const { o, x } = refs(el);
-  scramble(x.title, "Ledger");
-  seg(x.type, [["all", "All"], ["expense", "Out"], ["income", "In"]], type, (v) => { type = v; render(true); });
+  scramble(x.title, t("nav.ledger"));
+  seg(x.type, [["all", t("l.all")], ["expense", t("d.out")], ["income", t("d.in")]], type, (v) => { type = v; render(true); });
 
   function fillCats() {
     const S = app.state.settings;
     const opts = [...catList(S, "expense"), ...catList(S, "income")];
-    x.cat.innerHTML = `<option value="">All categories</option>` + opts.map((c) => `<option value="${c.id}"${c.id === cat ? " selected" : ""}>${esc(c.name)}${c.type === "income" ? " (in)" : ""}</option>`).join("");
+    x.cat.innerHTML = `<option value="">${esc(t("l.all_cats"))}</option>` + opts.map((c) => `<option value="${c.id}"${c.id === cat ? " selected" : ""}>${esc(c.name)}${c.type === "income" ? " " + esc(t("l.in_sfx")) : ""}</option>`).join("");
   }
 
   el.addEventListener("click", (e) => {
@@ -44,19 +45,19 @@ export function mount(el, params) {
     const del = e.target.closest(".row-x");
     if (del) { e.stopPropagation(); removeRow(del.closest(".row")); return; }
     const row = e.target.closest(".row");
-    if (row && !suppressClick) { const t = app.state.txns.find((t) => t.id === row.dataset.id); t && app.openTxn(t); }
+    if (row && !suppressClick) { const tx = app.state.txns.find((k) => k.id === row.dataset.id); tx && app.openTxn(tx); }
   });
   x.q.addEventListener("input", () => { q = x.q.value; render(false); });
   x.cat.addEventListener("change", () => { cat = x.cat.value; render(true); });
 
   function removeRow(row) {
     if (!row) return;
-    const t = app.state.txns.find((t) => t.id === row.dataset.id);
-    if (!t) return;
+    const tx = app.state.txns.find((k) => k.id === row.dataset.id);
+    if (!tx) return;
     row.classList.add("gone");
     haptic(15);
-    setTimeout(() => app.store.remove(t.id), 280);
-    toast(`Deleted · ${money(t.amount, app.state.settings.currency)}`, { action: "Undo", onAction: () => app.store.add(t) });
+    setTimeout(() => app.store.remove(tx.id), 280);
+    toast(t("l.deleted", { v: money(tx.amount, app.state.settings.currency) }), { action: t("c.undo"), onAction: () => app.store.add(tx) });
   }
 
   // swipe-to-delete (touch / pen)
@@ -97,57 +98,58 @@ export function mount(el, params) {
     const S = app.state.settings, c = S.currency;
     const all = app.state.txns;
     const searching = q.trim().length > 0;
-    x.mlabel.textContent = searching ? "All time" : fmtMonth(month);
-    let list = searching ? all : all.filter((t) => ym(t.date) === month);
-    if (day && !searching) list = list.filter((t) => t.date === day);
-    if (type !== "all") list = list.filter((t) => t.type === type);
-    if (cat) list = list.filter((t) => t.category === cat);
+    x.mlabel.textContent = searching ? t("l.all_time") : fmtMonth(month);
+    let list = searching ? all : all.filter((k) => ym(k.date) === month);
+    if (day && !searching) list = list.filter((k) => k.date === day);
+    if (type !== "all") list = list.filter((k) => k.type === type);
+    if (cat) list = list.filter((k) => k.category === cat);
     if (searching) {
       const ql = q.trim().toLowerCase();
-      list = list.filter((t) => (t.note || "").toLowerCase().includes(ql) || catById(S, t.category).name.toLowerCase().includes(ql) || String(t.amount).includes(ql) || methodName(t.method).toLowerCase() === ql);
+      list = list.filter((k) => (k.note || "").toLowerCase().includes(ql) || catById(S, k.category).name.toLowerCase().includes(ql) || String(k.amount).includes(ql) || methodName(k.method).toLowerCase() === ql);
     }
     list = [...list].sort(sortTx);
 
     let out = 0, inc = 0;
-    for (const t of list) t.type === "income" ? (inc += +t.amount) : (out += +t.amount);
+    for (const k of list) k.type === "income" ? (inc += +k.amount) : (out += +k.amount);
     odometer(o.out, money(out, c)); odometer(o.in, money(inc, c)); odometer(o.n, String(list.length));
 
     x.pill.hidden = !day || searching;
-    if (day) x.pill.innerHTML = `Showing ${esc(relDay(day))} <button type="button" class="icon-btn sm" data-clear-day aria-label="Clear day filter">${icon("x")}</button>`;
+    if (day) x.pill.innerHTML = `${esc(t("l.showing", { d: relDay(day) }))} <button type="button" class="icon-btn sm" data-clear-day aria-label="${esc(t("l.clear"))}">${icon("x")}</button>`;
 
     if (!list.length) {
       const fresh = !all.length;
       x.list.innerHTML = `<div class="empty card ${animate ? "reveal" : ""}">
         <pre class="empty-art" aria-hidden="true">┌──────────────┐
-│  ${searching ? "NO MATCHES" : "  0 ENTRIES"}  │
+│  ${searching ? "  ? ? ?   " : "   0.00   "}  │
 └──────────────┘</pre>
-        <p>${searching ? `Nothing matches “${esc(q)}”.` : fresh ? "Your ledger is empty. Add your first entry, or explore with sample data." : `Nothing logged in ${fmtMonth(month)}.`}</p>
-        ${searching ? "" : `<div class="btn-row"><button type="button" class="btn solid" data-act="add">${icon("plus")}Add entry</button>${fresh ? `<button type="button" class="btn" data-act="sample">Load sample data</button>` : ""}</div>`}
+        <p>${searching ? esc(t("l.no_match", { q })) : fresh ? esc(t("l.fresh")) : esc(t("l.empty_m", { m: fmtMonth(month) }))}</p>
+        ${searching ? "" : `<div class="btn-row"><button type="button" class="btn solid" data-act="add">${icon("plus")}${esc(t("app.add_entry"))}</button>${fresh ? `<button type="button" class="btn" data-act="sample">${esc(t("l.sample"))}</button>` : ""}</div>`}
       </div>`;
-      known = new Set(all.map((t) => t.id));
+      known = new Set(all.map((k) => k.id));
       return;
     }
 
     const groups = new Map();
-    for (const t of list) { if (!groups.has(t.date)) groups.set(t.date, []); groups.get(t.date).push(t); }
+    for (const k of list) { if (!groups.has(k.date)) groups.set(k.date, []); groups.get(k.date).push(k); }
+    const td = today(), yd = addDays(td, -1);
     let gi = 0;
     x.list.innerHTML = [...groups].map(([d, rows]) => {
-      const net = rows.reduce((s, t) => s + (t.type === "income" ? +t.amount : -t.amount), 0);
+      const net = rows.reduce((s, k) => s + (k.type === "income" ? +k.amount : -k.amount), 0);
       const i = gi++;
       return `<section class="day ${animate ? "reveal" : ""}" style="--i:${Math.min(i, 10) + 2}">
-        <header class="day-h"><span>${esc(relDay(d))}${relDay(d) === "TODAY" || relDay(d) === "YESTERDAY" ? `<em>${d.slice(8)}.${d.slice(5, 7)}</em>` : ""}</span><span>${net >= 0 ? "+" : ""}${money(net, c)}</span></header>
-        <ul class="rows">${rows.map((t) => {
-          const m = catById(S, t.category), isNew = !known.has(t.id);
-          return `<li class="row${isNew ? " row-new" : ""}" data-id="${t.id}"><div class="row-in"><div class="row-del">${icon("trash")}<span>Delete</span></div>
+        <header class="day-h"><span>${esc(relDay(d))}${d === td || d === yd ? `<em>${d.slice(8)}.${d.slice(5, 7)}</em>` : ""}</span><span>${net >= 0 ? "+" : ""}${money(net, c)}</span></header>
+        <ul class="rows">${rows.map((k) => {
+          const m = catById(S, k.category), isNew = !known.has(k.id);
+          return `<li class="row${isNew ? " row-new" : ""}" data-id="${k.id}"><div class="row-in"><div class="row-del">${icon("trash")}<span>${esc(t("c.delete"))}</span></div>
             <div class="row-main" tabindex="0">
               <span class="ci" style="--c:${m.color}">${icon(m.icon)}</span>
-              <span class="row-txt"><b>${esc(t.note || m.name)}</b><small>${esc(t.note ? m.name : "")}${t.note && t.method ? " · " : ""}${t.method ? methodName(t.method) : ""}</small></span>
-              <span class="amt ${t.type === "income" ? "in" : ""}">${t.type === "income" ? "+" : "−"}${num(t.amount, c)}</span>
-              <button type="button" class="row-x icon-btn sm" aria-label="Delete entry">${icon("trash")}</button>
+              <span class="row-txt"><b>${esc(k.note || m.name)}</b><small>${esc(k.note ? m.name : "")}${k.note && k.method ? " · " : ""}${k.method ? esc(methodName(k.method)) : ""}</small></span>
+              <span class="amt ${k.type === "income" ? "in" : ""}">${k.type === "income" ? "+" : "−"}${num(k.amount, c)}</span>
+              <button type="button" class="row-x icon-btn sm" aria-label="${esc(t("l.del_entry"))}">${icon("trash")}</button>
             </div></div></li>`;
         }).join("")}</ul></section>`;
     }).join("");
-    known = new Set(all.map((t) => t.id));
+    known = new Set(all.map((k) => k.id));
   }
 
   x.list.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.classList.contains("row-main")) e.target.click(); });

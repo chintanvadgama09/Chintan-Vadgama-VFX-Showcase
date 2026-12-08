@@ -4,23 +4,26 @@ import { $, $$, h, esc, openSheet } from "./ui.js";
 import { icon } from "./icons.js";
 import { catById, money, relDay, sortTx } from "./data.js";
 import { exportCSV, exportJSON } from "./views/settings.js";
+import { t, LANGS, getLang } from "./i18n.js";
 
 export function openPalette() {
   if (document.querySelector(".sheet-wrap")) return;
+  const go = (k, i, r) => ({ t: t("pal.go", { p: t("nav." + k) }), i, run: () => app.go(r) });
   const cmds = [
-    { t: "Add expense", k: "N", i: "plus", run: () => app.openTxn(null, { type: "expense" }) },
-    { t: "Add income", k: "I", i: "plus", run: () => app.openTxn(null, { type: "income" }) },
-    { t: "Go to overview", k: "1", i: "overview", run: () => app.go("") },
-    { t: "Go to ledger", k: "2", i: "ledger", run: () => app.go("ledger") },
-    { t: "Go to analytics", k: "3", i: "insights", run: () => app.go("insights") },
-    { t: "Go to budgets", k: "4", i: "budgets", run: () => app.go("budgets") },
-    { t: "Go to settings", k: "5", i: "settings", run: () => app.go("settings") },
-    { t: "Toggle light / dark", i: "sun", run: () => app.setTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light") },
-    { t: "Export CSV", i: "download", run: exportCSV },
-    { t: "Download backup", i: "download", run: exportJSON },
+    { t: t("pal.add_exp"), k: "N", i: "plus", run: () => app.openTxn(null, { type: "expense" }) },
+    { t: t("pal.add_inc"), k: "I", i: "plus", run: () => app.openTxn(null, { type: "income" }) },
+    { ...go("overview", "overview", ""), k: "1" },
+    { ...go("ledger", "ledger", "ledger"), k: "2" },
+    { ...go("insights", "insights", "insights"), k: "3" },
+    { ...go("budgets", "budgets", "budgets"), k: "4" },
+    { ...go("settings", "settings", "settings"), k: "5" },
+    { t: t("pal.theme"), i: "sun", run: () => app.setTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light") },
+    ...LANGS.filter(([c]) => c !== getLang()).map(([c, n]) => ({ t: t("pal.lang", { l: n }), i: "settings", run: () => app.setLang(c) })),
+    { t: t("pal.csv"), i: "download", run: exportCSV },
+    { t: t("pal.backup"), i: "download", run: exportJSON },
   ];
   const el = h(`<div class="pal">
-    <label class="pal-in">${icon("search")}<input placeholder="Type a command or search entries…" aria-label="Command" autofocus><kbd>esc</kbd></label>
+    <label class="pal-in">${icon("search")}<input placeholder="${t("pal.ph")}" aria-label="${t("app.palette")}" autofocus><kbd>esc</kbd></label>
     <ul class="pal-list" role="listbox"></ul>
   </div>`);
   const input = $("input", el), list = $("ul", el);
@@ -30,11 +33,11 @@ export function openPalette() {
     const q = input.value.trim().toLowerCase(), S = app.state.settings;
     items = cmds.filter((c) => !q || c.t.toLowerCase().includes(q));
     if (q.length >= 2) {
-      const hits = app.state.txns.filter((t) => (t.note || "").toLowerCase().includes(q) || catById(S, t.category).name.toLowerCase().includes(q)).sort(sortTx).slice(0, 6);
-      items = items.concat(hits.map((t) => ({ t: `${t.note || catById(S, t.category).name}`, sub: `${relDay(t.date)} · ${money(t.amount, S.currency)}`, i: catById(S, t.category).icon, run: () => app.openTxn(t) })));
+      const hits = app.state.txns.filter((x) => (x.note || "").toLowerCase().includes(q) || catById(S, x.category).name.toLowerCase().includes(q)).sort(sortTx).slice(0, 6);
+      items = items.concat(hits.map((x) => ({ t: `${x.note || catById(S, x.category).name}`, sub: `${relDay(x.date)} · ${money(x.amount, S.currency)}`, i: catById(S, x.category).icon, run: () => app.openTxn(x) })));
     }
     sel = Math.min(sel, Math.max(0, items.length - 1));
-    list.innerHTML = items.length ? items.map((c, i) => `<li role="option" data-i="${i}" class="${i === sel ? "on" : ""}" style="--i:${i}">${icon(c.i)}<span>${esc(c.t)}${c.sub ? `<small>${esc(c.sub)}</small>` : ""}</span>${c.k ? `<kbd>${c.k}</kbd>` : ""}</li>`).join("") : `<li class="ml-empty">No results</li>`;
+    list.innerHTML = items.length ? items.map((c, i) => `<li role="option" data-i="${i}" class="${i === sel ? "on" : ""}" style="--i:${i}">${icon(c.i)}<span>${esc(c.t)}${c.sub ? `<small>${esc(c.sub)}</small>` : ""}</span>${c.k ? `<kbd>${c.k}</kbd>` : ""}</li>`).join("") : `<li class="ml-empty">${t("pal.none")}</li>`;
   }
   const run = (i) => { const c = items[i]; if (!c) return; sheet.close(); setTimeout(c.run, 60); };
   input.addEventListener("input", () => { sel = 0; render(); });
@@ -49,6 +52,6 @@ export function openPalette() {
   list.addEventListener("click", (e) => { const li = e.target.closest("[data-i]"); if (li) run(+li.dataset.i); });
   list.addEventListener("pointermove", (e) => { const li = e.target.closest("[data-i]"); if (li && +li.dataset.i !== sel) { sel = +li.dataset.i; $$("li", list).forEach((n, i) => n.classList.toggle("on", i === sel)); } });
   render();
-  const sheet = openSheet(el, { label: "Command palette", width: 560, top: true });
+  const sheet = openSheet(el, { label: t("app.palette"), width: 560, top: true });
   setTimeout(() => input.focus(), 30);
 }

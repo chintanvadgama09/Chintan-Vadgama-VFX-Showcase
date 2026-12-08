@@ -1,4 +1,5 @@
-// Pure data helpers: categories, money & date formatting, aggregates, insights, sample data.
+// Pure data helpers: categories, money & date formatting, aggregates, spend rating, insights, sample data.
+import { t, L } from "./i18n.js";
 
 // ── currencies ────────────────────────────────────────────────
 // [code, locale, name, rate-from-INR (only used to scale sample data)]
@@ -23,12 +24,13 @@ export function guessCurrency() {
   return map[region] || "USD";
 }
 
-export const DEFAULT_SETTINGS = { currency: guessCurrency(), monthlyBudget: 0, catBudgets: {}, customCats: [] };
+export const DEFAULT_SETTINGS = { currency: guessCurrency(), monthlyBudget: 0, maxLimit: 0, catBudgets: {}, customCats: [] };
 
 // ── categories ────────────────────────────────────────────────
 export const PALETTE = ["#5a6e96", "#b8b7aa", "#7f9274", "#a2715b", "#86718f", "#5f8a87", "#a8925a", "#6c7787", "#9b6c76", "#8a8a84"];
 
-const mk = (type) => ([id, name, icon, c]) => ({ id, name, icon, color: PALETTE[c], type });
+// Built-in names are looked up live so they follow the current language.
+const mk = (type) => ([id, , icon, c]) => ({ id, get name() { return t("cat." + id); }, icon, color: PALETTE[c], type });
 const EXPENSE = [
   ["food", "Food & Dining", "food", 0],
   ["groceries", "Groceries", "cart", 2],
@@ -62,16 +64,11 @@ export const catList = (S, type) => [
 ];
 const BUILTIN = new Map([...EXPENSE, ...INCOME].map((c) => [c.id, c]));
 export function catById(S, id) {
-  return BUILTIN.get(id) || ((S && S.customCats) || []).find((c) => c.id === id) || { id, name: "Uncategorised", icon: "dots", color: PALETTE[9], type: "expense" };
+  return BUILTIN.get(id) || ((S && S.customCats) || []).find((c) => c.id === id) || { id, name: t("cat.uncat"), icon: "dots", color: PALETTE[9], type: "expense" };
 }
 
-export const METHODS = [
-  ["upi", "UPI"],
-  ["card", "Card"],
-  ["cash", "Cash"],
-  ["bank", "Bank"],
-];
-export const methodName = (id) => (METHODS.find((m) => m[0] === id) || [, ""])[1];
+export const METHODS = ["upi", "card", "cash", "bank"];
+export const methodName = (id) => (METHODS.includes(id) ? t("m." + id) : "");
 
 // ── money ─────────────────────────────────────────────────────
 const fmts = new Map();
@@ -114,9 +111,8 @@ export const pctStr = (r) => (r == null || !isFinite(r) ? "—" : `${r > 0 ? "+"
 export const change = (a, b) => (b ? (a - b) / b : a ? null : 0);
 
 // ── dates (all local, stored as YYYY-MM-DD) ───────────────────
-export const MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
-export const DOW = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
-const DOWL = ["SUNDAYS", "MONDAYS", "TUESDAYS", "WEDNESDAYS", "THURSDAYS", "FRIDAYS", "SATURDAYS"];
+/** Short month name for "YYYY-MM" (or "YYYY-MM-DD"), in the current language. */
+export const monName = (m) => L().mon[+m.slice(5, 7) - 1];
 const pad = (n) => String(n).padStart(2, "0");
 export const toStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const parse = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d || 1); };
@@ -125,12 +121,12 @@ export const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n
 export const ym = (s) => s.slice(0, 7);
 export const addMonths = (m, n) => { const [y, mo] = m.split("-").map(Number); const d = new Date(y, mo - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
 export const daysIn = (m) => { const [y, mo] = m.split("-").map(Number); return new Date(y, mo, 0).getDate(); };
-export const fmtDay = (s) => { const d = parse(s); return `${DOW[d.getDay()]} ${pad(d.getDate())} ${MON[d.getMonth()]}`; };
-export const fmtMonth = (m) => `${MON[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
+export const fmtDay = (s) => { const d = parse(s), l = L(); return `${l.dow[d.getDay()]} ${pad(d.getDate())} ${l.mon[d.getMonth()]}`; };
+export const fmtMonth = (m) => `${monName(m)} ${m.slice(0, 4)}`;
 export function relDay(s) {
-  const t = today();
-  if (s === t) return "TODAY";
-  if (s === addDays(t, -1)) return "YESTERDAY";
+  const td = today();
+  if (s === td) return t("rel.today");
+  if (s === addDays(td, -1)) return t("rel.yesterday");
   return fmtDay(s);
 }
 
@@ -167,7 +163,48 @@ export function compute(txns, S) {
   const budget = +S.monthlyBudget || 0, dim = daysIn(m), daysLeft = dim - dayN + 1;
   const allowance = budget > 0 ? Math.max(0, (budget - beforeToday) / daysLeft) : last30 / 30;
   const cats = Object.entries(cat).map(([id, v]) => ({ id, v, n: catN[id] })).sort((a, b) => b.v - a.v);
-  return { t, m, pm, dayN, dim, daysLeft, monthOut, monthIn, net: monthIn - monthOut, prevOut, prevOutToDate, todayOut, yOut, last7, prev7, last30, avg30: last30 / 30, countMonth, countPrev, daysLogged: days.size, budget, allowance, cats, biggest };
+  const A = { t, m, pm, dayN, dim, daysLeft, monthOut, monthIn, net: monthIn - monthOut, prevOut, prevOutToDate, todayOut, yOut, last7, prev7, last30, avg30: last30 / 30, countMonth, countPrev, daysLogged: days.size, budget, allowance, cats, biggest };
+  A.rating = rating(txns, S, A);
+  return A;
+}
+
+// ── spend rating (0–5, higher is better) ──────────────────────
+// Projects month-end spend from the recent daily pace (one-off big days capped
+// at 2.5× the typical day), then scores it against the budget and max limit:
+//   ≤60% of budget → 5 · up to budget → 5..3 · budget..max → 3..1 · past max → 1..0
+// Hard rules: already spent ≥ max → 0; already over budget → capped at 2.5.
+export function rating(txns, S, A) {
+  const B0 = +S.monthlyBudget || 0, M0 = +S.maxLimit || 0;
+  if (!B0 && !M0) return null;
+  const B = B0 || M0 * 0.8;
+  const M = M0 > B ? M0 : B * 1.25;
+
+  // daily expense totals over the last 30 days (or since the first entry, if newer)
+  let first = A.t;
+  for (const x of txns) if (x.type === "expense" && x.date < first) first = x.date;
+  const span = Math.max(1, Math.min(30, Math.round((parse(A.t) - parse(first)) / 864e5) + 1));
+  const from = addDays(A.t, -(span - 1)), per = new Map();
+  for (const x of txns) if (x.type === "expense" && x.date >= from && x.date <= A.t) per.set(x.date, (per.get(x.date) || 0) + (+x.amount || 0));
+  const vals = [...per.values()].sort((a, b) => a - b);
+  const med = vals.length ? vals[vals.length >> 1] : 0;
+  const cap = med * 2.5;
+  const rate = vals.reduce((s, v) => s + Math.min(v, cap), 0) / span;
+
+  const spent = A.monthOut;
+  const proj = Math.max(spent, spent + rate * (A.daysLeft - 1));
+  let s;
+  if (spent >= M) s = 0;
+  else {
+    const r = proj / B;
+    if (r <= 0.6) s = 5;
+    else if (r <= 1) s = 5 - ((r - 0.6) / 0.4) * 2;
+    else if (proj <= M) s = 3 - ((proj - B) / (M - B)) * 2;
+    else s = Math.max(0, 1 - (proj - M) / (0.25 * M));
+  }
+  if (spent > B) s = Math.min(s, 2.5);
+  const score = Math.round(Math.max(0, Math.min(5, s)) * 10) / 10;
+  const level = score >= 4.5 ? 5 : score >= 3.5 ? 4 : score >= 2.5 ? 3 : score >= 1.5 ? 2 : 1;
+  return { score, level, label: t("r.l" + level), proj, B, M, B0, M0, rate, spent };
 }
 
 export function series(txns, range) {
@@ -176,12 +213,12 @@ export function series(txns, range) {
     const n = range === "7D" ? 7 : 30, start = addDays(t, -(n - 1)), map = new Map();
     for (let i = 0; i < n; i++) map.set(addDays(start, i), 0);
     for (const x of txns) if (x.type === "expense" && map.has(x.date)) map.set(x.date, map.get(x.date) + (+x.amount || 0));
-    return [...map].map(([d, v]) => ({ key: d, v, label: n === 7 ? DOW[parse(d).getDay()].slice(0, 2) : d.slice(8), title: fmtDay(d) }));
+    return [...map].map(([d, v]) => ({ key: d, v, label: n === 7 ? L().dow2[parse(d).getDay()] : d.slice(8), title: fmtDay(d) }));
   }
   const n = range === "6M" ? 6 : 12, cur = ym(t), map = new Map();
   for (let i = n - 1; i >= 0; i--) map.set(addMonths(cur, -i), 0);
   for (const x of txns) { const k = ym(x.date); if (x.type === "expense" && map.has(k)) map.set(k, map.get(k) + (+x.amount || 0)); }
-  return [...map].map(([k, v]) => ({ key: k, v, label: MON[+k.slice(5) - 1].slice(0, n === 6 ? 3 : 1), title: fmtMonth(k) }));
+  return [...map].map(([k, v]) => ({ key: k, v, label: (n === 6 ? L().mon : L().mon1)[+k.slice(5) - 1], title: fmtMonth(k) }));
 }
 
 export function monthStats(txns, m) {
@@ -209,36 +246,40 @@ export function insights(A, txns, S) {
   const cur = S.currency, out = [];
   if (!txns.length) {
     return [
-      { k: "GET STARTED", t: "Log your first expense", b: "Tap + or press N anywhere. Every entry is saved to your account instantly." },
-      { k: "TIP", t: "Set a monthly budget", b: "Budgets unlock a daily safe-to-spend number right on the overview." },
-      { k: "TIP", t: "Type maths on the keypad", b: "Split a bill? Enter 1200−400 and the keypad does the rest." },
+      { k: t("i.start_k"), t: t("i.start_t"), b: t("i.start_b") },
+      { k: t("i.tip"), t: t("i.tip1_t"), b: t("i.tip1_b") },
+      { k: t("i.tip"), t: t("i.tip2_t"), b: t("i.tip2_b") },
     ];
   }
+  const R = A.rating;
+  if (R && A.monthOut > 0) {
+    out.push({ k: t("i.rate_k"), t: t("i.rate_t", { r: R.score.toFixed(1), l: R.label }), b: t("i.rate_b", { a: money(R.proj, cur, { compact: true }), b: money(R.B, cur, { compact: true }) }) });
+  }
   if (A.cats[0] && A.monthOut) {
-    const c = catById(S, A.cats[0].id);
-    out.push({ k: "TOP CATEGORY", t: `${c.name} is ${Math.round((A.cats[0].v / A.monthOut) * 100)}% of this month`, b: `${money(A.cats[0].v, cur)} across ${A.cats[0].n} ${A.cats[0].n === 1 ? "entry" : "entries"} so far.` });
+    const c = catById(S, A.cats[0].id), n = A.cats[0].n, v = money(A.cats[0].v, cur);
+    out.push({ k: t("i.top_k"), t: t("i.top_t", { c: c.name, p: Math.round((A.cats[0].v / A.monthOut) * 100) }), b: n === 1 ? t("i.top_b1", { v }) : t("i.top_b", { v, n }) });
   }
   if (A.prevOutToDate > 0 && A.monthOut > 0) {
     const ch = change(A.monthOut, A.prevOutToDate), p = Math.abs(Math.round(ch * 100));
-    out.push({ k: "PACE", t: ch <= 0 ? `${p}% less than last month` : `${p}% more than last month`, b: `Compared with the first ${A.dayN} days of ${fmtMonth(A.pm)}.` });
+    out.push({ k: t("i.pace_k"), t: t(ch <= 0 ? "i.pace_less" : "i.pace_more", { p }), b: t("i.pace_b", { n: A.dayN, m: fmtMonth(A.pm) }) });
   }
   if (A.dayN >= 3 && A.monthOut > 0) {
     const proj = (A.monthOut / A.dayN) * A.dim;
     out.push({
-      k: "PROJECTION",
-      t: `On pace for ${money(proj, cur, { compact: true })}`,
-      b: A.budget ? (proj > A.budget ? `That's ${money(proj - A.budget, cur)} over your budget. Ease off a little.` : `${money(A.budget - proj, cur)} under budget if you keep this rhythm.`) : "Set a monthly budget to see how this compares.",
+      k: t("i.proj_k"),
+      t: t("i.proj_t", { v: money(proj, cur, { compact: true }) }),
+      b: A.budget ? (proj > A.budget ? t("i.proj_over", { v: money(proj - A.budget, cur) }) : t("i.proj_under", { v: money(A.budget - proj, cur) })) : t("i.proj_none"),
     });
   }
   const from = addDays(A.t, -89), dow = Array(7).fill(0);
   for (const x of txns) if (x.type === "expense" && x.date >= from && x.date <= A.t) dow[parse(x.date).getDay()] += +x.amount || 0;
   const best = dow.indexOf(Math.max(...dow));
-  if (dow[best] > 0) out.push({ k: "RHYTHM", t: `${DOWL[best]} cost you the most`, b: `About ${money(dow[best] / 13, cur)} per ${DOWL[best].slice(0, -1).toLowerCase()} over the last 90 days.` });
+  if (dow[best] > 0) out.push({ k: t("i.rhythm_k"), t: t("i.rhythm_t", { d: L().dowPl[best] }), b: t("i.rhythm_b", { v: money(dow[best] / 13, cur), d: L().dowOne[best] }) });
   if (A.biggest) {
-    const c = catById(S, A.biggest.category);
-    out.push({ k: "BIGGEST SPEND", t: `${money(A.biggest.amount, cur)} on ${c.name}`, b: `${A.biggest.note ? A.biggest.note + " — " : ""}${relDay(A.biggest.date).toLowerCase()}.` });
+    const c = catById(S, A.biggest.category), rd = relDay(A.biggest.date);
+    out.push({ k: t("i.big_k"), t: t("i.big_t", { v: money(A.biggest.amount, cur), c: c.name }), b: `${A.biggest.note ? A.biggest.note + " — " : ""}${rd.toLowerCase()}.` });
   }
-  if (!out.length) out.push({ k: "THIS MONTH", t: "A quiet month so far", b: "No spending logged yet this month." });
+  if (!out.length) out.push({ k: t("i.quiet_k"), t: t("i.quiet_t"), b: t("i.quiet_b") });
   return out;
 }
 
