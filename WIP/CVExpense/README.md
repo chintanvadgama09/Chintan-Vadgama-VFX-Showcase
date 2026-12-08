@@ -1,0 +1,115 @@
+# CV Expense
+
+A fast, keyboard-friendly expense tracker. Sign in with Google and your data lives in
+Firestore, synced across devices and usable offline. Works on desktop and phone, and can
+be installed as an app (PWA).
+
+There is no build step: plain HTML, CSS and ES modules. Firebase loads from Google's CDN.
+
+```
+index.html            app shell + sign-in screen
+css/app.css           design system, layouts, animations
+js/config.js          ← paste your Firebase config here
+js/main.js            boot, auth, routing, ticker, shortcuts
+js/firebase.js        Google sign-in + Firestore cloud store (offline cache)
+js/store.js           device-only store (used for "Try it on this device")
+js/data.js            categories, money/date formatting, stats, insights, sample data
+js/ui.js              odometer, scramble text, bar chart, ring, sheets, toasts
+js/txn-sheet.js       add/edit entry with calculator keypad
+js/palette.js         Ctrl/⌘ K command palette
+js/views/*.js         Overview, Ledger, Analytics, Budgets, Settings
+firestore.rules       security rules (each user can only touch their own data)
+firebase.json         Firebase Hosting + rules config
+sw.js, manifest.webmanifest, icon.svg   offline + installable app
+```
+
+## 1. Run it locally
+
+From this folder:
+
+```powershell
+python -m http.server 5173
+```
+
+Then open http://localhost:5173. Before Firebase is set up you can use **Try it on this
+device**: entries are saved in the browser only.
+
+## 2. Turn on Google sign-in + cloud sync (about 5 minutes, free tier)
+
+1. Go to https://console.firebase.google.com → **Add project**. Google Analytics is optional.
+2. **Project overview → Add app → Web (`</>`)**. Give it a nickname. Skip Hosting for now.
+   Copy the `firebaseConfig` object it shows into [`js/config.js`](js/config.js).
+3. **Build → Authentication → Get started → Sign-in method → Google → Enable**, choose a
+   support email, then **Save**.
+4. **Build → Firestore Database → Create database**. Pick a location near you and start in
+   **production mode**.
+5. In Firestore, open the **Rules** tab, paste the contents of
+   [`firestore.rules`](firestore.rules), then **Publish**.
+6. Reload the app and click **Continue with Google**.
+
+`localhost` is authorised by default. When you deploy somewhere else, add that domain under
+**Authentication → Settings → Authorised domains**.
+
+> The values in `config.js` are not secrets. Firebase web keys are meant to be public;
+> `firestore.rules` is what keeps each person's data private.
+
+If you used "Try it on this device" first, the app offers to move those entries into your
+account the first time you sign in.
+
+## 3. Put it online
+
+**Firebase Hosting** (recommended, same project). Needs Node.js:
+
+```powershell
+npm install -g firebase-tools
+```
+```powershell
+firebase login
+```
+```powershell
+firebase use --add
+```
+```powershell
+firebase deploy
+```
+
+`firebase.json` is already set up to serve this folder and deploy the Firestore rules.
+You get `https://<project>.web.app`.
+
+**GitHub Pages** also works because it's static files. Add the Pages domain to Firebase's
+authorised domains.
+
+## 4. Later: Android app
+
+The app is already an installable PWA. On Android Chrome, open the site and use
+**Add to Home screen**. For a Play Store app you have two routes:
+
+- **Trusted Web Activity** (wraps the deployed site): use
+  [Bubblewrap](https://github.com/GoogleChromeLabs/bubblewrap) or https://www.pwabuilder.com.
+  Least work; updates ship when you redeploy the site.
+- **Capacitor** (native shell around these files): `npm i @capacitor/core @capacitor/cli @capacitor/android`,
+  `npx cap init`, set `webDir` to this folder, `npx cap add android`. For native Google
+  sign-in, add `@capacitor-firebase/authentication`, because popup sign-in doesn't run inside a WebView.
+
+For store listings, also export PNG icons (192 and 512 px) from `icon.svg`.
+
+## Using it
+
+| | |
+|---|---|
+| `N` / `I` | new expense / income |
+| `Ctrl K` | command palette: actions, navigation, search entries |
+| `/` | search the ledger |
+| `1`–`5` | switch pages |
+| Keypad | supports maths, e.g. `1200-350` |
+| Phone | swipe a ledger row left to delete; drag a sheet down to close |
+
+Every delete shows an **Undo** toast.
+
+## Data model
+
+```
+users/{uid}/transactions/{id}  { type: "expense"|"income", amount, category, date: "YYYY-MM-DD",
+                                 method, note, createdAt, updatedAt? }
+users/{uid}/meta/settings      { currency, monthlyBudget, catBudgets: {catId: amount}, customCats: [...] }
+```

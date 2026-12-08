@@ -1,0 +1,13 @@
+// Shared app context. main.js fills in the functions; views read state from here.
+export const app = {
+  state: { txns: [], settings: {}, status: "", user: null, mode: null },
+  A: null, // aggregates from data.compute()
+  store: null,
+  fb: null, // firebase module when configured
+  openTxn: () => {},
+  go: (path) => { location.hash = "#/" + path; },
+  setTheme: () => {},
+  signIn: () => {},
+  signOut: () => {},
+  loadSample: () => {},
+};
