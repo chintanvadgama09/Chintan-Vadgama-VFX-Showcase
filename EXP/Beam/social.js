@@ -330,11 +330,15 @@ window.BeamSocial = (function () {
       const W = layer.clientWidth, H = layer.clientHeight;
       if (!W || !H || live > 40) return;
       const lr = layer.getBoundingClientRect();
-      let x = null, y = null;
-      if (opt.from && opt.from.isConnected && opt.from.ownerDocument === doc) {
+      let x = null, y = null, fromBtn = false;
+      if (opt.at) {
+        // Launched from a finger on the video (double-tap)
+        x = opt.at.x - lr.left; y = opt.at.y - lr.top;
+        if (x < 0 || x > W || y < 0 || y > H) x = null;
+      } else if (opt.from && opt.from.isConnected && opt.from.ownerDocument === doc) {
         const r = opt.from.getBoundingClientRect();
         x = r.left + r.width / 2 - lr.left; y = r.top + r.height / 2 - lr.top;
-        if (x < 0 || x > W || y < 0 || y > H) x = null;
+        if (x < 0 || x > W || y < 0 || y > H) x = null; else fromBtn = true;
       }
       if (x == null) { x = W * (opt.self ? 0.5 : 0.62) + (Math.random() - 0.3) * W * 0.32; y = H * 0.86; }
       const size = Math.round(Math.max(36, Math.min(60, Math.min(W, H) * 0.1)) * (opt.self ? 1.1 : 1));
@@ -353,10 +357,13 @@ window.BeamSocial = (function () {
       const rot = rm ? 0 : 10 + Math.random() * 14;
       // Launched from the side rail (phone held sideways): there's little room
       // above, so float out towards the picture instead of straight up.
-      if (y < H * 0.62) {
+      if (fromBtn && y < H * 0.62) {
         rise = Math.max(70, y * (0.6 + Math.random() * 0.3));
         const dir = x > W / 2 ? -1 : 1;
         drift = dir * (W * 0.14 + Math.random() * W * 0.16);
+      } else if (opt.at) {
+        rise = Math.max(90, Math.min(rise, y * 0.85));
+        drift *= 0.5;
       }
       const kf = [];
       const steps = 16;
@@ -398,9 +405,20 @@ window.BeamSocial = (function () {
   }
 
   // ------------------------------------------------------------- strip
+  // Touch model, built for one thumb:
+  //   tap          → send once (as fast as you can tap)
+  //   hold         → keeps sending while held
+  //   slide (scrub strips only) → glide across the strip, the reaction under
+  //                  your finger pops up, let go to send it
   function Strip(container, opts) {
     container.classList.add('rx-strip');
+    if (opts.scrub) container.classList.add('rx-scrub');
+    const HOLD = 360, REPEAT = 160;
+    let g = null, suppressUntil = 0, pending = false;
+
     function render() {
+      if (g) { pending = true; return; } // never swap buttons under a finger
+      pending = false;
       container.textContent = '';
       Recent.list(opts.count || 6).forEach(id => {
         const def = Reactions.get(id);
@@ -408,17 +426,8 @@ window.BeamSocial = (function () {
         const b = h('button', 'react-btn');
         b.type = 'button';
         b.setAttribute('aria-label', 'React ' + (def.e || 'custom'));
+        b._def = def;
         b.appendChild(glyph(def));
-        let last = 0;
-        b.addEventListener('click', ev => {
-          ev.stopPropagation();
-          const now = Date.now();
-          if (now - last < 120) return;
-          last = now;
-          haptic();
-          press(b);
-          opts.onPick(def, b);
-        });
         container.appendChild(b);
       });
       if (opts.onMore) {
@@ -426,15 +435,106 @@ window.BeamSocial = (function () {
         m.type = 'button';
         m.setAttribute('aria-label', 'More reactions');
         m.title = 'More reactions';
+        m._more = true;
         m.innerHTML = svg('<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8M9 9.5h.01M15 9.5h.01"/><path d="M19 2v4M17 4h4" />');
-        m.addEventListener('click', ev => { ev.stopPropagation(); opts.onMore(m); });
         container.appendChild(m);
       }
     }
+    function activate(b, quiet) {
+      if (!b || !b.isConnected) return;
+      if (b._more) { opts.onMore(b); return; }
+      if (!quiet) haptic();
+      press(b);
+      opts.onPick(b._def, b);
+    }
+    function btnAt(x, y) {
+      const e = container.ownerDocument.elementFromPoint(x, y);
+      const b = e && e.closest ? e.closest('.react-btn') : null;
+      return b && container.contains(b) ? b : null;
+    }
+    function armHold() {
+      clearTimeout(g.holdT); clearInterval(g.rep); g.rep = null;
+      // Hold-to-repeat only when the finger stays put; while sliding, letting go picks
+      if (!g.hot || g.hot._more || g.moved) return;
+      g.holdT = setTimeout(() => {
+        if (!g || !g.hot) return;
+        const fire = () => { if (g && g.hot) { activate(g.hot, g.sent % 3 !== 0); g.sent++; } };
+        fire();
+        g.rep = setInterval(fire, REPEAT);
+      }, HOLD);
+    }
+    function setHot(b) {
+      if (g.hot === b) return;
+      if (g.hot) g.hot.classList.remove('hot');
+      g.hot = b;
+      if (b) { b.classList.add('hot'); if (g.live) haptic(5); }
+      container.classList.toggle('scrubbing', !!(b && opts.scrub && g.moved));
+      armHold();
+    }
+    function begin(e, cap, first) {
+      finish();
+      g = { id: e.pointerId, x: e.clientX, y: e.clientY, hot: null, sent: 0, moved: false, cap, live: false };
+      try { cap.setPointerCapture(e.pointerId); } catch (err) { /* noop */ }
+      setHot(first || null);
+      g.live = true;
+      cap.addEventListener('pointermove', move);
+      cap.addEventListener('pointerup', up);
+      cap.addEventListener('pointercancel', cancel);
+      cap.addEventListener('lostpointercapture', cancel);
+    }
+    function move(e) {
+      if (!g || e.pointerId !== g.id) return;
+      if (!g.moved && Math.hypot(e.clientX - g.x, e.clientY - g.y) > 8) g.moved = true;
+      if (!g.moved) return;
+      if (opts.scrub) { setHot(btnAt(e.clientX, e.clientY)); container.classList.toggle('scrubbing', !!g.hot); }
+      else cancel(e); // a drag on a scrollable strip is a scroll, not a reaction
+    }
+    function up(e) {
+      if (!g || e.pointerId !== g.id) return;
+      const hot = g.hot, sent = g.sent;
+      finish();
+      suppressUntil = Date.now() + 500;
+      if (hot && !sent) activate(hot);
+    }
+    function cancel(e) { if (g && (!e || e.pointerId === g.id)) finish(); }
+    function finish() {
+      if (!g) return;
+      const c = g.cap;
+      clearTimeout(g.holdT); clearInterval(g.rep);
+      if (g.hot) g.hot.classList.remove('hot');
+      container.classList.remove('scrubbing');
+      c.removeEventListener('pointermove', move);
+      c.removeEventListener('pointerup', up);
+      c.removeEventListener('pointercancel', cancel);
+      c.removeEventListener('lostpointercapture', cancel);
+      g = null;
+      if (pending) render();
+    }
+    container.addEventListener('pointerdown', e => {
+      if (e.button > 0) return;
+      const b = e.target.closest('.react-btn');
+      if (!b || !container.contains(b)) return;
+      e.stopPropagation();
+      begin(e, b, b);
+    });
+    // Keyboard (Enter / Space) still works through click
+    container.addEventListener('click', e => {
+      const b = e.target.closest('.react-btn');
+      if (!b || !container.contains(b)) return;
+      e.stopPropagation();
+      if (Date.now() < suppressUntil) return;
+      activate(b);
+    });
+    container.addEventListener('contextmenu', e => e.preventDefault());
     render();
     Recent.on(render);
     Reactions.on(render);
-    return { render };
+    return {
+      render,
+      get busy() { return !!g; },
+      /** Continue a press that started elsewhere (e.g. the idle handle) as a slide over this strip */
+      track(e, cap) { begin(e, cap, null); g.moved = true; }
+    };
   }
   function press(b) {
     try { b.animate([{ transform: 'scale(.78)' }, { transform: 'scale(1.18)' }, { transform: 'scale(1)' }], { duration: 300, easing: 'cubic-bezier(.3,1.6,.5,1)' }); } catch (e) { /* noop */ }
@@ -752,26 +852,204 @@ window.BeamSocial = (function () {
     return { add, setTyping, input, slot, form, list, toEnd: () => toEnd(false) };
   }
 
+  // Message pop-ups over the video (chat closed / fullscreen). They spring in,
+  // the stack glides up smoothly, and each one slides away after a few seconds.
+  // Tap one to open the chat, swipe it sideways to dismiss it.
   function Floats(container, onOpen) {
+    const MAX = 3, LIFE = 6500;
+    const ease = 'cubic-bezier(.2,.9,.3,1)';
+    function glide(fn) {
+      const kids = Array.from(container.children);
+      const before = new Map(kids.map(k => [k, k.getBoundingClientRect().top]));
+      fn();
+      kids.forEach(k => {
+        if (!k.isConnected || k._gone) return;
+        const dy = before.get(k) - k.getBoundingClientRect().top;
+        if (Math.abs(dy) > 0.5) { try { k.animate([{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }], { duration: 340, easing: ease, composite: 'add' }); } catch (e) { /* noop */ } }
+      });
+    }
+    function dismiss(b, dir) {
+      if (b._gone) return;
+      b._gone = true;
+      clearTimeout(b._t);
+      const dx = dir ? dir * 120 : -26;
+      let a = null;
+      try { a = b.animate([{ opacity: 1 }, { opacity: 0, transform: `translateX(${dx}px) scale(.94)` }], { duration: 260, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }); } catch (e) { /* noop */ }
+      const done = () => { if (b.isConnected) glide(() => b.remove()); };
+      if (a) a.onfinish = done;
+      setTimeout(done, 420);
+    }
+    function swipe(b) {
+      let sx = 0, sy = 0, dx = 0, on = false;
+      b.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; dx = 0; on = true; clearTimeout(b._t); });
+      b.addEventListener('pointermove', e => {
+        if (!on) return;
+        dx = e.clientX - sx;
+        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(e.clientY - sy)) { b.style.transform = `translateX(${dx}px)`; b.style.opacity = String(Math.max(0.2, 1 - Math.abs(dx) / 160)); }
+      });
+      const end = () => {
+        if (!on) return;
+        on = false;
+        if (Math.abs(dx) > 70) { b._swiped = true; dismiss(b, Math.sign(dx)); return; }
+        b.style.transform = ''; b.style.opacity = '';
+        if (!b._gone) b._t = setTimeout(() => dismiss(b), LIFE / 2);
+      };
+      b.addEventListener('pointerup', end);
+      b.addEventListener('pointercancel', end);
+    }
     return {
       push(m) {
         if (!m || m.sys) return;
         const b = h('button', 'cf');
         b.type = 'button';
-        const n = h('b', null, m.name || 'Guest');
-        n.style.color = nameColor(m.name);
-        b.append(n, h('span', null, m.text));
-        b.addEventListener('click', e => { e.stopPropagation(); onOpen(); });
-        container.appendChild(b);
-        while (container.children.length > 3) container.firstChild.remove();
-        setTimeout(() => { b.classList.add('out'); setTimeout(() => b.remove(), 400); }, 6500);
+        const name = m.name || 'Guest';
+        const av = h('span', 'cf-av', (graphemes(name)[0] || '?').toUpperCase());
+        av.style.background = nameColor(name);
+        const body = h('span', 'cf-body');
+        const n = h('b', null, name);
+        n.style.color = nameColor(name);
+        const t = h('span', 'cf-text', m.text);
+        if (isEmojiOnly(m.text)) t.classList.add('big');
+        body.append(n, t);
+        b.append(av, body);
+        b.addEventListener('click', e => { e.stopPropagation(); if (b._swiped) return; onOpen(); });
+        swipe(b);
+        glide(() => {
+          container.appendChild(b);
+          const live = Array.from(container.children).filter(k => !k._gone);
+          while (live.length > MAX) dismiss(live.shift());
+        });
+        try {
+          b.animate([
+            { opacity: 0, transform: 'translateY(22px) scale(.82)' },
+            { opacity: 1, transform: 'translateY(-3px) scale(1.03)', offset: 0.62 },
+            { opacity: 1, transform: 'translateY(0) scale(1)' }
+          ], { duration: 520, easing: ease });
+          av.animate([{ transform: 'scale(.3) rotate(-25deg)' }, { transform: 'scale(1.15) rotate(6deg)', offset: 0.6 }, { transform: 'scale(1) rotate(0)' }], { duration: 560, delay: 60, easing: ease, fill: 'backwards' });
+        } catch (e) { /* noop */ }
+        b._t = setTimeout(() => dismiss(b), LIFE);
       },
       clear() { container.textContent = ''; }
     };
   }
 
+  // ------------------------------------------------------------- test kit
+  // Hidden test mode: a generated test pattern, free sample films (Blender
+  // Foundation, CC-BY) and simulated friends who chat and react.
+  // Blender open movies via Wikimedia Commons (CC-BY, CORS-enabled so the
+  // PC can capture and stream them). 720p VP9 WebM; short CC0 MP4 clips from
+  // MDN for browsers without VP9 (older iPhones).
+  const WM = 'https://upload.wikimedia.org/wikipedia/commons/transcoded/';
+  const wm = (dir, f) => WM + dir + '/' + f + '/' + f + '.720p.vp9.webm';
+  const SAMPLES_WEBM = [
+    { t: 'Big Buck Bunny', u: wm('c/c0', 'Big_Buck_Bunny_4K.webm') },
+    { t: 'Sintel', u: wm('f/f1', 'Sintel_movie_4K.webm') },
+    { t: 'Tears of Steel', u: wm('1/10', 'Tears_of_Steel_in_4k_-_Official_Blender_Foundation_release.webm') },
+    { t: 'Elephants Dream', u: wm('a/a2', 'Elephants_Dream_(2006).webm') },
+    { t: 'Caminandes: Llamigos', u: wm('a/ab', 'Caminandes_3_-_Llamigos_-_Blender_Animated_Short.webm') },
+    { t: 'Spring', u: wm('a/a5', 'Spring_-_Blender_Open_Movie.webm') },
+    { t: 'Cosmos Laundromat', u: wm('3/36', 'Cosmos_Laundromat_-_First_Cycle_-_Official_Blender_Foundation_release.webm') }
+  ];
+  const SAMPLES_MP4 = [
+    { t: 'Flower (clip)', u: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4' },
+    { t: 'Friday (clip)', u: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/friday.mp4' }
+  ];
+  function randomSample() {
+    let vp9 = '';
+    try { vp9 = document.createElement('video').canPlayType('video/webm; codecs="vp9"'); } catch (e) { /* noop */ }
+    const list = vp9 ? SAMPLES_WEBM : SAMPLES_MP4;
+    const s = list[Math.floor(Math.random() * list.length)];
+    return { title: s.t, url: s.u };
+  }
+
+  function testPattern(w, ht, fps) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = ht;
+    const x = c.getContext('2d');
+    const t0 = performance.now();
+    const m = Math.min(w, ht);
+    const bars = ['#d4d4d8', '#e8d44d', '#4dd8e8', '#4de87a', '#d84de8', '#e84d5b', '#4d6be8'];
+    let f = 0;
+    const pad = n => String(n).padStart(2, '0');
+    function draw() {
+      f++;
+      const t = (performance.now() - t0) / 1000;
+      x.fillStyle = '#0c0c0f'; x.fillRect(0, 0, w, ht);
+      x.strokeStyle = 'rgba(255,255,255,.05)'; x.lineWidth = 1;
+      const step = m / 8;
+      x.beginPath();
+      for (let gx = step; gx < w; gx += step) { x.moveTo(gx, 0); x.lineTo(gx, ht); }
+      for (let gy = step; gy < ht; gy += step) { x.moveTo(0, gy); x.lineTo(w, gy); }
+      x.stroke();
+      const bh = ht * 0.12, bw = w / bars.length;
+      bars.forEach((col, i) => { x.fillStyle = col; x.fillRect(i * bw, 0, bw + 1, bh); });
+      // bouncing dot shows smoothness / dropped frames
+      const r = m * 0.045;
+      const bx = r + (w - 2 * r) * (0.5 + 0.5 * Math.sin(t * 1.4));
+      const by = bh + r + 10 + (ht - bh - 2 * r - ht * 0.16) * Math.abs(Math.sin(t * 2.2));
+      x.fillStyle = '#fafafa'; x.beginPath(); x.arc(bx, by, r, 0, Math.PI * 2); x.fill();
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillStyle = '#fafafa';
+      x.font = `800 ${Math.round(m * 0.15)}px Inter, system-ui, sans-serif`;
+      x.fillText(`${pad(Math.floor(t / 60))}:${pad(Math.floor(t) % 60)}.${Math.floor((t % 1) * 10)}`, w / 2, ht * 0.54);
+      x.font = `600 ${Math.round(m * 0.034)}px ui-monospace, Consolas, monospace`;
+      x.fillStyle = 'rgba(250,250,250,.55)';
+      x.fillText(`BEAM TEST  ·  ${w}×${ht}  ·  frame ${f}`, w / 2, ht * 0.86);
+      x.fillStyle = '#e84d5b';
+      x.fillRect(0, ht - Math.max(4, m * 0.008), ((t % 4) / 4) * w, Math.max(4, m * 0.008));
+    }
+    draw();
+    const timer = setInterval(draw, 1000 / fps);
+    const stream = c.captureStream(fps);
+    return { stream, stop() { clearInterval(timer); stream.getTracks().forEach(tr => tr.stop()); } };
+  }
+
+  function Bots(opts) {
+    const NAMES = ['Maya', 'Kabir', 'Zoe', 'Arjun', 'Lena', 'Ishaan', 'Noor', 'Theo'];
+    const LINES = ['this part is so good 😂', 'wait what just happened', '🔥🔥🔥', 'can you turn it up a bit?', 'lol', 'the colours look amazing', 'brb getting snacks 🍿',
+      'omg', 'best scene so far', 'who else is crying rn 😭', 'hahaha', 'plot twist incoming…', 'ok this is wild', '😍', 'pause for a sec?', 'the sound is perfect',
+      'I called it!', 'no way', 'this music 🎶', 'rewind that 😆', '👀', 'so smooth on my phone', 'goosebumps', 'ok I love this'];
+    const REPLIES = ['haha true', 'agreed!', '😂😂', 'yesss', 'right??', 'lol same', 'facts', '💯'];
+    const pick = a => a[Math.floor(Math.random() * a.length)];
+    let chatT = null, rxT = null;
+    function say(text, name) {
+      const n = name || pick(NAMES);
+      opts.onChat({ id: rid(), name: n, from: 'bot-' + n.toLowerCase(), text: text || pick(LINES), ts: Date.now() });
+    }
+    function burst(n, def, name) {
+      def = def || pick(BUILTIN);
+      name = name || pick(NAMES);
+      for (let i = 0; i < n; i++) setTimeout(() => opts.onReact(def, name), i * 140);
+    }
+    function loopChat() { chatT = setTimeout(() => { say(); loopChat(); }, 3500 + Math.random() * 6000); }
+    function loopRx() { rxT = setTimeout(() => { burst(1 + Math.floor(Math.random() * 4)); loopRx(); }, 1800 + Math.random() * 4200); }
+    return {
+      setChat(on) { clearTimeout(chatT); chatT = null; if (on) loopChat(); },
+      setReactions(on) { clearTimeout(rxT); rxT = null; if (on) loopRx(); },
+      get chatOn() { return !!chatT; },
+      get rxOn() { return !!rxT; },
+      say, burst,
+      storm() { for (let i = 0; i < 36; i++) setTimeout(() => opts.onReact(pick(BUILTIN), pick(NAMES)), i * 85); },
+      reply() { if (Math.random() < 0.65) setTimeout(() => say(pick(REPLIES)), 900 + Math.random() * 1800); },
+      stop() { clearTimeout(chatT); clearTimeout(rxT); chatT = rxT = null; }
+    };
+  }
+
+  // Tap something N times quickly (like Android's developer options)
+  function secretTaps(node, n, onProgress, onDone) {
+    let count = 0, last = 0;
+    node.addEventListener('click', () => {
+      const now = Date.now();
+      count = now - last < 650 ? count + 1 : 1;
+      last = now;
+      if (count >= n) { count = 0; onDone(); }
+      else if (count >= n - 3) onProgress(n - count);
+    });
+  }
+
   return {
     store, rid, cleanName, cleanText, nameColor, haptic, svg,
-    Wire, Reactions, Recent, FX, Strip, Picker, Creator, ChatView, Floats, glyph
+    Wire, Reactions, Recent, FX, Strip, Picker, Creator, ChatView, Floats, glyph,
+    Test: { pattern: testPattern, randomSample, Bots, secretTaps }
   };
 })();

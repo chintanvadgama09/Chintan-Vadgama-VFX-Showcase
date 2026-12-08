@@ -10,7 +10,9 @@
   const params = new URLSearchParams(location.search);
   const ROOM_PREFIX = 'beam-';
   const room = (params.get('w') || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 32);
-  const MODE = room ? 'viewer' : 'host';
+  // ?lab → solo test player (hidden test mode, nothing is sent anywhere)
+  const LAB = params.has('lab');
+  const MODE = room || LAB ? 'viewer' : 'host';
   const SOC = window.BeamSocial;
   const NET_ERRORS = ['network', 'server-error', 'socket-error', 'socket-closed'];
 
@@ -618,7 +620,11 @@
 
     function onViewerMsg(v, d) {
       switch (d.type) {
-        case 'join': if (st.video && !callAlive(v.call)) callViewer(v); break;
+        case 'join':
+          // Repeat the live state: after a quick reload the first hello can get lost
+          send(v, { type: 'state', live: !!st.video, paused: st.paused });
+          if (st.video && !callAlive(v.call)) callViewer(v);
+          break;
         case 'rejoin': if (st.video) callViewer(v); break;
         case 'react': {
           const def = SOC.Reactions.get(d.e);
@@ -958,46 +964,52 @@
     }
 
     function stopDisplay() {
-      const d = st.display;
-      st.display = null; st.video = null;
+      const d = st.display, labSrc = st.labSrc;
+      st.display = null; st.video = null; st.labSrc = null;
       connectSysAudio(null);
       if (d) d.getTracks().forEach(t => { try { t.stop(); } catch (e) { /* noop */ } });
+      if (labSrc) { try { labSrc.stop(); } catch (e) { /* noop */ } }
     }
 
-    async function startShare() {
-      if (!canShare) return;
+    // src (test mode only): { stream, stop(), title } shared instead of a screen
+    async function startShare(src) {
+      const labSrc = src && src.stream ? src : null;
+      if (!labSrc && !canShare) return;
       ensureMixer(); // inside the click, so audio is allowed to start
-      const audio = S.audio ? {
-        echoCancellation: false, noiseSuppression: false, autoGainControl: false,
-        channelCount: 2, sampleRate: 48000, suppressLocalAudioPlayback: false,
-        restrictOwnAudio: true // keep this tab's own audio out of the shared system audio
-      } : false;
-      const opts = {
-        video: videoConstraints(), audio,
-        systemAudio: S.audio ? 'include' : 'exclude',
-        selfBrowserSurface: 'exclude', surfaceSwitching: 'include', monitorTypeSurfaces: 'include'
-      };
       let stream;
-      try {
-        stream = await navigator.mediaDevices.getDisplayMedia(opts);
-      } catch (e) {
-        if (e.name === 'NotAllowedError' || e.name === 'AbortError') { toast('Sharing cancelled'); return; }
-        if (e.name === 'TypeError' || e.name === 'OverconstrainedError') {
-          try { stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: !!S.audio }); }
-          catch (e2) { toast('Could not start sharing: ' + (e2.message || e2.name), 'bad', 6000); return; }
-        } else { toast('Could not start sharing: ' + (e.message || e.name), 'bad', 6000); return; }
+      if (labSrc) stream = labSrc.stream;
+      else {
+        const audio = S.audio ? {
+          echoCancellation: false, noiseSuppression: false, autoGainControl: false,
+          channelCount: 2, sampleRate: 48000, suppressLocalAudioPlayback: false,
+          restrictOwnAudio: true // keep this tab's own audio out of the shared system audio
+        } : false;
+        const opts = {
+          video: videoConstraints(), audio,
+          systemAudio: S.audio ? 'include' : 'exclude',
+          selfBrowserSurface: 'exclude', surfaceSwitching: 'include', monitorTypeSurfaces: 'include'
+        };
+        try {
+          stream = await navigator.mediaDevices.getDisplayMedia(opts);
+        } catch (e) {
+          if (e.name === 'NotAllowedError' || e.name === 'AbortError') { toast('Sharing cancelled'); return; }
+          if (e.name === 'TypeError' || e.name === 'OverconstrainedError') {
+            try { stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: !!S.audio }); }
+            catch (e2) { toast('Could not start sharing: ' + (e2.message || e2.name), 'bad', 6000); return; }
+          } else { toast('Could not start sharing: ' + (e.message || e.name), 'bad', 6000); return; }
+        }
       }
       const vt = stream.getVideoTracks()[0];
-      if (!vt) { stream.getTracks().forEach(t => t.stop()); toast('No video in the selected source', 'bad'); return; }
+      if (!vt) { stream.getTracks().forEach(t => t.stop()); if (labSrc) labSrc.stop(); toast('No video in the selected source', 'bad'); return; }
 
       stopDisplay();
-      st.display = stream; st.video = vt; st.paused = false;
+      st.display = stream; st.video = vt; st.paused = false; st.labSrc = labSrc;
       try { vt.contentHint = S.contentHint; } catch (e) { /* noop */ }
       vt.addEventListener('ended', () => { if (st.video === vt) stopShare(true); });
       const at = stream.getAudioTracks()[0];
       connectSysAudio(at);
       updateGains();
-      if (S.audio && !at) toast('No audio is being shared. Use “Change source” and tick “Share tab audio” or “Share system audio”.', 'warn', 7000);
+      if (S.audio && !at && !labSrc) toast('No audio is being shared. Use “Change source” and tick “Share tab audio” or “Share system audio”.', 'warn', 7000);
 
       setPreview();
       setLiveUi(true);
@@ -1056,8 +1068,8 @@
       renderViewers();
     }
 
-    el.start.addEventListener('click', startShare);
-    el.change.addEventListener('click', startShare);
+    el.start.addEventListener('click', () => startShare());
+    el.change.addEventListener('click', () => startShare());
     el.stop.addEventListener('click', () => stopShare(false));
     el.pause.addEventListener('click', togglePause);
     el.togglePrev.addEventListener('click', () => { st.previewOn = !st.previewOn; setPreview(); });
@@ -1239,6 +1251,120 @@
     });
     window.addEventListener('pagehide', () => broadcast({ type: 'state', live: false }));
 
+    // ---------- hidden test mode (tap the Beam logo 7×)
+    // Streams a test pattern / sample film / video file to real viewers, no
+    // screen picker needed, and can fill the room with pretend viewers.
+    let labCard = null, bots = null;
+    const labBtn = document.createElement('button');
+    labBtn.className = 'btn btn-ghost btn-sm lab-top';
+    labBtn.innerHTML = '🧪 <span>Test</span>';
+    labBtn.hidden = !store.get('beam.lab', false);
+    labBtn.addEventListener('click', () => toggleLab());
+    $('.topbar-right').prepend(labBtn);
+    SOC.Test.secretTaps($('.brand'), 7, n => toast(`${n} more tap${n > 1 ? 's' : ''} for test mode`, '', 700), () => {
+      store.set('beam.lab', true);
+      labBtn.hidden = false;
+      toggleLab(true);
+      toast('🧪 Test mode unlocked', 'ok', 2000);
+    });
+
+    function botsOn() {
+      if (bots) return bots;
+      bots = SOC.Test.Bots({
+        onChat(m) { pushChat(m); chat.add(m, false); broadcast({ type: 'chat', m }); },
+        onReact(def, name) { showRx(def, { name }); broadcast({ type: 'react', e: def.id, name, from: 'bot' }); }
+      });
+      return bots;
+    }
+    async function labMovie(file) {
+      const v = document.createElement('video');
+      v.playsInline = true; v.loop = true; v.preload = 'auto';
+      let url, title;
+      if (file) { url = URL.createObjectURL(file); title = file.name; }
+      else { const s = SOC.Test.randomSample(); url = s.url; title = s.title; v.crossOrigin = 'anonymous'; }
+      v.src = url;
+      toast('Loading “' + title + '”…', '', 2200);
+      const stop = () => { v.pause(); v.removeAttribute('src'); try { v.load(); } catch (e) { /* noop */ } if (file) URL.revokeObjectURL(url); };
+      try {
+        await new Promise((res, rej) => {
+          v.addEventListener('loadeddata', res, { once: true });
+          v.addEventListener('error', () => rej(new Error('load')), { once: true });
+          setTimeout(() => rej(new Error('timeout')), 20000);
+        });
+        await v.play();
+        const cap = v.captureStream ? v.captureStream() : v.mozCaptureStream();
+        if (!cap.getVideoTracks().length) await new Promise(r => setTimeout(r, 400));
+        return { stream: cap, stop, title };
+      } catch (e) {
+        stop();
+        toast(file ? 'Couldn\'t play that file.' : 'Couldn\'t load a sample film (offline or blocked). Try a video file.', 'bad', 5000);
+        return null;
+      }
+    }
+    async function labShare(kind, file) {
+      let src = null;
+      if (kind === 'pattern') src = Object.assign(SOC.Test.pattern(1280, 720, 30), { title: 'Test pattern' });
+      else if (kind === 'portrait') src = Object.assign(SOC.Test.pattern(720, 1280, 30), { title: 'Portrait pattern' });
+      else src = await labMovie(file);
+      if (!src) return;
+      await startShare(src);
+      toast('🧪 Sharing ' + src.title, 'ok', 2000);
+    }
+    function toggleLab(open) {
+      if (labCard && open !== true) { labCard.remove(); labCard = null; return; }
+      if (labCard) { labCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
+      labCard = document.createElement('section');
+      labCard.className = 'card lab-card';
+      labCard.innerHTML = `
+        <div class="card-head"><h3>🧪 Test mode</h3><button class="icon-btn sm" data-x aria-label="Close">${SOC.svg('<path d="M6 6l12 12M18 6L6 18"/>')}</button></div>
+        <p class="hint lab-note">Stream test videos to your real viewers without picking a screen, and fake a busy room.</p>
+        <div class="sub-head">Share a test source</div>
+        <div class="lab-grid">
+          <button class="lab-opt" data-src="pattern"><b>Test pattern</b><span>16:9 · moving clock</span></button>
+          <button class="lab-opt" data-src="movie"><b>Random film</b><span>free sample, with sound</span></button>
+          <button class="lab-opt" data-src="file"><b>Video file</b><span>from this computer</span></button>
+          <button class="lab-opt" data-src="portrait"><b>Portrait</b><span>9:16 · tests rotation</span></button>
+        </div>
+        <input type="file" accept="video/*" hidden data-file>
+        <div class="sub-head">Pretend viewers (everyone sees them)</div>
+        <div class="toggle-row"><div><div class="t-title">Chat</div><div class="t-sub">A message every few seconds</div></div><label class="switch"><input type="checkbox" data-bot="chat"><span></span></label></div>
+        <div class="toggle-row"><div><div class="t-title">Reactions</div><div class="t-sub">Little bursts from others</div></div><label class="switch"><input type="checkbox" data-bot="rx"><span></span></label></div>
+        <div class="lab-grid">
+          <button class="btn btn-ghost btn-sm" data-act="msg">Send a message</button>
+          <button class="btn btn-ghost btn-sm" data-act="storm">Reaction storm</button>
+        </div>
+        <div class="sub-head">Open a viewer</div>
+        <div class="lab-grid">
+          <button class="btn btn-ghost btn-sm" data-act="viewer">Viewer in a new tab</button>
+          <button class="btn btn-ghost btn-sm" data-act="solo">Solo test player</button>
+        </div>
+        <button class="link-btn lab-off" data-act="off">Hide the Test button</button>`;
+      $('.col-side').prepend(labCard);
+      const q = s => labCard.querySelector(s);
+      const fileIn = q('[data-file]');
+      q('[data-x]').addEventListener('click', () => toggleLab(false));
+      labCard.querySelectorAll('[data-src]').forEach(b => b.addEventListener('click', () => {
+        if (b.dataset.src === 'file') fileIn.click(); else labShare(b.dataset.src);
+      }));
+      fileIn.addEventListener('change', () => { const f = fileIn.files && fileIn.files[0]; fileIn.value = ''; if (f) labShare('file', f); });
+      const chatT = q('[data-bot="chat"]'), rxT = q('[data-bot="rx"]');
+      chatT.checked = !!(bots && bots.chatOn); rxT.checked = !!(bots && bots.rxOn);
+      chatT.addEventListener('change', () => botsOn().setChat(chatT.checked));
+      rxT.addEventListener('change', () => botsOn().setReactions(rxT.checked));
+      q('[data-act="msg"]').addEventListener('click', () => botsOn().say());
+      q('[data-act="storm"]').addEventListener('click', () => botsOn().storm());
+      q('[data-act="viewer"]').addEventListener('click', () => window.open(linkUrl(), '_blank'));
+      q('[data-act="solo"]').addEventListener('click', () => window.open(location.pathname + '?lab=1', '_blank'));
+      q('[data-act="off"]').addEventListener('click', () => {
+        if (bots) bots.stop();
+        store.set('beam.lab', false);
+        labBtn.hidden = true;
+        toggleLab(false);
+        toast('Test mode hidden. Tap the logo 7× to bring it back.', '', 3000);
+      });
+      labCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
     // ---------- go
     renderLink();
     fetchTurn().finally(createPeer);
@@ -1288,7 +1414,7 @@
     function setState(mode, title, text) {
       st.mode = mode;
       el.player.classList.toggle('blocking', !(mode === 'hidden' || mode === 'paused' || (mode === 'waitingShare' && st.mediaOk)));
-      el.player.classList.toggle('in-room', !!(st.conn && st.conn.open));
+      el.player.classList.toggle('in-room', !!(st.lab || (st.conn && st.conn.open)));
       if (mode === 'hidden') { el.state.classList.add('gone'); scheduleIdle(); return; }
       el.state.classList.remove('gone');
       el.state.classList.toggle('soft', mode === 'paused' || (mode === 'waitingShare' && st.mediaOk));
@@ -1310,6 +1436,11 @@
     // Decide what to show from the current connection facts.
     function refresh() {
       if (st.kicked || !st.joined) return;
+      if (st.lab) {
+        setStatus('live', 'TEST');
+        if (st.mediaOk) setState('hidden'); else setState('connecting', 'Loading test video…', '');
+        return;
+      }
       const connOpen = !!(st.conn && st.conn.open);
       if (st.hostLive && st.hostPaused) {
         setStatus('warn', 'Paused');
@@ -1492,7 +1623,11 @@
       try {
         call.answer(undefined, { sdpTransform: sdp => mungeSdp(sdp, { codec: meta.codec, stereo: meta.stereo !== false, sb: meta.sb }) });
       } catch (e) { console.warn('[beam] answer', e); }
-      call.on('stream', s => { if (st.call === call) attach(s); });
+      call.on('stream', s => {
+        if (st.call !== call) return;
+        if (st.hostLive == null) st.hostLive = true; // a picture arriving means the host is sharing
+        attach(s);
+      });
       call.on('close', () => {
         if (st.call !== call) return;
         st.call = null; st.mediaOk = false;
@@ -1563,7 +1698,7 @@
 
     function play() {
       const v = el.video;
-      if (!v.srcObject) return;
+      if (!v.srcObject && !v.src) return;
       v.muted = st.wantMuted;
       const p = v.play();
       if (p && p.catch) {
@@ -1753,17 +1888,41 @@
       }
     });
     const picker = SOC.Picker({ onPick: react, onCreate: a => creator.open(a) });
-    SOC.Strip($('#viewStrip'), { count: 6, onPick: react, onMore: b => { picker.toggle(b); showControls(); } });
+    // The rail / capsule over the video: tap, hold to keep sending, or slide to pick
+    const rail = SOC.Strip($('#viewStrip'), { count: 6, scrub: true, onPick: react, onMore: b => { picker.toggle(b); showControls(); } });
     SOC.Strip($('#dockStrip'), { count: 9, onPick: react, onMore: b => picker.toggle(b) });
+
+    // Double-tap anywhere on the video → your favourite reaction, right where
+    // your finger is. Keep tapping to keep them coming.
+    function quickReact(e) {
+      const def = SOC.Reactions.get(SOC.Recent.list(1)[0]) || SOC.Reactions.get('❤️');
+      if (!def) return;
+      SOC.haptic(10);
+      showRx(def, { at: { x: e.clientX, y: e.clientY }, self: true });
+      tx({ type: 'react', e: def.id });
+    }
+
+    // While the controls are hidden, a small handle stays in the thumb corner.
+    // Tap it to bring the controls back, or press and slide straight onto a reaction.
+    const handle = $('#rxHandle');
+    handle.addEventListener('pointerdown', e => {
+      if (e.button > 0) return;
+      e.stopPropagation();
+      showControls();
+      rail.track(e, handle);
+    });
+    handle.addEventListener('click', e => e.stopPropagation());
+    handle.addEventListener('contextmenu', e => e.preventDefault());
 
     // ---------- chat
     const chat = SOC.ChatView($('#viewChat'), {
       placeholder: 'Say something…',
       onSend(text) {
-        if (!(st.conn && st.conn.open)) { toast('Not connected yet', 'warn', 1600); return false; }
+        if (!st.lab && !(st.conn && st.conn.open)) { toast('Not connected yet', 'warn', 1600); return false; }
         const m = { id: SOC.rid(), name: st.myName || 'You', text, ts: Date.now() };
         chat.add(m, true);
         tx({ type: 'chat', id: m.id, text });
+        if (lab.bots) lab.bots.reply();
         return true;
       },
       onTyping() { tx({ type: 'typing' }); }
@@ -1863,23 +2022,35 @@
     function scheduleIdle() {
       clearTimeout(st.idleTimer);
       st.idleTimer = setTimeout(() => {
-        if (st.mode === 'hidden' && el.sheet.hidden && st.mediaOk && !picker.isOpen &&
+        const sheetsClosed = el.sheet.hidden && (!labSheet || labSheet.hidden);
+        if (st.mode === 'hidden' && sheetsClosed && st.mediaOk && !picker.isOpen && !rail.busy &&
             !el.player.classList.contains('typing')) el.player.classList.add('idle');
         else if (st.mode === 'hidden') scheduleIdle();
       }, 3500);
     }
-    let lastTap = 0, tapTimer = null;
+    // Single tap: show / hide controls. Double tap: react. Keep tapping: more reactions.
+    let lastTap = 0, tapTimer = null, streakUntil = 0;
     el.stage.addEventListener('click', e => {
       if (e.target.closest('button, input, .sheet, .v-controls, .rx-picker')) return;
       if (!el.state.classList.contains('gone') || pts.size) return;
       const now = Date.now();
-      if (now - lastTap < 300) { clearTimeout(tapTimer); lastTap = 0; toggleFit(); return; }
+      if (now < streakUntil || now - lastTap < 280) {
+        clearTimeout(tapTimer); lastTap = 0; streakUntil = now + 600;
+        quickReact(e);
+        return;
+      }
       lastTap = now;
       tapTimer = setTimeout(() => {
         if (el.player.classList.contains('idle')) showControls();
         else if (st.mediaOk && el.sheet.hidden) { clearTimeout(st.idleTimer); el.player.classList.add('idle'); }
-      }, 260);
+      }, 280);
     });
+    // One-time tips, the first time the video plays
+    el.video.addEventListener('playing', () => {
+      if (store.get('beam.tips2', false)) return;
+      store.set('beam.tips2', true);
+      setTimeout(() => toast('Tip: double-tap the video to react ❤️ · hold a reaction to keep sending', '', 4200), 1500);
+    }, { once: true });
     el.player.addEventListener('mousemove', showControls);
 
     // ---------- stats
@@ -1968,8 +2139,133 @@
     });
     el.retry.addEventListener('click', fullReconnect);
 
-    setState('join', el.stateTitle.textContent, 'Tap below to join. Turn your phone sideways for the best view.');
-    setStatus('', 'Not connected');
+    // ---------- hidden test mode (tap the logo / "Stream info" title 7×)
+    const lab = { src: null, bots: null, title: '' };
+    let labSheet = null;
+    function openLab() {
+      store.set('beam.lab', true);
+      if (st.lab) { toggleLabSheet(true); return; }
+      try { sessionStorage.setItem('beam.labReturn', location.href); } catch (e) { /* noop */ }
+      location.href = location.pathname + '?lab=1';
+    }
+    const labProgress = n => toast(`${n} more tap${n > 1 ? 's' : ''} for test mode`, '', 700);
+    SOC.Test.secretTaps(el.stateIcon, 7, labProgress, openLab);
+    SOC.Test.secretTaps($('#infoSheet .sheet-head h3'), 7, labProgress, openLab);
+
+    function labStart() {
+      st.lab = true; st.joined = true; st.hostLive = true; st.hostPaused = false;
+      document.title = 'Test mode · Beam';
+      if (!st.myName) st.myName = 'You';
+      renderMe();
+      lab.bots = SOC.Test.Bots({
+        onChat: m => onChat(m, false),
+        onReact: (def, name) => showRx(def, { name })
+      });
+      buildLabSheet();
+      setStatus('live', 'TEST');
+      labSource('pattern');
+      lab.bots.setChat(true);
+      lab.bots.setReactions(true);
+      setTimeout(() => lab.bots.say('hey! welcome to test mode 👋', 'Maya'), 1400);
+      toast('🧪 Test mode · nothing here is sent anywhere', '', 2800);
+    }
+    function labSource(kind, file) {
+      if (lab.src) { lab.src.stop(); lab.src = null; }
+      const v = el.video;
+      v.pause();
+      v.srcObject = null;
+      v.removeAttribute('src');
+      st.mediaOk = false;
+      refresh();
+      if (kind === 'pattern' || kind === 'portrait') {
+        const p = kind === 'portrait' ? SOC.Test.pattern(720, 1280, 30) : SOC.Test.pattern(1280, 720, 30);
+        lab.src = p; lab.title = kind === 'portrait' ? 'Portrait pattern' : 'Test pattern';
+        v.loop = false;
+        v.srcObject = p.stream;
+      } else {
+        let url;
+        if (kind === 'file') { url = URL.createObjectURL(file); lab.title = file.name; lab.src = { stop() { URL.revokeObjectURL(url); } }; }
+        else { const s = SOC.Test.randomSample(); url = s.url; lab.title = s.title; lab.src = { stop() {} }; toast('Loading “' + s.title + '”…', '', 2200); }
+        v.loop = true;
+        v.src = url;
+      }
+      play();
+    }
+    el.video.addEventListener('error', () => {
+      if (!st.lab || !el.video.getAttribute('src')) return;
+      toast('Couldn\'t load that video. Check your internet, or pick a file.', 'bad', 4000);
+      labSource('pattern');
+    });
+    el.video.addEventListener('loadedmetadata', () => {
+      if (!st.lab) return;
+      el.chip.hidden = false;
+      el.chip.textContent = `${shortRes(el.video.videoWidth, el.video.videoHeight)} · ${lab.title}`;
+      lockOrientation();
+    });
+    function toggleLabSheet(open) {
+      if (!labSheet) return;
+      labSheet.hidden = open != null ? !open : !labSheet.hidden;
+      if (!labSheet.hidden) { el.sheet.hidden = true; el.info.classList.remove('active'); }
+      showControls();
+    }
+    function buildLabSheet() {
+      const btn = document.createElement('button');
+      btn.className = 'lab-btn';
+      btn.id = 'labBtn';
+      btn.innerHTML = '🧪 <span>Test</span>';
+      btn.addEventListener('click', e => { e.stopPropagation(); toggleLabSheet(); });
+      $('#vTop').appendChild(btn);
+
+      labSheet = document.createElement('div');
+      labSheet.className = 'sheet lab-sheet';
+      labSheet.hidden = true;
+      labSheet.innerHTML = `
+        <div class="sheet-head"><h3>🧪 Test mode</h3><button class="icon-btn" data-x aria-label="Close">${SOC.svg('<path d="M6 6l12 12M18 6L6 18"/>')}</button></div>
+        <p class="lab-note">Everything stays on this device. Try fullscreen, both orientations, chat and reactions.</p>
+        <div class="sub-head">Video</div>
+        <div class="lab-grid">
+          <button class="lab-opt" data-src="pattern"><b>Test pattern</b><span>16:9 · smooth motion</span></button>
+          <button class="lab-opt" data-src="portrait"><b>Portrait</b><span>9:16 · tall video</span></button>
+          <button class="lab-opt" data-src="movie"><b>Random film</b><span>streams from the web</span></button>
+          <button class="lab-opt" data-src="file"><b>Your video</b><span>pick from this device</span></button>
+        </div>
+        <input type="file" accept="video/*" hidden data-file>
+        <div class="sub-head">Pretend friends</div>
+        <div class="toggle-row"><div><div class="t-title">Chat</div><div class="t-sub">Messages pop up every few seconds</div></div><label class="switch"><input type="checkbox" data-bot="chat" checked><span></span></label></div>
+        <div class="toggle-row"><div><div class="t-title">Reactions</div><div class="t-sub">Little bursts from others</div></div><label class="switch"><input type="checkbox" data-bot="rx" checked><span></span></label></div>
+        <div class="lab-grid">
+          <button class="btn btn-ghost btn-sm" data-act="msg">Send a message</button>
+          <button class="btn btn-ghost btn-sm" data-act="storm">Reaction storm</button>
+        </div>
+        <button class="btn btn-ghost btn-block" data-act="exit">Exit test mode</button>`;
+      el.stage.appendChild(labSheet);
+      labSheet.addEventListener('click', e => e.stopPropagation());
+      const q = s => labSheet.querySelector(s);
+      q('[data-x]').addEventListener('click', () => toggleLabSheet(false));
+      const fileIn = q('[data-file]');
+      fileIn.addEventListener('change', () => { const f = fileIn.files && fileIn.files[0]; fileIn.value = ''; if (f) labSource('file', f); });
+      labSheet.querySelectorAll('[data-src]').forEach(b => b.addEventListener('click', () => {
+        if (b.dataset.src === 'file') { fileIn.click(); return; }
+        labSource(b.dataset.src);
+        toggleLabSheet(false);
+      }));
+      q('[data-bot="chat"]').addEventListener('change', e => lab.bots.setChat(e.target.checked));
+      q('[data-bot="rx"]').addEventListener('change', e => lab.bots.setReactions(e.target.checked));
+      q('[data-act="msg"]').addEventListener('click', () => { lab.bots.say(); toggleLabSheet(false); });
+      q('[data-act="storm"]').addEventListener('click', () => { lab.bots.storm(); toggleLabSheet(false); });
+      q('[data-act="exit"]').addEventListener('click', () => {
+        let back = '';
+        try { back = sessionStorage.getItem('beam.labReturn') || ''; } catch (e) { /* noop */ }
+        location.href = back && !/[?&]lab\b/.test(back) ? back : location.pathname;
+      });
+    }
+
+    if (LAB && !room) {
+      labStart();
+    } else {
+      setState('join', el.stateTitle.textContent, 'Tap below to join. Turn your phone sideways for the best view.');
+      setStatus('', 'Not connected');
+    }
   }
 
   // ------------------------------------------------------------------ boot

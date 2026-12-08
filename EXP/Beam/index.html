@@ -255,6 +255,10 @@
       <video id="remote" autoplay playsinline></video>
       <div class="rx-layer" id="viewReactions"></div>
       <div class="chat-floats" id="chatFloats"></div>
+      <!-- Stays in the thumb corner while controls are hidden: tap, or press and slide onto a reaction -->
+      <button class="rx-handle" id="rxHandle" aria-label="Reactions" tabindex="-1">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8M9 9.5h.01M15 9.5h.01"/></svg>
+      </button>
 
       <button class="unmute-cta" id="unmuteCta" hidden>
         <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg>Tap for sound
@@ -276,7 +280,7 @@
             <svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/></svg>
             <span class="badge" id="chatBadge" hidden>0</span>
           </button>
-          <button class="icon-btn lg" id="fitBtn" aria-label="Fill screen" title="Fit / Fill (double-tap or pinch)">
+          <button class="icon-btn lg" id="fitBtn" aria-label="Fill screen" title="Fit / Fill (or pinch the video)">
             <svg viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/><path d="M4 4l5 5M20 4l-5 5M4 20l5-5M20 20l-5-5"/></svg>
           </button>
           <button class="icon-btn lg" id="infoBtn" aria-label="Settings" title="Stream info &amp; settings">
