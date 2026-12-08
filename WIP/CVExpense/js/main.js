@@ -28,6 +28,20 @@ const LS = { get: (k) => { try { return localStorage.getItem(k); } catch { retur
 
 let current = null, currentKey = null, unsub = null, shown = false, offeredImport = false;
 
+// Deep link from a home-screen shortcut: ./?add=expense or ./?add=income
+// Kept until the session is ready (so it survives the sign-in screen), then stripped from the URL.
+let pendingAdd = (() => {
+  const v = new URLSearchParams(location.search).get("add");
+  return v === "expense" || v === "income" ? v : null;
+})();
+function openPendingAdd() {
+  if (!pendingAdd) return;
+  const type = pendingAdd;
+  pendingAdd = null;
+  history.replaceState(null, "", location.pathname + (location.hash || "#/"));
+  setTimeout(() => app.openTxn(null, { type }), 250);
+}
+
 // ── theme ─────────────────────────────────────────────────────
 function applyTheme(t) {
   document.documentElement.dataset.theme = t;
@@ -91,7 +105,7 @@ function startSession(store, user) {
     if (snap.settings.accent) applyAccent(snap.settings.accent);
     app.A = compute(app.state.txns, app.state.settings);
     renderChrome();
-    if (!shown) { shown = true; showApp(); route(); }
+    if (!shown) { shown = true; showApp(); route(); openPendingAdd(); }
     else current?.update?.();
     if (store.kind === "cloud" && !offeredImport) offerImport();
   });
