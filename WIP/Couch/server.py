@@ -49,7 +49,9 @@ SLOT_GRACE_SECONDS = 30        # a dropped player keeps their controller this lo
 INPUT_STALE_SECONDS = 0.6      # release everything if a player goes quiet
 DEFAULT_ICE = [{"urls": ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"]}]
 
-# Cloudflare TURN: forwards the (still encrypted) stream when networks block a direct path.
+# A TURN relay forwards the (still encrypted) stream when networks block a direct path. Either any
+# server with a username and password, or Cloudflare, which needs short-lived logins made from a key.
+TURN_SERVER_OK = re.compile(r"(?:(turns?):)?([A-Za-z0-9.-]{3,200})(?::(\d{1,5}))?(?:\?transport=(udp|tcp))?")
 TURN_API = "https://rtc.live.cloudflare.com/v1/turn/keys/{}/credentials/generate-ice-servers"
 TURN_TTL = 48 * 3600
 TURN_REFRESH = 12 * 3600
@@ -184,6 +186,18 @@ def local_addresses():
     return v4, v6
 
 
+def turn_login(server, username, password):
+    """One iceServers entry from what a TURN provider's dashboard shows."""
+    m = TURN_SERVER_OK.fullmatch(server)
+    if not m or not 0 < int(m[3] or 3478) < 65536:
+        raise ValueError("That server address doesn't look right. It should be like free.example.com:3478.")
+    if not username or not password:
+        raise ValueError("Fill in the username and password too.")
+    base = f"{m[1] or 'turn'}:{m[2]}:{m[3] or (5349 if m[1] == 'turns' else 3478)}"
+    ways = [m[4]] if m[4] else ["tcp"] if m[1] == "turns" else ["udp", "tcp"]
+    return {"urls": [f"{base}?transport={w}" for w in ways], "username": username, "credential": password}
+
+
 def is_local_request(request: web.Request) -> bool:
     return (request.remote or "").replace("::ffff:", "") in ("127.0.0.1", "::1")
 
@@ -218,6 +232,8 @@ class Couch:
             OLD_STATE_FILE.unlink(missing_ok=True)
         self.turn = load_json(TURN_FILE, {})
         self.turn_ice: list[dict] = []
+        if self.turn.get("server"):
+            self.turn_ice = [turn_login(self.turn["server"], self.turn["username"], self.turn["password"])]
         self.turn_error = ""
         self.turn_changed = asyncio.Event()
         self.host_ws: web.WebSocketResponse | None = None
@@ -254,7 +270,7 @@ class Couch:
         status = "ready" if has_own or self.turn_ice else "error" if self.turn_error else \
             "checking" if self.turn.get("keyId") else "off"
         return {"iceServers": own + self.turn_ice,
-                "relay": {"status": status, "error": self.turn_error, "saved": bool(self.turn.get("keyId"))}}
+                "relay": {"status": status, "error": self.turn_error, "saved": bool(self.turn)}}
 
     async def mint_turn(self, key_id, token):
         """Trade the long-lived key for short-lived logins that are safe to give to players."""
@@ -280,16 +296,22 @@ class Couch:
             raise ConnectionError("Cloudflare sent no relay addresses.")
         return out
 
-    async def set_turn(self, key_id, token):
+    async def set_turn(self, m):
+        get = lambda k: str(m.get(k) or "").strip()
         try:
-            servers = await self.mint_turn(key_id, token)
+            if get("keyId"):
+                turn = {"keyId": get("keyId"), "token": get("token")}
+                servers = await self.mint_turn(turn["keyId"], turn["token"])
+            else:
+                turn = {"server": get("server"), "username": get("username"), "password": get("password")}
+                servers = [turn_login(**turn)]
             PRIVATE.mkdir(exist_ok=True)
-            TURN_FILE.write_text(json.dumps({"keyId": key_id, "token": token}), "utf-8")
+            TURN_FILE.write_text(json.dumps(turn), "utf-8")
         except (ValueError, ConnectionError, KeyError, OSError) as exc:
             # Keep whatever was working before.
             await self.to_host({"type": "turn-failed", "error": str(exc)})
             return
-        self.turn, self.turn_ice, self.turn_error = {"keyId": key_id, "token": token}, servers, ""
+        self.turn, self.turn_ice, self.turn_error = turn, servers, ""
         self.turn_changed.set()
         await self.to_host({"type": "ice", **self.ice()})
 
@@ -320,6 +342,17 @@ class Couch:
             except asyncio.TimeoutError:
                 pass
 
+    async def watch_network(self):
+        """Tell the host page when this PC joins another network or gains IPv6."""
+        last = None
+        while True:
+            now = await asyncio.to_thread(local_addresses)
+            if last is not None and now != last:
+                i = self.info()
+                await self.to_host({"type": "net", **{k: i[k] for k in ("lanIps", "links", "ipv6")}})
+            last = now
+            await asyncio.sleep(5)
+
     def info(self):
         port = self.args.port
         v4, v6 = local_addresses()
@@ -344,6 +377,7 @@ class Couch:
             "port": port,
             "links": links,
             "lanIps": v4 + v6,
+            "ipv6": bool(v6),
             "driver": DRIVER,
             **self.ice(),
             "brokers": brokers or [],
@@ -529,7 +563,7 @@ async def host_ws(request):
                 if pws is not None:
                     await pws.close()
             elif t == "set-turn":
-                asyncio.ensure_future(couch.set_turn(str(m.get("keyId", "")).strip(), str(m.get("token", "")).strip()))
+                asyncio.ensure_future(couch.set_turn(m))
             elif t == "clear-turn":
                 await couch.clear_turn()
             elif t == "rotate":
@@ -623,6 +657,7 @@ def main():
                 pass
         watchdog = asyncio.ensure_future(couch.watchdog())
         turn_task = asyncio.ensure_future(couch.keep_turn_fresh())
+        net_task = asyncio.ensure_future(couch.watch_network())
 
         v4, _ = local_addresses()
         print("\n  Couch is running")
@@ -639,6 +674,7 @@ def main():
         finally:
             watchdog.cancel()
             turn_task.cancel()
+            net_task.cancel()
             for s in couch.slots:
                 if s.pad:
                     s.pad.close()

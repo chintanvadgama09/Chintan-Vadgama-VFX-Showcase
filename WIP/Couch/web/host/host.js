@@ -74,8 +74,12 @@ function onServer(m) {
     case "ice":
       onIce(m);
       break;
+    case "net":
+      info.lanIps = m.lanIps; info.links = m.links; info.ipv6 = m.ipv6;
+      showMobile();
+      break;
     case "turn-failed":
-      $("#relaySave").disabled = false;
+      relayBusy(false);
       relayMessage(m.error, true);
       break;
     case "claimed": {
@@ -257,30 +261,47 @@ function relayMessage(text, bad = false) {
   $("#relayMsg").classList.toggle("bad", bad);
 }
 
+/** The one-line summary: can phones on mobile data get through? */
+function showMobile() {
+  const r = info.relay;
+  $("#v6State").textContent = info.ipv6 ? "available" : "not available";
+  $("#v6Text").textContent = info.ipv6
+    ? "This PC can be reached directly by phones whose mobile network also has IPv6. This is the fastest way, with nothing to set up."
+    : "Your router isn't giving this PC an IPv6 address. Turn on IPv6 in the router's settings, or join the Wi-Fi of the router closest to your internet line. This changes by itself when it works.";
+  const label = { off: "not set up", checking: "testing", ok: "working", bad: "not working" }[r.state] || "";
+  $("#turnState").textContent = label;
+  const [dot, text] = r.state === "ok" ? ["live", "Ready"]
+    : info.ipv6 ? ["live", "Direct only"]
+    : r.state === "checking" ? ["warn", "Testing"]
+    : r.state === "bad" ? ["bad", "Not working"] : ["warn", "Needs setup"];
+  $("#relayDot").className = "dot " + dot;
+  $("#relayState").textContent = text;
+  renderLinks();
+}
+
+const relayBusy = (on) => document.querySelectorAll("#relaySetup form button").forEach((b) => { b.disabled = on; });
+
 async function onIce(m) {
   info.iceServers = m.iceServers;
   info.relay = m.relay;
   // Phones already waiting get the new servers too.
   for (const p of peers.values()) if (p.state !== "connected") toPeer(p, joinedMsg(p));
   const { status, error, saved } = m.relay;
-  const show = (dot, text) => { $("#relayDot").className = "dot " + dot; $("#relayState").textContent = text; };
-  $("#relaySave").disabled = false;
+  const run = ++relayTest;
+  relayBusy(false);
   $("#relaySetup").hidden = status === "ready" || status === "checking";
   $("#relayRemove").hidden = !saved;
-  renderLinks();
-  const run = ++relayTest;
-  if (status === "off") { show("", "Not set up"); relayMessage(""); return; }
-  if (status === "error") { show("bad", "Not working"); relayMessage(error, true); return; }
-  show("warn", "Testing");
-  relayMessage("");
-  if (status === "checking") return;
+  m.relay.state = { off: "off", error: "bad" }[status] || "checking";
+  relayMessage(status === "error" ? error : "", true);
+  showMobile();
+  if (status !== "ready") return;
   const ok = await testRelay(m.iceServers);
   if (run !== relayTest) return;
-  show(ok ? "live" : "bad", ok ? "Working" : "Not working");
-  if (ok) relayMessage("Phones on mobile data can connect now.");
-  else relayMessage("The key is fine, but this PC couldn't reach the relay. A VPN or firewall may be blocking it.", true);
+  info.relay.state = ok ? "ok" : "bad";
+  relayMessage(ok ? "Phones on mobile data can connect now."
+    : "This PC couldn't use the relay. Check the details (Remove relay lets you enter them again), and turn off any VPN.", !ok);
+  showMobile();
 }
-
 /** Really reserves an address on the relay, so "Working" means it works. */
 function testRelay(iceServers) {
   return new Promise((resolve) => {
@@ -293,9 +314,23 @@ function testRelay(iceServers) {
   });
 }
 
-$("#relayForm").onsubmit = (e) => {
+const setRelayKind = segmented($("#relayKind"), (v) => {
+  $("#loginForm").hidden = v !== "login";
+  $("#cfForm").hidden = v !== "cf";
+  relayMessage("");
+});
+setRelayKind("login");
+
+$("#loginForm").onsubmit = (e) => {
   e.preventDefault();
-  $("#relaySave").disabled = true;
+  relayBusy(true);
+  relayMessage("Testing the relay");
+  send({ type: "set-turn", server: $("#turnServer").value, username: $("#turnUser").value, password: $("#turnPass").value });
+  $("#turnPass").value = "";
+};
+$("#cfForm").onsubmit = (e) => {
+  e.preventDefault();
+  relayBusy(true);
   relayMessage("Checking with Cloudflare");
   send({ type: "set-turn", keyId: $("#relayId").value, token: $("#relayToken").value });
   $("#relayToken").value = "";
@@ -338,9 +373,11 @@ function renderLinks() {
   $("#qr").src = `/qr.svg?u=${encodeURIComponent(link.url)}`;
   if (link.kind === "net") {
     $("#linkNote").textContent = relayUp > 0
-      ? hasTurn(info.iceServers)
+      ? info.relay?.state === "ok"
         ? "Works on mobile data and any Wi-Fi. Keep this tab open."
-        : "Works on most Wi-Fi. For mobile data, set up the relay below."
+        : info.ipv6
+          ? "Works on Wi-Fi and most mobile data. Keep this tab open."
+          : "Works on most Wi-Fi. For mobile data, see Mobile data below."
       : "Waiting for an internet connection. Same-Wi-Fi play still works.";
   } else {
     $("#linkNote").textContent = "For phones on the same Wi-Fi as this PC. Works without internet.";
@@ -684,7 +721,7 @@ function renderPlayers() {
     const bits = [];
     if (!videoTrack) bits.push(`<span>Waiting for you to share</span>`);
     else if (p.state !== "connected" && p.fails > 0) {
-      bits.push(`<span class="limited">${hasTurn(info?.iceServers) ? "Couldn't connect, retrying" : "No direct path. Set up the mobile data relay"}</span>`);
+      bits.push(`<span class="limited">${hasTurn(info?.iceServers) ? "Couldn't connect, retrying" : "No direct path. See Mobile data"}</span>`);
     }
     else if (p.state !== "connected") bits.push(`<span>Connecting${p.route.kind === "net" ? " over the internet" : ""}</span>`);
     else if (p.stats) {

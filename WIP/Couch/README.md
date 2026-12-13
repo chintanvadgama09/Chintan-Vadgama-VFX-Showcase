@@ -50,27 +50,26 @@ Your link stays the same every time Couch starts. **Make a new link** cancels th
 
 ## When it can't connect over mobile data
 
-Direct connections work on most home and mobile networks, especially where both sides have
-IPv6 (Jio and Airtel usually do). Some carrier networks block every direct path. When that
-happens the phone says "Couldn't connect" and you need a **relay**, which passes the encrypted
-video along. You set it up once; your players never need an account.
+Phone and PC need a path to each other. Open **Mobile data** under the QR code on the host page
+to see what this PC has.
 
-1. On the host page, open **Mobile data relay** (under the QR code).
-2. Follow the link to Cloudflare, create a TURN key, and paste its key ID and secret.
-3. Click **Save and test**. When it says **Working**, mobile data will connect.
+**1. Direct, over IPv6 (best: free, no signup, least lag).** Jio, Airtel and most mobile networks
+have IPv6. The PC needs it too. If the page says "not available":
 
-The first 1,000 GB a month is free, then Cloudflare charges $0.05 per GB. At 15 Mbps an hour of
-play uses about 7 GB, so lower the bitrate if you play a lot on mobile data.
+- Join the Wi-Fi of the router closest to your internet line, or plug into it. A second router
+  behind it often doesn't pass IPv6 on.
+- Or turn on IPv6 in your own router's settings, or switch that router to access point mode.
 
-To use another TURN server, such as your own `coturn`, add it to `iceServers` in `config.json`
-next to the STUN entry. Don't publish `config.json` with a password in it:
+The page updates by itself a few seconds after IPv6 starts working.
 
-```json
-{ "urls": "turn:your.turn.server:3478", "username": "…", "credential": "…" }
-```
+**2. Through a relay.** It passes the encrypted video along. You set it up once; players never need
+an account. Pick one on the host page and click **Save and test**:
 
-A relay adds some delay, so Couch only uses it when there is no direct path.
+- **No card needed**: any TURN server with a username and password. ExpressTURN's free plan gives
+  1,000 GB a month. Its free server is in Europe, so expect noticeable lag from India.
+- **Cloudflare**: closer servers, but asks for a card. 1,000 GB a month free, then $0.05 per GB.
 
+At 15 Mbps an hour of play uses about 7 GB. Couch only uses the relay when there's no direct path.
 ## Getting the lowest lag
 
 - Put the PC on **Ethernet**. At home, use **5 GHz Wi-Fi** on the phone.

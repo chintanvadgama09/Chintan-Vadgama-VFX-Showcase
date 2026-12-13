@@ -343,7 +343,7 @@ function connectionFailed() {
       "Couldn't connect to " + hostName,
       hasTurn(iceServers)
         ? "The PC answered, but the video couldn't get through, even with the relay. Check that the PC still has internet, or try another network."
-        : "The PC answered, but this network blocks a direct path to it, which is common on mobile data. On the PC, open Mobile data relay on the Couch page and set it up once. Or use the PC's Wi-Fi.",
+        : "The PC answered, but this network blocks a direct path to it, which is common on mobile data. On the PC, open Mobile data on the Couch page and follow the steps there. Or use the PC's Wi-Fi.",
       true,
     );
     return;

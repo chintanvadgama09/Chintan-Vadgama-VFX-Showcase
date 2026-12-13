@@ -134,8 +134,11 @@ body { min-height: 100%; }
 .relay-state { margin-left: auto; color: var(--muted); font-size: 13px; font-weight: 400; }
 .relay-body { padding: 0 20px 18px; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .relay-body p { margin: 0 0 12px; }
-.relay-body ol { margin: 0 0 14px; padding-left: 18px; }
+.relay-body h3 { margin: 4px 0 4px; font-size: 13px; font-weight: 600; color: var(--text); }
+.relay-body h3 span { font-weight: 400; color: var(--muted); }
+#relayKind { margin-bottom: 12px; }
 .relay-body a { color: var(--text); }
+.relay-body form p { margin: 0 0 4px; }
 .relay-body form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
 .relay-body .field { width: 100%; color: var(--text); }
 .relay-msg { color: var(--text); }

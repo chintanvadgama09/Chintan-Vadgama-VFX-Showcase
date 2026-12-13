@@ -112,21 +112,31 @@
       </section>
 
       <details class="relay" id="relay">
-        <summary><span class="dot" id="relayDot"></span><span>Mobile data relay</span><span class="relay-state" id="relayState">Checking</span></summary>
+        <summary><span class="dot" id="relayDot"></span><span>Mobile data</span><span class="relay-state" id="relayState">Checking</span></summary>
         <div class="relay-body">
-          <p>Many mobile networks block a direct path to your PC. A relay gets around that by passing the encrypted stream along. Couch only uses it when there is no direct path.</p>
+          <h3>Direct, over IPv6 <span id="v6State"></span></h3>
+          <p id="v6Text"></p>
+
+          <h3>Through a relay <span id="turnState"></span></h3>
+          <p>A relay passes the encrypted stream along when there's no direct path. It adds some delay.</p>
           <div id="relaySetup">
-            <ol>
-              <li>Open <a href="https://dash.cloudflare.com/?to=/:account/realtime/turn" target="_blank" rel="noopener">Cloudflare TURN Server</a> and sign in, or make an account.</li>
-              <li>Create a TURN key.</li>
-              <li>Paste its key ID and secret here.</li>
-            </ol>
-            <form id="relayForm" autocomplete="off">
+            <div class="seg" id="relayKind" role="group" aria-label="Relay type">
+              <button type="button" data-value="login">No card needed</button>
+              <button type="button" data-value="cf">Cloudflare</button>
+            </div>
+            <form id="loginForm" autocomplete="off">
+              <p>Make a free account at <a href="https://www.expressturn.com/#dashboard" target="_blank" rel="noopener">ExpressTURN</a>, then copy these three from its dashboard. Any other TURN server works too.</p>
+              <input class="field" id="turnServer" placeholder="Server, like free.expressturn.com:3478" aria-label="Server" spellcheck="false" required>
+              <input class="field" id="turnUser" placeholder="Username" aria-label="Username" spellcheck="false" autocomplete="off" required>
+              <input class="field" id="turnPass" type="password" placeholder="Password" aria-label="Password" autocomplete="off" required>
+              <button class="btn primary" type="submit">Save and test</button>
+            </form>
+            <form id="cfForm" autocomplete="off" hidden>
+              <p>Closer servers, but Cloudflare asks for a card. The first 1,000 GB each month is free, then $0.05 per GB. Create a key at <a href="https://dash.cloudflare.com/?to=/:account/realtime/turn" target="_blank" rel="noopener">Cloudflare TURN Server</a>.</p>
               <input class="field" id="relayId" placeholder="Key ID" aria-label="Key ID" spellcheck="false" required>
               <input class="field" id="relayToken" type="password" placeholder="Secret (API token)" aria-label="Secret (API token)" autocomplete="off" required>
-              <button class="btn primary" type="submit" id="relaySave">Save and test</button>
+              <button class="btn primary" type="submit">Save and test</button>
             </form>
-            <p class="link-note">The first 1,000 GB each month is free, then Cloudflare charges $0.05 per GB. The key stays on this PC.</p>
           </div>
           <p class="relay-msg" id="relayMsg" hidden></p>
           <button class="btn quiet" id="relayRemove" hidden>Remove relay</button>
