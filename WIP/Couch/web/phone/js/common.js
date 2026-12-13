@@ -39,7 +39,8 @@ export function segmented(root, onChange) {
 }
 
 // Input packet layout, shared with server.py (INPUT_FMT "<BHHBBhhhh").
-export const PKT = { STATE: 1, PING: 2, PONG: 3 };
+// KEYS and TOUCH are read by pcinput.py.
+export const PKT = { STATE: 1, PING: 2, PONG: 3, KEYS: 4, TOUCH: 5 };
 export const INPUT_LEN = 15;
 
 // XUSB button bits (Xbox 360 report layout).
@@ -59,3 +60,24 @@ export function linkCode(secret) {
 }
 
 export const hasTurn = (servers) => (servers || []).some((s) => [s.urls].flat().some((x) => /^turns?:/.test(x)));
+
+/** Keyboard scancodes by KeyboardEvent.code. Games read these rather than letters.
+ *  0x100 marks the "extended" keys (arrows, right Ctrl, Windows…). */
+export const SCAN = (() => {
+  const t = {};
+  const run = (first, names) => names.split(" ").forEach((n, i) => { t[n] = first + i; });
+  run(0x01, "Escape Digit1 Digit2 Digit3 Digit4 Digit5 Digit6 Digit7 Digit8 Digit9 Digit0 Minus Equal Backspace Tab");
+  run(0x10, "KeyQ KeyW KeyE KeyR KeyT KeyY KeyU KeyI KeyO KeyP BracketLeft BracketRight Enter ControlLeft");
+  run(0x1e, "KeyA KeyS KeyD KeyF KeyG KeyH KeyJ KeyK KeyL Semicolon Quote Backquote ShiftLeft Backslash");
+  run(0x2c, "KeyZ KeyX KeyC KeyV KeyB KeyN KeyM Comma Period Slash ShiftRight NumpadMultiply AltLeft Space CapsLock");
+  run(0x3b, "F1 F2 F3 F4 F5 F6 F7 F8 F9 F10");
+  run(0x47, "Numpad7 Numpad8 Numpad9 NumpadSubtract Numpad4 Numpad5 Numpad6 NumpadAdd Numpad1 Numpad2 Numpad3 Numpad0 NumpadDecimal");
+  Object.assign(t, {
+    F11: 0x57, F12: 0x58, IntlBackslash: 0x56,
+    NumpadEnter: 0x11c, ControlRight: 0x11d, NumpadDivide: 0x135, AltRight: 0x138,
+    Home: 0x147, ArrowUp: 0x148, PageUp: 0x149, ArrowLeft: 0x14b, ArrowRight: 0x14d,
+    End: 0x14f, ArrowDown: 0x150, PageDown: 0x151, Insert: 0x152, Delete: 0x153,
+    MetaLeft: 0x15b, MetaRight: 0x15c,
+  });
+  return t;
+})();

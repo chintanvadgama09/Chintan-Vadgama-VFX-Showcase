@@ -1,5 +1,6 @@
 import { $, toast, wsUrl, paintRange, segmented, PKT, INPUT_LEN, linkCode, hasTurn } from "./common.js";
 import { TouchPad, readGamepad } from "./pad.js";
+import { DrivePad, TiltSteering, TouchScreen, KeyMouse, bindTyping } from "./modes.js";
 import { Relay, canUseRelay, randomId } from "./signal.js";
 
 // ---------------------------------------------------------------------------
@@ -8,6 +9,7 @@ import { Relay, canUseRelay, randomId } from "./signal.js";
 
 const prefs = {
   name: "", quality: "auto", opacity: 70, size: 100, vibrate: true, hideControls: false, fill: false,
+  mode: "pad", steer: 90, tilt: false, mouseSpeed: 160,
   ...JSON.parse(localStorage.getItem("couch.play") || "{}"),
 };
 const savePrefs = () => localStorage.setItem("couch.play", JSON.stringify(prefs));
@@ -106,7 +108,7 @@ async function keepAwake() {
 }
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && playing) keepAwake();
-  if (document.visibilityState === "hidden") pad.reset();
+  if (document.visibilityState === "hidden") resetControls();
 });
 
 // ---------------------------------------------------------------------------
@@ -188,9 +190,8 @@ async function startGame() {
   document.body.classList.add("playing");
   $("#join").hidden = true;
   $("#message").hidden = true;
-  $("#pad").hidden = prefs.hideControls || gamepadSeen;
   $("#hud").hidden = false;
-  pad.layout();
+  showMode();
   keepAwake();
   setStatus(`Looking for ${hostName}`);
 
@@ -213,8 +214,8 @@ function leaveGame() {
   document.body.classList.remove("playing");
   closePc();
   setTimeout(() => { if (!playing) { route?.close(); route = null; } }, 300);
-  $("#pad").hidden = true;
   $("#hud").hidden = true;
+  showMode();
   setStatus("");
   closeSheet();
   wakeLock?.release?.().catch(() => {});
@@ -423,6 +424,8 @@ function closePc() {
   }
   pc = input = ctrl = null;
   pendingCandidates = [];
+  pcAllowed = { on: false, touch: false };
+  $("#modeNote").hidden = true;
   $("#hudDot").className = "dot";
   $("#video").srcObject = null;
   $("#audio").srcObject = null;
@@ -433,6 +436,12 @@ function onCtrl(m) {
   if (m.type === "player") {
     if (m.hostName) hostName = m.hostName;
     toast(`You're player ${m.slot} on ${hostName}`);
+  } else if (m.type === "pc") {
+    pcAllowed = { on: m.on === true, touch: m.touch === true };
+    showMode();
+  } else if (m.type === "path") {
+    $("#stPath").textContent = m.route === "Relayed" ? "Relay" : "Direct";
+    $("#pathTip").hidden = m.route !== "Relayed";
   } else if (m.type === "rumble") {
     rumble(m.large / 255, m.small / 255);
   }
@@ -477,13 +486,98 @@ function sendState() {
   view.setInt16(13, s.ry, true);
   input.send(buf);
 }
-// Full state every 33 ms, so a lost packet is corrected almost immediately.
-setInterval(sendState, 33);
+// Full state over and over, so a lost packet is corrected almost immediately.
+setInterval(() => { if (!pcMode()) sendState(); }, 16);
+setInterval(() => { if (pcMode()) { sendState(); sendPc(); } }, 33);
 
-const pad = new TouchPad($("#pad"), {
-  onChange: (s) => { touchState = s; sendState(); },
-  onPress: () => { if (prefs.vibrate) navigator.vibrate?.(8); },
+// Touch, keyboard and mouse. The PC ignores these unless its owner switched them on.
+const pcMode = () => prefs.mode === "touch" || prefs.mode === "keys";
+function sendPc() {
+  if (!input || input.readyState !== "open" || input.bufferedAmount > 1024 || !pcAllowed.on) return;
+  if (prefs.mode === "touch") input.send(touch.packet());
+  else if (prefs.mode === "keys") input.send(keys.packet());
+}
+
+const buzz = () => { if (prefs.vibrate) navigator.vibrate?.(8); };
+const onPadState = (s) => { touchState = s; sendState(); };
+const pad = new TouchPad($("#pad"), { onChange: onPadState, onPress: buzz });
+const drive = new DrivePad($("#drive"), { onChange: onPadState, onPress: buzz });
+const touch = new TouchScreen($("#touch"), { video: $("#video"), isFill: () => prefs.fill, onChange: sendPc });
+const keys = new KeyMouse($("#keys"), { onChange: sendPc, onPress: buzz });
+const tilt = new TiltSteering((v) => drive.setTilt(v));
+
+function resetControls() {
+  pad.reset(); drive.reset(); touch.reset(); keys.reset();
+  sendState();
+  sendPc();
+}
+
+// ---------------------------------------------------------------------------
+// Control modes
+// ---------------------------------------------------------------------------
+
+let pcAllowed = { on: false, touch: false };
+
+/** Shows the controls for the chosen mode, or says why they can't be used. */
+function showMode() {
+  const { mode } = prefs;
+  const padsHidden = prefs.hideControls || gamepadSeen;
+  const show = {
+    pad: playing && mode === "pad" && !padsHidden,
+    drive: playing && mode === "drive" && !padsHidden,
+    touch: playing && mode === "touch" && pcAllowed.touch,
+    keys: playing && mode === "keys" && pcAllowed.on,
+  };
+  for (const [id, on] of Object.entries(show)) $(`#${id}`).hidden = !on;
+  keys.active = show.keys;
+  if (!show.keys) $("#typebar").hidden = true;
+  const note = !playing || !ctrl || !pcMode() || show[mode] ? ""
+    : !pcAllowed.on ? `This is switched off on ${hostName}. On the Couch page there, turn on "Touch, keyboard and mouse".`
+    : `Touch needs the whole screen. On ${hostName}, click Change screen and pick Entire screen.`;
+  $("#modeNote").hidden = !note;
+  $("#modeNote").textContent = note;
+  for (const c of [pad, drive, keys]) c.layout();
+  if (show.drive && prefs.tilt) tilt.start(); else tilt.stop();
+}
+
+function setMode(mode) {
+  resetControls();     // before switching, so nothing stays pressed on the PC
+  prefs.mode = mode;
+  savePrefs();
+  markMode(mode);
+  showMode();
+}
+const markMode = segmented($("#modes"), setMode);
+if (!["pad", "drive", "touch", "keys"].includes(prefs.mode)) prefs.mode = "pad";
+markMode(prefs.mode);
+
+// Extra keys, and typing with the phone's own keyboard
+const MORE = "Enter:Enter Backspace:⌫ Delete:Del AltLeft:Alt:s MetaLeft:Win CapsLock:Caps ArrowLeft:← ArrowUp:↑ ArrowDown:↓ ArrowRight:→ Digit5:5 Digit6:6 Digit7:7 Digit8:8 Digit9:9 Digit0:0 KeyB:B KeyI:I KeyJ:J KeyK:K KeyL:L KeyN:N KeyO:O KeyP:P KeyT:T KeyU:U KeyY:Y KeyZ:Z PageUp:PgUp PageDown:PgDn F1:F1 F2:F2 F3:F3 F4:F4 F5:F5 F6:F6 F7:F7 F8:F8 F9:F9 F10:F10 F11:F11 F12:F12";
+for (const item of MORE.split(" ")) {
+  const [code, label, sticky] = item.split(":");
+  const el = document.createElement("div");
+  el.className = "k";
+  el.dataset.b = "";
+  el.dataset.k = code;
+  if (sticky) el.dataset.sticky = "";
+  el.textContent = label;
+  $("#morePanel").append(el);
+}
+const clearTyping = bindTyping($("#typeInput"), (text) => {
+  if (ctrl?.readyState === "open") ctrl.send(JSON.stringify({ type: "text", text }));
 });
+$("#keys").addEventListener("act", (e) => {
+  if (e.detail === "more") {
+    $("#morePanel").hidden = !$("#morePanel").hidden;
+    $("#moreKeys").classList.toggle("lock", !$("#morePanel").hidden);
+    keys.layout();
+  } else {
+    clearTyping();
+    $("#typebar").hidden = false;
+    $("#typeInput").focus();
+  }
+});
+$("#typeDone").onclick = () => { $("#typeInput").blur(); $("#typebar").hidden = true; };
 
 // Physical controller paired to the phone
 let gamepadSeen = false;
@@ -492,8 +586,8 @@ function pollGamepad() {
   if (g) {
     if (!gamepadSeen) {
       gamepadSeen = true;
-      if (playing && !prefs.hideControls) {
-        $("#pad").hidden = true;
+      showMode();
+      if (playing && !prefs.hideControls && !pcMode()) {
         toast("Controller connected. On-screen controls hidden.");
       }
     }
@@ -505,7 +599,7 @@ function pollGamepad() {
     gamepadSeen = false;
     padState = null;
     gamepad = null;
-    if (playing) $("#pad").hidden = prefs.hideControls;
+    showMode();
     sendState();
   }
   requestAnimationFrame(pollGamepad);
@@ -590,7 +684,7 @@ setInterval(async () => {
 // Settings sheet
 // ---------------------------------------------------------------------------
 
-function openSheet() { $("#sheet").hidden = false; $("#scrim").hidden = false; pad.reset(); }
+function openSheet() { $("#sheet").hidden = false; $("#scrim").hidden = false; resetControls(); }
 function closeSheet() { $("#sheet").hidden = true; $("#scrim").hidden = true; }
 $("#hudPill").onclick = openSheet;
 $("#sheetClose").onclick = closeSheet;
@@ -603,10 +697,11 @@ const setQuality = segmented($("#qualitySeg"), (v) => { prefs.quality = v; saveP
 setQuality(prefs.quality);
 
 const applyLook = () => {
-  const p = $("#pad");
-  p.style.setProperty("--opacity", prefs.opacity / 100);
-  p.style.setProperty("--scale", prefs.size / 100);
-  requestAnimationFrame(() => pad.layout());
+  for (const p of document.querySelectorAll(".pad")) {
+    p.style.setProperty("--opacity", prefs.opacity / 100);
+    p.style.setProperty("--scale", prefs.size / 100);
+  }
+  requestAnimationFrame(() => { for (const c of [pad, drive, keys]) c.layout(); });
 };
 for (const id of ["opacity", "size"]) {
   const el = $(`#${id}`);
@@ -615,6 +710,24 @@ for (const id of ["opacity", "size"]) {
   el.oninput = () => { prefs[id] = +el.value; paintRange(el); applyLook(); savePrefs(); };
 }
 applyLook();
+
+for (const [id, apply] of [["steer", (v) => { drive.lock = v; }], ["mouseSpeed", (v) => { keys.speed = v / 100; }]]) {
+  const el = $(`#${id}`);
+  el.value = prefs[id];
+  paintRange(el);
+  apply(prefs[id]);
+  el.oninput = () => { prefs[id] = +el.value; paintRange(el); apply(prefs[id]); savePrefs(); };
+}
+$("#tilt").checked = prefs.tilt;
+$("#tilt").onchange = async (e) => {
+  prefs.tilt = e.target.checked;
+  if (prefs.tilt && !(await tilt.start())) {
+    prefs.tilt = e.target.checked = false;
+    toast("This phone didn't allow tilt steering");
+  }
+  savePrefs();
+  showMode();
+};
 
 if (!navigator.vibrate) $("#vibrateRow").hidden = true;
 $("#vibrate").checked = prefs.vibrate;
@@ -628,7 +741,7 @@ $("#hideCtl").checked = prefs.hideControls;
 $("#hideCtl").onchange = (e) => {
   prefs.hideControls = e.target.checked;
   savePrefs();
-  if (playing) { $("#pad").hidden = prefs.hideControls || gamepadSeen; pad.layout(); }
+  showMode();
 };
 
 $("#fsBtn").onclick = () => { enterFullscreen(); closeSheet(); };

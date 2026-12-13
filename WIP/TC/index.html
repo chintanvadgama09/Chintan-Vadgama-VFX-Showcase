@@ -51,6 +51,12 @@
   <div class="status" id="status" hidden><span class="dot" id="statusDot"></span><span id="statusText"></span></div>
 
   <div class="hud" id="hud" hidden>
+    <div class="hud-modes" id="modes" role="group" aria-label="Controls">
+      <button data-value="pad" aria-label="Controller" title="Controller"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1.5" y="5" width="17" height="10.5" rx="5.2"/><path d="M5 10.2h3M6.5 8.7v3"/><circle cx="13.4" cy="10.2" r="1.2" fill="currentColor" stroke="none"/></svg></button>
+      <button data-value="drive" aria-label="Driving" title="Driving"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="7.8"/><circle cx="10" cy="10.5" r="2"/><path d="M2.6 8.6 8 10M17.4 8.6 12 10M10 12.5v5"/></svg></button>
+      <button data-value="touch" aria-label="Touchscreen" title="Touchscreen"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M8 11.5V5.2a1.4 1.4 0 0 1 2.8 0v4.3l3.9.9a1.8 1.8 0 0 1 1.4 2l-.5 3.1a2.4 2.4 0 0 1-2.4 2H10a2.4 2.4 0 0 1-2-1.1l-3-4.6a1.3 1.3 0 0 1 2-1.6z"/><path d="M5.6 6.4a4 4 0 0 1 7.6-1.8"/></svg></button>
+      <button data-value="keys" aria-label="Keyboard and mouse" title="Keyboard and mouse"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="1.5" y="4.5" width="17" height="11" rx="2.2"/><path d="M5 8h.01M8.3 8h.01M11.7 8h.01M15 8h.01M6.5 12h7"/></svg></button>
+    </div>
     <button class="hud-pill" id="hudPill" aria-label="Open settings">
       <span class="dot" id="hudDot"></span>
       <span id="hudPing">– ms</span>
@@ -90,6 +96,78 @@
     </div>
   </div>
 
+  <!-- Driving -->
+  <div class="pad drive" id="drive" hidden aria-hidden="true">
+    <div class="k d1" data-b="LS">Horn</div>
+    <div class="k d2" data-b="RS">Look<br>back</div>
+    <div class="k d3" data-b="LEFT">Radio</div>
+    <div class="k d4" data-b="RIGHT">Lights</div>
+    <div class="k d5" data-b="VIEW">Camera</div>
+    <div class="k d6" data-b="UP">Phone</div>
+
+    <div class="wheel" id="wheel">
+      <svg id="wheelSpin" viewBox="0 0 100 100" fill="none">
+        <circle class="rim" cx="50" cy="50" r="43"/>
+        <path class="spoke" d="M10 46 38 48M90 46 62 48M50 63v27"/>
+        <circle class="hub" cx="50" cy="51" r="13"/>
+        <path class="mark" d="M45 7.2a43 43 0 0 1 10 0"/>
+      </svg>
+    </div>
+
+    <div class="k exit" data-b="Y">Enter / Exit</div>
+    <div class="k e1" data-b="X">Weapon</div>
+    <div class="k e2" data-b="LB RB">Shoot</div>
+    <div class="k e3" data-b="LB">Aim</div>
+    <div class="k e4" data-b="B">Cinema</div>
+
+    <div class="lever" data-b="RB"><i></i><span>Hand<br>brake</span></div>
+    <div class="pedal brake" data-b="" data-pedal="brake"><span>Brake</span></div>
+    <div class="pedal gas" data-b="" data-pedal="gas"><span>Gas</span></div>
+
+    <div class="k lean1" data-b="" data-lean="1">Lean<br>front</div>
+    <div class="k lean2" data-b="" data-lean="-1">Lean<br>back</div>
+    <div class="k dmenu" data-b="MENU">Menu</div>
+  </div>
+
+  <!-- Touchscreen -->
+  <div class="touch" id="touch" hidden></div>
+
+  <!-- Keyboard and mouse -->
+  <div class="pad keys" id="keys" hidden>
+    <div class="krow ktop">
+      <div class="k" data-b data-k="Escape">Esc</div>
+      <div class="k" data-b data-k="Tab">Tab</div>
+      <div class="k" data-b data-k="Digit1">1</div><div class="k" data-b data-k="Digit2">2</div><div class="k" data-b data-k="Digit3">3</div><div class="k" data-b data-k="Digit4">4</div>
+    </div>
+    <div class="krow ktop right">
+      <div class="k" data-b data-k="KeyM">M</div><div class="k" data-b data-k="KeyV">V</div>
+      <div class="k" data-b data-act="more" id="moreKeys">More</div>
+      <div class="k" data-b data-act="type">Type</div>
+    </div>
+
+    <div class="k s1" data-b data-k="ShiftLeft" data-sticky>Shift</div>
+    <div class="k s2" data-b data-k="ControlLeft" data-sticky>Ctrl</div>
+    <div class="wasd" id="wasd" data-b>
+      <div data-arm="KeyW">W</div><div data-arm="KeyA">A</div><div data-arm="KeyS">S</div><div data-arm="KeyD">D</div>
+    </div>
+    <div class="krow act1"><div class="k" data-b data-k="KeyQ">Q</div><div class="k" data-b data-k="KeyE">E</div></div>
+
+    <div class="krow act2"><div class="k" data-b data-k="KeyG">G</div><div class="k" data-b data-k="KeyH">H</div><div class="k" data-b data-k="KeyC">C</div><div class="k" data-b data-k="KeyX">X</div></div>
+    <div class="krow act3"><div class="k" data-b data-k="KeyR">R</div><div class="k" data-b data-k="KeyF">F</div></div>
+    <div class="k space" data-b data-k="Space">Space</div>
+    <div class="k ml" data-b data-m="left">Left<br>click</div>
+    <div class="k mr" data-b data-m="right">Right<br>click</div>
+
+    <div class="more" id="morePanel" hidden></div>
+  </div>
+
+  <div class="typebar" id="typebar" hidden>
+    <input class="field" id="typeInput" placeholder="Type here. It appears on the PC." autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" aria-label="Type on the PC">
+    <button class="btn primary" id="typeDone">Done</button>
+  </div>
+
+  <div class="mode-note" id="modeNote" hidden></div>
+
   <!-- Settings sheet -->
   <div class="scrim" id="scrim" hidden></div>
   <aside class="sheet" id="sheet" hidden aria-label="Settings">
@@ -115,7 +193,9 @@
         <div><dt>Buffer</dt><dd id="stBuffer">–</dd></div>
         <div><dt>Decode</dt><dd id="stDecode">–</dd></div>
         <div><dt>Codec</dt><dd id="stCodec">–</dd></div>
+        <div><dt>Path</dt><dd id="stPath">–</dd></div>
       </dl>
+      <p class="tip" id="pathTip" hidden>Most of the delay is the trip through the relay. The Mobile data box on the PC shows how to connect directly.</p>
     </div>
 
     <div class="group">
@@ -138,6 +218,18 @@
       <div class="row">
         <label for="hideCtl">Hide on-screen controls</label>
         <label class="switch"><input type="checkbox" id="hideCtl"><span></span></label>
+      </div>
+      <div class="row">
+        <label for="steer">Steering (right is slower, more exact)</label>
+        <input type="range" id="steer" min="45" max="150" step="5">
+      </div>
+      <div class="row">
+        <label for="tilt">Steer by tilting the phone</label>
+        <label class="switch"><input type="checkbox" id="tilt"><span></span></label>
+      </div>
+      <div class="row">
+        <label for="mouseSpeed">Mouse speed</label>
+        <input type="range" id="mouseSpeed" min="40" max="400" step="10">
       </div>
       <p class="tip">Double-tap and hold a stick to click it. A Bluetooth controller paired with this phone works too.</p>
     </div>

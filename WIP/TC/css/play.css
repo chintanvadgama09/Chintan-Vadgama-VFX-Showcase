@@ -178,3 +178,129 @@ body.fill #video { object-fit: cover; }
   }
   .rotate svg { width: 56px; height: 56px; color: var(--text); }
 }
+
+/* Mode switcher ------------------------------------------------------- */
+.hud { display: flex; align-items: center; gap: 6px; }
+.hud-pill { height: 34px; }
+.hud-modes {
+  display: flex; padding: 2px; border-radius: 999px; border: 1px solid rgb(255 255 255 / .12);
+  background: rgb(15 17 21 / .62);
+}
+.hud-modes button {
+  display: grid; place-items: center; width: 40px; height: 30px; padding: 0; border: 0; border-radius: 999px;
+  background: transparent; color: rgb(236 237 240 / .62); touch-action: manipulation;
+}
+.hud-modes svg { width: 20px; height: 20px; }
+.hud-modes button[aria-pressed="true"] { background: rgb(236 237 240 / .92); color: var(--ink); }
+
+/* Keys and buttons shared by driving and keyboard modes ---------------- */
+.k, .lever, .pedal, .wasd > div {
+  background: var(--fill); box-shadow: inset 0 0 0 1.5px var(--ring); color: var(--label);
+  display: grid; place-items: center; text-align: center; font-weight: 600; line-height: 1.15;
+}
+.k { height: calc(10 * var(--u)); min-width: calc(11 * var(--u)); border-radius: calc(2.6 * var(--u)); font-size: calc(3.3 * var(--u)); }
+.k.on, .wasd > div.on { background: var(--on); color: var(--ink); box-shadow: none; }
+.k.lock { background: var(--signal); color: var(--ink); box-shadow: none; }
+
+/* Driving -------------------------------------------------------------- */
+.drive .k { width: calc(15.5 * var(--u)); }
+.d1, .d4 { left: var(--edge-l); }
+.d2, .d5 { left: calc(var(--edge-l) + 17 * var(--u)); }
+.d3, .d6 { left: calc(var(--edge-l) + 34 * var(--u)); }
+.d1, .d2, .d3 { top: var(--edge-t); }
+.d4, .d5, .d6 { top: calc(var(--edge-t) + 11.5 * var(--u)); }
+
+.wheel {
+  width: calc(60 * var(--u)); height: calc(60 * var(--u)); left: var(--edge-l); bottom: var(--edge-b);
+  border-radius: 50%; background: radial-gradient(closest-side, transparent 70%, var(--fill) 71%);
+}
+.wheel svg { width: 100%; height: 100%; display: block; will-change: transform; }
+.wheel .rim { stroke: var(--ring); stroke-width: 11; }
+.wheel .spoke { stroke: var(--ring); stroke-width: 7; stroke-linecap: round; }
+.wheel .hub { fill: var(--on); opacity: .85; }
+.wheel .mark { stroke: var(--signal); stroke-width: 11; }
+.wheel.on .rim, .wheel.on .spoke { stroke: rgb(255 255 255 / .85); }
+
+.drive .exit { width: calc(30 * var(--u)); height: calc(13 * var(--u)); right: var(--edge-r); top: var(--edge-t); color: var(--ink); background: #f1d06b; box-shadow: none; font-size: calc(3.9 * var(--u)); }
+.drive .exit.on { background: var(--on); }
+.e1 { right: calc(var(--edge-r) + 32 * var(--u)); top: var(--edge-t); }
+.e2, .e3, .e4 { top: calc(var(--edge-t) + 15.5 * var(--u)); }
+.e2 { right: var(--edge-r); }
+.e3 { right: calc(var(--edge-r) + 17 * var(--u)); }
+.e4 { right: calc(var(--edge-r) + 34 * var(--u)); }
+
+.pedal { --push: 0; bottom: var(--edge-b); border-radius: calc(4 * var(--u)); font-size: calc(4 * var(--u)); overflow: hidden; }
+.pedal::before {
+  content: ""; position: absolute; inset: calc(3 * var(--u)) calc(2.5 * var(--u)) calc(13 * var(--u));
+  background: repeating-linear-gradient(0deg, var(--ring) 0 1.5px, transparent 1.5px calc(4.5 * var(--u))); opacity: .5;
+}
+.pedal span { position: absolute; bottom: calc(4 * var(--u)); }
+.gas { width: calc(22 * var(--u)); height: calc(54 * var(--u)); right: var(--edge-r); --c: #7ed3a0; }
+.brake { width: calc(22 * var(--u)); height: calc(42 * var(--u)); right: calc(var(--edge-r) + 24.5 * var(--u)); --c: #f08a8a; }
+.pedal { color: var(--c); box-shadow: inset 0 0 0 1.5px var(--c); }
+.pedal.on { background: color-mix(in srgb, var(--c) calc(35% + 60% * var(--push)), transparent); color: var(--ink); }
+
+.lever { width: calc(15 * var(--u)); height: calc(42 * var(--u)); right: calc(var(--edge-r) + 49 * var(--u)); bottom: var(--edge-b); border-radius: calc(7.5 * var(--u)); font-size: calc(3.1 * var(--u)); }
+.lever i {
+  position: absolute; left: 50%; top: calc(4 * var(--u)); width: calc(8 * var(--u)); height: calc(17 * var(--u)); margin-left: calc(-4 * var(--u));
+  border-radius: calc(4 * var(--u)); background: var(--on); transition: transform .08s;
+}
+.lever span { position: absolute; bottom: calc(5 * var(--u)); }
+.lever.on i { transform: translateY(calc(8 * var(--u))); background: var(--warn); }
+.lever.on { box-shadow: inset 0 0 0 1.5px var(--warn); }
+
+.drive .lean1, .drive .lean2, .drive .dmenu { width: calc(13 * var(--u)); left: calc(var(--edge-l) + 64 * var(--u)); }
+.lean1 { bottom: calc(var(--edge-b) + 24 * var(--u)); }
+.lean2 { bottom: calc(var(--edge-b) + 12 * var(--u)); }
+.dmenu { bottom: var(--edge-b); }
+
+/* Touchscreen ---------------------------------------------------------- */
+.touch { position: fixed; inset: 0; z-index: 5; touch-action: none; }
+
+/* Keyboard and mouse --------------------------------------------------- */
+.krow { display: flex; gap: calc(1.5 * var(--u)); }
+.ktop { top: var(--edge-t); left: var(--edge-l); }
+.ktop .k { min-width: calc(8.4 * var(--u)); padding: 0 calc(1.2 * var(--u)); }
+.ktop.right { left: auto; right: var(--edge-r); }
+.wasd { width: calc(46 * var(--u)); height: calc(46 * var(--u)); left: calc(var(--edge-l) + 15 * var(--u)); bottom: var(--edge-b); }
+.wasd > div { position: absolute; width: 33%; height: 33%; border-radius: calc(2.6 * var(--u)); font-size: calc(4.4 * var(--u)); }
+.wasd > [data-arm="KeyW"] { left: 33.5%; top: 0; }
+.wasd > [data-arm="KeyA"] { left: 0; top: 33.5%; }
+.wasd > [data-arm="KeyD"] { right: 0; top: 33.5%; }
+.wasd > [data-arm="KeyS"] { left: 33.5%; bottom: 0; }
+.keys .s1, .keys .s2 { width: calc(14 * var(--u)); height: calc(14 * var(--u)); left: var(--edge-l); }
+.s1 { bottom: calc(var(--edge-b) + 48 * var(--u)); }
+.s2 { bottom: var(--edge-b); }
+.act1 { left: calc(var(--edge-l) + 18 * var(--u)); bottom: calc(var(--edge-b) + 50 * var(--u)); }
+.act1 .k, .act3 .k { width: calc(14 * var(--u)); height: calc(12 * var(--u)); }
+.act2 { right: var(--edge-r); top: calc(var(--edge-t) + 13 * var(--u)); }
+.act3 { right: var(--edge-r); bottom: calc(var(--edge-b) + 37 * var(--u)); }
+.keys .space { width: calc(48 * var(--u)); height: calc(13 * var(--u)); right: var(--edge-r); bottom: var(--edge-b); }
+.keys .ml, .keys .mr { width: calc(23 * var(--u)); height: calc(19 * var(--u)); bottom: calc(var(--edge-b) + 15.5 * var(--u)); }
+.ml { right: calc(var(--edge-r) + 25 * var(--u)); }
+.mr { right: var(--edge-r); }
+.more {
+  inset: calc(var(--edge-t) + 12 * var(--u)) 0 auto; margin: 0 auto; width: calc(104 * var(--u)); max-width: 92vw;
+  padding: calc(2 * var(--u)); border-radius: calc(4 * var(--u)); background: rgb(23 25 30 / .94);
+  display: flex; flex-wrap: wrap; gap: calc(1.5 * var(--u)); justify-content: center; z-index: 2;
+}
+.more .k { min-width: calc(11 * var(--u)); padding: 0 calc(1.5 * var(--u)); }
+
+.typebar {
+  position: fixed; z-index: 12; left: 50%; transform: translateX(-50%); top: max(8px, env(safe-area-inset-top));
+  display: flex; gap: 8px; width: min(560px, calc(100vw - 32px)); padding: 6px; border-radius: 18px;
+  background: var(--panel); border: 1px solid var(--line);
+}
+.typebar .btn { height: 46px; }
+.mode-note {
+  position: fixed; z-index: 7; left: 50%; bottom: 18%; transform: translateX(-50%); width: min(440px, calc(100vw - 48px));
+  padding: 14px 18px; border-radius: 16px; text-align: center; font-weight: 500;
+  background: rgb(23 25 30 / .94); border: 1px solid var(--line);
+}
+/* Small phones: keep the top bar clear of the buttons beside it */
+@media (max-width: 800px) {
+  .hud { gap: 4px; }
+  .hud-modes button { width: 32px; }
+  .hud-pill { gap: 6px; padding: 0 8px 0 10px; }
+  .hud-sep, #hudFps { display: none; }
+}

@@ -31,6 +31,8 @@ from urllib.parse import quote
 
 from aiohttp import ClientError, ClientSession, ClientTimeout, WSMsgType, web
 
+import pcinput
+
 try:
     import segno
 except ImportError:
@@ -143,6 +145,7 @@ class Slot:
         self.pad: Pad | None = None
         self.last_seq = None
         self.last_input = 0.0
+        self.last_pc = 0.0      # keyboard, mouse and touch
         self.release_task: asyncio.Task | None = None
 
 
@@ -240,6 +243,7 @@ class Couch:
         self.lan: dict[int, web.WebSocketResponse] = {}
         self.next_conn = 1
         self.slots = [Slot(i) for i in range(1, MAX_PLAYERS + 1)]
+        self.pc = pcinput.PcInput()
         self.loop: asyncio.AbstractEventLoop | None = None
 
     def _save_state(self):
@@ -403,6 +407,7 @@ class Couch:
         return slot
 
     def release(self, slot: Slot, grace: bool):
+        self.pc.release(slot.index, forget=True)
         if slot.pad:
             slot.pad.neutral()
         if slot.release_task:
@@ -435,10 +440,17 @@ class Couch:
 
     # -- input ----------------------------------------------------------------
     def handle_input(self, data: bytes):
-        if len(data) < 1 + INPUT_LEN or not 1 <= data[0] <= MAX_PLAYERS:
+        if len(data) < 2 or not 1 <= data[0] <= MAX_PLAYERS:
             return
         s = self.slots[data[0] - 1]
         if s.pad is None:
+            return
+        if data[1] in (4, 5):
+            # pcinput ignores these unless the host turned them on
+            s.last_pc = time.monotonic()
+            (self.pc.on_keys if data[1] == 4 else self.pc.on_touch)(s.index, data[2:])
+            return
+        if len(data) < 1 + INPUT_LEN:
             return
         kind, seq, buttons, lt, rt, lx, ly, rx, ry = struct.unpack_from(INPUT_FMT, data, 1)
         if kind != 1:
@@ -458,6 +470,8 @@ class Couch:
             for s in self.slots:
                 if s.pad and not s.pad.is_neutral and now - s.last_input > INPUT_STALE_SECONDS:
                     s.pad.neutral()
+                if now - s.last_pc > INPUT_STALE_SECONDS and self.pc.busy(s.index):
+                    self.pc.release(s.index)
 
 
 # ---------------------------------------------------------------------------
@@ -562,6 +576,11 @@ async def host_ws(request):
                 pws = couch.lan.get(m.get("conn"))
                 if pws is not None:
                     await pws.close()
+            elif t == "pc":
+                screen = m.get("screen")
+                couch.pc.configure(m.get("on") is True, m.get("touch") is True, screen if isinstance(screen, int) else None)
+            elif t == "text":
+                couch.pc.on_text(str(m.get("text", "")))
             elif t == "set-turn":
                 asyncio.ensure_future(couch.set_turn(m))
             elif t == "clear-turn":
@@ -574,6 +593,7 @@ async def host_ws(request):
     finally:
         if couch.host_ws is ws:
             couch.host_ws = None
+            couch.pc.configure(False, False, None)
             for s in couch.slots:
                 if s.pad:
                     s.pad.neutral()
@@ -626,6 +646,7 @@ def main():
                         format="%(asctime)s  %(message)s", datefmt="%H:%M:%S")
     logging.getLogger("asyncio").setLevel(logging.WARNING)
 
+    pcinput.prepare_process()
     couch = Couch(args)
     app = web.Application()
     app["couch"] = couch

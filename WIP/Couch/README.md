@@ -48,6 +48,24 @@ and add it to your home screen: it remembers your PC, so next time you just open
 
 Your link stays the same every time Couch starts. **Make a new link** cancels the old one.
 
+## Control modes
+
+Switch with the four icons at the top of the phone's screen. The phone remembers the last one.
+
+1. **Controller**: the on-screen Xbox pad.
+2. **Driving**: steering wheel, gas, brake and handbrake, with buttons labelled for GTA V. It sends
+   normal Xbox input, so it works in any game. Slide down on a pedal to ease off. Drag an empty area
+   to look around. The settings sheet has steering range and tilt steering.
+3. **Touchscreen**: touch the picture to touch the PC, with several fingers. Needs **Entire screen**
+   shared.
+4. **Keyboard and mouse**: drag to move the mouse, tap to click, two-finger tap to right-click,
+   two-finger drag to scroll. Double-tap Shift, Ctrl or Alt to keep it held. **Type** opens the
+   phone's keyboard. A real keyboard and mouse connected to the phone or tablet work too.
+
+Modes 3 and 4 only work while **Touch, keyboard and mouse** is on in the host page. It's off at
+first, because anyone with your link could then control the whole PC. Windows doesn't let Couch
+control programs that run as administrator.
+
 ## When it can't connect over mobile data
 
 Phone and PC need a path to each other. Open **Mobile data** under the QR code on the host page
@@ -72,6 +90,9 @@ an account. Pick one on the host page and click **Save and test**:
 At 15 Mbps an hour of play uses about 7 GB. Couch only uses the relay when there's no direct path.
 ## Getting the lowest lag
 
+- **Avoid the relay if you can.** The phone's settings sheet shows **Path**. "Relay" means every
+  press and every frame makes a detour, often through another continent. "Direct" over IPv6 is
+  several times faster. See the section above.
 - Put the PC on **Ethernet**. At home, use **5 GHz Wi-Fi** on the phone.
 - On mobile data, pick **720p** in the phone's settings sheet. It looks nearly as good on a phone screen
   and holds up far better on a weak signal.
@@ -110,8 +131,8 @@ start.bat --verbose        log every controller input (for testing)
 - Your link's secret and the relay key are stored in the `private` folder. `.gitignore` keeps it
   out of Git. Never upload it.
 - The PC and the phone both show a short link code. If they differ, the phone has an old link.
-- The link only gives control of a virtual Xbox controller, not the mouse or keyboard.
-  Removing a player in the list disconnects them right away.
+- The link only gives control of a virtual Xbox controller, unless you turn on **Touch, keyboard
+  and mouse**. Removing a player in the list disconnects them right away.
 - Up to 4 players, each on their own controller. A phone that drops and comes back within
   30 seconds keeps its controller.
 - Phone controls: double-tap and hold a stick to click it (L3/R3). Fingers can slide between

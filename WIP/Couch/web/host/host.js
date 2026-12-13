@@ -5,7 +5,7 @@ import { Relay, canUseRelay } from "/phone/js/signal.js";
 // Settings
 // ---------------------------------------------------------------------------
 
-const DEFAULTS = { res: 1080, fps: 60, bitrate: 15, codec: "auto", audio: true, smooth: true, linkKind: "net" };
+const DEFAULTS = { res: 1080, fps: 60, bitrate: 15, codec: "auto", audio: true, smooth: true, linkKind: "net", pc: false };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem("couch.host") || "{}") };
 const save = () => localStorage.setItem("couch.host", JSON.stringify(settings));
 
@@ -16,6 +16,8 @@ const CLIENT_QUALITY = {
   medium: { h: 720, fps: 60, mbps: 8 },
   low: { h: 540, fps: 30, mbps: 3 },
 };
+// Through a far relay, big frames queue up and arrive late. Smaller ones keep the lag down.
+const RELAY_QUALITY = { h: 720, fps: 60, mbps: 6 };
 
 // ---------------------------------------------------------------------------
 // State
@@ -62,6 +64,7 @@ function onServer(m) {
       setDriver(m.driver.ok, m.driver.message);
       renderLinks();
       onIce(m);
+      sendPcControl();
       startRelay(m.token);
       // Controllers were reset on the server; players re-claim theirs.
       for (const p of peers.values()) send({ type: "claim", pid: p.pid, clientId: p.clientId, name: p.name, device: p.device });
@@ -442,6 +445,7 @@ async function startCapture() {
   $("#previewBar").hidden = false;
   if (settings.audio && !audioTrack) toast("No audio in this share. Pick Entire screen and turn on system audio.", 5000);
   updateLive();
+  sendPcControl();
   for (const p of peers.values()) startPeer(p);
 }
 
@@ -483,6 +487,27 @@ async function applyCaptureSettings() {
 }
 
 // ---------------------------------------------------------------------------
+// Touch, keyboard and mouse from phones (off unless switched on here)
+// ---------------------------------------------------------------------------
+
+/** Touch needs to know which monitor the player sees, so it only works with a whole screen. */
+function pcControl() {
+  const whole = videoTrack?.getSettings().displaySurface === "monitor";
+  const id = /^screen:(\d+)/.exec(videoTrack?.label || "");
+  return { on: settings.pc, touch: settings.pc && whole, screen: id ? +id[1] : null };
+}
+
+function tellPc(p) {
+  const { on, touch } = pcControl();
+  if (p.ctrl?.readyState === "open") p.ctrl.send(JSON.stringify({ type: "pc", on, touch }));
+}
+
+function sendPcControl() {
+  send({ type: "pc", ...pcControl() });
+  for (const p of peers.values()) tellPc(p);
+}
+
+// ---------------------------------------------------------------------------
 // WebRTC
 // ---------------------------------------------------------------------------
 
@@ -510,8 +535,9 @@ function expandCandidate(c) {
 }
 
 /** Start video high instead of ramping up from ~300 kbps, and send stereo game audio. */
-function mungeAnswer(sdp) {
-  const startKbps = Math.round(Math.min(settings.bitrate * 1000 * 0.5, 8000));
+function mungeAnswer(sdp, far) {
+  // Too high a start on a mobile link fills its buffers, and that lag takes seconds to drain.
+  const startKbps = Math.round(Math.min(settings.bitrate * 1000 * 0.5, far ? 3000 : 8000));
   const out = [];
   let media = "";
   const fmtpSeen = new Set();
@@ -552,7 +578,7 @@ async function startPeer(p) {
   p.input.binaryType = "arraybuffer";
   p.input.onmessage = (e) => {
     const b = new Uint8Array(e.data);
-    if (b[0] === PKT.STATE) {
+    if (b[0] === PKT.STATE || (settings.pc && (b[0] === PKT.KEYS || b[0] === PKT.TOUCH))) {
       if (ws?.readyState !== WebSocket.OPEN) return;
       const out = new Uint8Array(b.length + 1);
       out[0] = p.slot;
@@ -565,11 +591,16 @@ async function startPeer(p) {
   };
 
   p.ctrl = pc.createDataChannel("ctrl");
-  p.ctrl.onopen = () => p.ctrl.send(JSON.stringify({ type: "player", slot: p.slot, hostName: info?.hostName }));
+  p.ctrl.onopen = () => {
+    p.ctrl.send(JSON.stringify({ type: "player", slot: p.slot, hostName: info?.hostName }));
+    tellPc(p);
+    if (p.relayed !== undefined) p.ctrl.send(JSON.stringify({ type: "path", route: p.relayed ? "Relayed" : "Direct" }));
+  };
   p.ctrl.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.type === "quality" && CLIENT_QUALITY[m.value]) { p.quality = m.value; applySender(p); }
     else if (m.type === "latency") p.inputMs = m.ms;
+    else if (m.type === "text" && settings.pc) send({ type: "text", text: String(m.text).slice(0, 500) });
   };
 
   const vt = pc.addTransceiver(videoTrack, { direction: "sendonly", streams: [videoStream] });
@@ -613,7 +644,7 @@ async function onPeerSignal(p, d) {
     if (d.type === "answer") {
       if (p.remoteReady) return; // duplicate
       p.remoteReady = true;
-      await p.pc.setRemoteDescription({ type: "answer", sdp: mungeAnswer(d.sdp) });
+      await p.pc.setRemoteDescription({ type: "answer", sdp: mungeAnswer(d.sdp, p.route.kind === "net") });
       for (const c of p.pending.splice(0)) p.pc.addIceCandidate(c).catch(() => {});
       applySender(p);
     } else if (d.type === "candidate") {
@@ -631,7 +662,7 @@ async function applySender(p) {
   const params = sender.getParameters();
   if (!params.encodings?.length) return;
   const trackH = videoTrack.getSettings().height || 1080;
-  const q = CLIENT_QUALITY[p.quality] || {};
+  const q = p.quality === "auto" && p.relayed ? RELAY_QUALITY : CLIENT_QUALITY[p.quality] || {};
   const enc = params.encodings[0];
   enc.scaleResolutionDownBy = Math.max(1, trackH / Math.min(trackH, q.h || trackH));
   enc.maxFramerate = Math.min(settings.fps, q.fps || settings.fps);
@@ -652,6 +683,7 @@ function closePeer(p) {
   p.pc = p.input = p.ctrl = p.videoSender = null;
   p.state = null;
   p.stats = null;
+  p.relayed = undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -678,6 +710,12 @@ async function pollStats() {
     else if (!types.includes("srflx") && isPrivate(remote?.address || remote?.ip)) route = "Same network";
 
     const st = { route };
+    const relayed = route === "Relayed";
+    if (p.relayed !== relayed) {
+      p.relayed = relayed;
+      applySender(p);
+      if (p.ctrl?.readyState === "open") p.ctrl.send(JSON.stringify({ type: "path", route }));
+    }
     if (pair?.currentRoundTripTime != null) st.rtt = Math.round(pair.currentRoundTripTime * 1000);
     if (out) {
       if (p.prev && out.timestamp > p.prev.timestamp) {
@@ -769,6 +807,15 @@ codec.onchange = () => { settings.codec = codec.value; save(); for (const p of p
 const audio = $("#audio");
 audio.checked = settings.audio;
 audio.onchange = () => { settings.audio = audio.checked; save(); };
+
+const pcBox = $("#pcControl");
+pcBox.checked = settings.pc;
+pcBox.onchange = () => {
+  settings.pc = pcBox.checked;
+  save();
+  sendPcControl();
+  if (settings.pc) toast("On. Anyone who joins with your link can now control this PC.", 4000);
+};
 
 const smooth = $("#smooth");
 smooth.checked = settings.smooth;
