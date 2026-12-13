@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Couch — host</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/host.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="9" width="26" height="15" rx="7.5" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="11" cy="16.5" r="2.4" fill="currentColor"/><circle cx="21" cy="16.5" r="2.4" fill="currentColor"/></svg>
+      <span class="wordmark">couch</span>
+      <span class="pc-name" id="pcName"></span>
+    </div>
+    <div class="top-status">
+      <span class="pill" id="driverPill" title=""><span class="dot" id="driverDot"></span><span id="driverText">Checking controllers</span></span>
+      <span class="pill" id="livePill"><span class="dot" id="liveDot"></span><span id="liveText">Not sharing</span></span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="stage">
+      <div class="preview" id="preview">
+        <video id="previewVideo" muted playsinline autoplay></video>
+        <div class="preview-empty" id="previewEmpty">
+          <h1>Share your screen to start playing</h1>
+          <p>Pick <strong>Entire screen</strong> in the next step. Games running in borderless windowed mode capture best.</p>
+          <button class="btn primary lg" id="startBtn">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1.5" y="2.5" width="13" height="9" rx="2"/><path d="M5.5 14h5"/></svg>
+            Share screen
+          </button>
+        </div>
+        <div class="preview-bar" id="previewBar" hidden>
+          <span class="preview-meta" id="previewMeta"></span>
+          <div class="preview-actions">
+            <button class="btn" id="switchBtn">Change screen</button>
+            <button class="btn danger" id="stopBtn">Stop sharing</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings">
+        <div class="setting">
+          <div class="setting-label"><span>Resolution</span><small>Upper limit for every player</small></div>
+          <div class="seg" id="resSeg">
+            <button data-value="720">720p</button>
+            <button data-value="1080">1080p</button>
+            <button data-value="1440">1440p</button>
+            <button data-value="0">Native</button>
+          </div>
+        </div>
+        <div class="setting">
+          <div class="setting-label"><span>Frame rate</span><small>Higher feels smoother, costs bandwidth</small></div>
+          <div class="seg" id="fpsSeg">
+            <button data-value="30">30</button>
+            <button data-value="60">60</button>
+            <button data-value="120">120</button>
+          </div>
+        </div>
+        <div class="setting">
+          <div class="setting-label"><span>Bitrate</span><small>Lower it if players see stutter</small></div>
+          <div class="range-row">
+            <input type="range" id="bitrate" min="2" max="40" step="1" aria-label="Maximum bitrate in megabits per second">
+            <output id="bitrateOut"></output>
+          </div>
+        </div>
+        <div class="setting">
+          <div class="setting-label"><span>Video codec</span><small id="codecHint">H.264 uses your GPU on most PCs and phones</small></div>
+          <select class="select" id="codec" aria-label="Video codec">
+            <option value="auto">Auto (H.264 first)</option>
+            <option value="video/H264">H.264</option>
+            <option value="video/VP9">VP9</option>
+            <option value="video/AV1">AV1</option>
+            <option value="video/VP8">VP8</option>
+          </select>
+        </div>
+        <div class="setting">
+          <div class="setting-label"><span>Game audio</span><small>Applies the next time you share</small></div>
+          <label class="switch"><input type="checkbox" id="audio" aria-label="Share game audio"><span></span></label>
+        </div>
+        <div class="setting">
+          <div class="setting-label"><span>Keep frame rate steady</span><small>Drops sharpness before smoothness when the network struggles</small></div>
+          <label class="switch"><input type="checkbox" id="smooth" aria-label="Keep frame rate steady"><span></span></label>
+        </div>
+      </div>
+    </section>
+
+    <aside class="side">
+      <section class="invite">
+        <div class="qr-wrap">
+          <img id="qr" alt="QR code for the player link" width="220" height="220">
+        </div>
+        <div class="invite-body">
+          <h2>Scan to play</h2>
+          <p class="invite-sub">Anyone with this link gets a controller on your PC.</p>
+          <div class="link-tabs seg" id="linkTabs" role="group" aria-label="Network"></div>
+          <div class="link-row">
+            <span class="link-text" id="linkText">Starting…</span>
+            <button class="icon-btn" id="copyBtn" aria-label="Copy link" title="Copy link">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="9" height="9" rx="2"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg>
+            </button>
+          </div>
+          <p class="link-note" id="linkNote"></p>
+          <button class="btn quiet" id="rotateBtn">Make a new link</button>
+        </div>
+      </section>
+
+      <section class="players">
+        <div class="players-head">
+          <h2>Players</h2>
+          <span class="count" id="playerCount">0 of 4</span>
+        </div>
+        <ol class="slots" id="slots"></ol>
+      </section>
+    </aside>
+  </main>
+
+  <script type="module" src="/static/js/host.js"></script>
+</body>
+</html>

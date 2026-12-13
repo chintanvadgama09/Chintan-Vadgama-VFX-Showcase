@@ -1,0 +1,554 @@
+"""
+Couch — stream your PC to any phone browser and play with on-screen Xbox controls.
+
+Run:  python server.py              (opens the host page in your browser)
+      python server.py --port 8788 --no-browser
+
+The PC browser captures the screen and streams it peer-to-peer over WebRTC.
+This process does three small jobs:
+  1. serves the host page (and the phone page, for same-Wi-Fi play),
+  2. passes messages between same-Wi-Fi phones and the host page,
+  3. turns player input into virtual Xbox 360 controllers (ViGEmBus on Windows).
+
+Phones on other networks never talk to this process: they reach the host page through
+encrypted messages on public relays (see web/phone/js/signal.js), then connect directly.
+"""
+
+import argparse
+import asyncio
+import ipaddress
+import json
+import logging
+import secrets
+import socket
+import struct
+import sys
+import time
+import webbrowser
+from pathlib import Path
+from urllib.parse import quote
+
+from aiohttp import WSMsgType, web
+
+try:
+    import segno
+except ImportError:
+    segno = None
+
+ROOT = Path(__file__).resolve().parent
+WEB = ROOT / "web"
+PHONE = WEB / "phone"
+STATE_FILE = ROOT / ".couch_state.json"
+CONFIG_FILE = ROOT / "config.json"
+MAX_PLAYERS = 4
+SLOT_GRACE_SECONDS = 30        # a dropped player keeps their controller this long
+INPUT_STALE_SECONDS = 0.6      # release everything if a player goes quiet
+DEFAULT_ICE = [{"urls": ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"]}]
+
+log = logging.getLogger("couch")
+
+# ---------------------------------------------------------------------------
+# Virtual controllers
+# ---------------------------------------------------------------------------
+
+DRIVER = {"ok": False, "message": ""}
+try:
+    import vgamepad as vg  # type: ignore
+
+    DRIVER.update(ok=True, message="Virtual Xbox controllers ready")
+except Exception as exc:
+    vg = None
+    DRIVER["message"] = (
+        "Virtual controller driver not found. Run start.bat (it installs vgamepad and "
+        "ViGEmBus). Video still works; inputs are only logged."
+        if isinstance(exc, ImportError)
+        else f"Virtual controller driver failed to load: {exc}"
+    )
+
+# Packet from phone: type u8, seq u16, buttons u16, lt u8, rt u8, lx ly rx ry i16
+INPUT_FMT = "<BHHBBhhhh"
+INPUT_LEN = struct.calcsize(INPUT_FMT)
+
+
+class Pad:
+    """One virtual Xbox 360 controller (or a dry-run stand-in)."""
+
+    def __init__(self, slot: int, on_rumble):
+        self.slot = slot
+        self.dev = None
+        self.state = (0,) * 7
+        if vg is not None:
+            try:
+                self.dev = vg.VX360Gamepad()
+                try:
+                    def _cb(client, target, large_motor, small_motor, led_number, user_data):
+                        on_rumble(slot, large_motor, small_motor)
+
+                    self.dev.register_notification(callback_function=_cb)
+                except Exception:
+                    pass
+            except Exception as exc:
+                log.warning("Could not create virtual controller %s: %s", slot, exc)
+
+    def apply(self, buttons, lt, rt, lx, ly, rx, ry):
+        state = (buttons, lt, rt, lx, ly, rx, ry)
+        if state == self.state:
+            return
+        self.state = state
+        if self.dev is None:
+            log.debug("slot %s  btn=%04x lt=%3d rt=%3d L(%6d,%6d) R(%6d,%6d)", self.slot, *state)
+            return
+        r = self.dev.report
+        r.wButtons = buttons
+        r.bLeftTrigger = lt
+        r.bRightTrigger = rt
+        r.sThumbLX, r.sThumbLY, r.sThumbRX, r.sThumbRY = lx, ly, rx, ry
+        self.dev.update()
+
+    def neutral(self):
+        self.apply(0, 0, 0, 0, 0, 0, 0)
+
+    @property
+    def is_neutral(self):
+        return self.state == (0,) * 7
+
+    def close(self):
+        self.neutral()
+        if self.dev is not None:
+            try:
+                self.dev.unregister_notification()
+            except Exception:
+                pass
+            self.dev = None  # last reference: vgamepad unplugs the controller
+
+
+class Slot:
+    def __init__(self, index: int):
+        self.index = index
+        self.client_id = None
+        self.pad: Pad | None = None
+        self.last_seq = None
+        self.last_input = 0.0
+        self.release_task: asyncio.Task | None = None
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+def _probe(family, target):
+    try:
+        s = socket.socket(family, socket.SOCK_DGRAM)
+        s.connect((target, 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except OSError:
+        return None
+
+
+def local_addresses():
+    """(lan IPv4 list, global IPv6 list), primary interface first."""
+    v4, v6 = [], []
+    candidates = [_probe(socket.AF_INET, "8.8.8.8"), _probe(socket.AF_INET6, "2001:4860:4860::8888")]
+    try:
+        candidates += [i[4][0] for i in socket.getaddrinfo(socket.gethostname(), None)]
+    except OSError:
+        pass
+    for raw in candidates:
+        if not raw:
+            continue
+        try:
+            ip = ipaddress.ip_address(raw.split("%")[0])
+        except ValueError:
+            continue
+        if ip.is_loopback or ip.is_link_local or ip.is_unspecified:
+            continue
+        if ip.version == 4 and ip.is_private and str(ip) not in v4:
+            v4.append(str(ip))
+        elif ip.version == 6 and ip.is_global and str(ip) not in v6:
+            v6.append(str(ip))
+    return v4, v6
+
+
+def is_local_request(request: web.Request) -> bool:
+    return (request.remote or "").replace("::ffff:", "") in ("127.0.0.1", "::1")
+
+
+def load_json(path: Path, default):
+    try:
+        return json.loads(path.read_text("utf-8"))
+    except Exception:
+        return default
+
+
+async def send_json(ws, msg):
+    if ws is not None and not ws.closed:
+        try:
+            await ws.send_str(json.dumps(msg))
+        except ConnectionError:
+            pass
+
+
+# ---------------------------------------------------------------------------
+# Session
+# ---------------------------------------------------------------------------
+
+
+class Couch:
+    def __init__(self, args):
+        self.args = args
+        self.config = load_json(CONFIG_FILE, {})
+        self.token = load_json(STATE_FILE, {}).get("token") or secrets.token_urlsafe(12)
+        self._save_state()
+        self.host_ws: web.WebSocketResponse | None = None
+        self.lan: dict[int, web.WebSocketResponse] = {}
+        self.next_conn = 1
+        self.slots = [Slot(i) for i in range(1, MAX_PLAYERS + 1)]
+        self.loop: asyncio.AbstractEventLoop | None = None
+
+    def _save_state(self):
+        try:
+            STATE_FILE.write_text(json.dumps({"token": self.token}), "utf-8")
+        except OSError:
+            pass
+
+    def rotate_token(self):
+        self.token = secrets.token_urlsafe(12)
+        self._save_state()
+
+    @property
+    def host_name(self):
+        return self.config.get("name") or socket.gethostname()
+
+    @property
+    def host_online(self):
+        return self.host_ws is not None and not self.host_ws.closed
+
+    def info(self):
+        port = self.args.port
+        v4, v6 = local_addresses()
+        frag = f"#r={self.token}&n={quote(self.host_name)}"
+        brokers = self.config.get("brokers")
+        if brokers:
+            frag += "&b=" + quote(",".join(brokers), safe="")
+        links = []
+        phone_url = (self.config.get("phoneUrl") or "").strip()
+        if phone_url:
+            if not phone_url.endswith("/"):
+                phone_url += "/"
+            links.append({"kind": "net", "label": "Anywhere", "url": phone_url + frag})
+        else:
+            links.append({"kind": "net", "label": "Anywhere", "url": "", "missing": True})
+        for ip in v4[:2]:
+            links.append({"kind": "lan", "label": "Same Wi-Fi", "url": f"http://{ip}:{port}/phone/{frag}"})
+        return {
+            "type": "hello",
+            "hostName": self.host_name,
+            "token": self.token,
+            "port": port,
+            "links": links,
+            "lanIps": v4 + v6,
+            "driver": DRIVER,
+            "iceServers": self.config.get("iceServers") or DEFAULT_ICE,
+            "brokers": brokers or [],
+            "maxPlayers": MAX_PLAYERS,
+        }
+
+    async def to_host(self, msg):
+        await send_json(self.host_ws, msg)
+
+    # -- controller slots ---------------------------------------------------
+    def claim(self, client_id):
+        slot = next((s for s in self.slots if s.client_id == client_id), None)
+        slot = slot or next((s for s in self.slots if s.client_id is None), None)
+        if slot is None:
+            return None
+        if slot.release_task:
+            slot.release_task.cancel()
+            slot.release_task = None
+        slot.client_id = client_id
+        slot.last_seq = None
+        if slot.pad is None:
+            slot.pad = Pad(slot.index, self.on_rumble)
+        return slot
+
+    def release(self, slot: Slot, grace: bool):
+        if slot.pad:
+            slot.pad.neutral()
+        if slot.release_task:
+            slot.release_task.cancel()
+            slot.release_task = None
+        if grace:
+            slot.release_task = asyncio.ensure_future(self._release_later(slot))
+        else:
+            self._free(slot)
+
+    async def _release_later(self, slot):
+        try:
+            await asyncio.sleep(SLOT_GRACE_SECONDS)
+        except asyncio.CancelledError:
+            return
+        slot.release_task = None
+        self._free(slot)
+
+    def _free(self, slot):
+        if slot.pad:
+            slot.pad.close()
+        slot.pad = None
+        slot.client_id = None
+        slot.last_seq = None
+
+    def on_rumble(self, slot, large, small):
+        if self.loop:
+            self.loop.call_soon_threadsafe(lambda: asyncio.ensure_future(
+                self.to_host({"type": "rumble", "slot": slot, "large": large, "small": small})))
+
+    # -- input ----------------------------------------------------------------
+    def handle_input(self, data: bytes):
+        if len(data) < 1 + INPUT_LEN or not 1 <= data[0] <= MAX_PLAYERS:
+            return
+        s = self.slots[data[0] - 1]
+        if s.pad is None:
+            return
+        kind, seq, buttons, lt, rt, lx, ly, rx, ry = struct.unpack_from(INPUT_FMT, data, 1)
+        if kind != 1:
+            return
+        if s.last_seq is not None:
+            delta = (seq - s.last_seq) & 0xFFFF
+            if delta == 0 or delta > 0x8000:
+                return
+        s.last_seq = seq
+        s.last_input = time.monotonic()
+        s.pad.apply(buttons, lt, rt, lx, ly, rx, ry)
+
+    async def watchdog(self):
+        while True:
+            await asyncio.sleep(0.2)
+            now = time.monotonic()
+            for s in self.slots:
+                if s.pad and not s.pad.is_neutral and now - s.last_input > INPUT_STALE_SECONDS:
+                    s.pad.neutral()
+
+
+# ---------------------------------------------------------------------------
+# HTTP
+# ---------------------------------------------------------------------------
+
+
+def no_cache(resp):
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+async def index(request):
+    if is_local_request(request):
+        raise web.HTTPFound("/host")
+    raise web.HTTPFound("/phone/")
+
+
+async def host_page(request):
+    if not is_local_request(request):
+        raise web.HTTPForbidden(text="The host page only opens on the PC running Couch.")
+    return no_cache(web.FileResponse(WEB / "host" / "host.html"))
+
+
+async def phone_page(request):
+    return no_cache(web.FileResponse(PHONE / "index.html"))
+
+
+async def phone_local(request):
+    # Only exists when the phone page is served by Couch itself (same-Wi-Fi mode).
+    return web.json_response({"local": True})
+
+
+async def old_link(request):
+    raise web.HTTPFound(f"/phone/#r={request.match_info['token']}")
+
+
+async def qr_svg(request):
+    if not is_local_request(request):
+        raise web.HTTPForbidden()
+    data = request.query.get("u", "")
+    if segno is None or not data:
+        raise web.HTTPNotFound()
+    import io
+
+    buf = io.BytesIO()
+    segno.make(data, error="m").save(buf, kind="svg", scale=1, border=0, dark="#16181d",
+                                     light=None, xmldecl=False, svgns=True, omitsize=True)
+    return web.Response(body=buf.getvalue(), content_type="image/svg+xml")
+
+
+async def host_ws(request):
+    couch: Couch = request.app["couch"]
+    if not is_local_request(request):
+        raise web.HTTPForbidden()
+    ws = web.WebSocketResponse(heartbeat=15, max_msg_size=1 << 20)
+    await ws.prepare(request)
+
+    old = couch.host_ws
+    couch.host_ws = ws
+    if old is not None and not old.closed:
+        await send_json(old, {"type": "replaced"})
+        await old.close()
+
+    # The host page owns the player list. After a reload it has none, so every held
+    # controller gets the grace period to be claimed again by a returning phone.
+    for s in couch.slots:
+        if s.client_id and not s.release_task:
+            couch.release(s, grace=True)
+
+    await send_json(ws, couch.info())
+    for pws in couch.lan.values():
+        await send_json(pws, {"t": "host-up"})
+
+    try:
+        async for msg in ws:
+            if msg.type == WSMsgType.BINARY:
+                couch.handle_input(msg.data)
+                continue
+            if msg.type != WSMsgType.TEXT:
+                continue
+            try:
+                m = json.loads(msg.data)
+            except ValueError:
+                continue
+            t = m.get("type")
+            if t == "claim":
+                slot = couch.claim(str(m.get("clientId") or m.get("pid"))[:64])
+                if slot:
+                    await send_json(ws, {"type": "claimed", "pid": m.get("pid"), "slot": slot.index})
+                    log.info("Player %s joined: %s (%s)", slot.index, m.get("name", "")[:24], m.get("device", "")[:24])
+                else:
+                    await send_json(ws, {"type": "claim-failed", "pid": m.get("pid"), "code": "full"})
+            elif t == "release":
+                idx = m.get("slot")
+                if isinstance(idx, int) and 1 <= idx <= MAX_PLAYERS:
+                    couch.release(couch.slots[idx - 1], grace=bool(m.get("grace", True)))
+                    log.info("Player %s left", idx)
+            elif t == "lan":
+                await send_json(couch.lan.get(m.get("conn")), m.get("msg"))
+            elif t == "lan-close":
+                pws = couch.lan.get(m.get("conn"))
+                if pws is not None:
+                    await pws.close()
+            elif t == "rotate":
+                couch.rotate_token()
+                await send_json(ws, couch.info())
+            elif t == "info":
+                await send_json(ws, couch.info())
+    finally:
+        if couch.host_ws is ws:
+            couch.host_ws = None
+            for s in couch.slots:
+                if s.pad:
+                    s.pad.neutral()
+            for pws in couch.lan.values():
+                await send_json(pws, {"t": "offline"})
+    return ws
+
+
+async def play_ws(request):
+    """Same-Wi-Fi phones: a plain pipe to the host page."""
+    couch: Couch = request.app["couch"]
+    ws = web.WebSocketResponse(heartbeat=10, max_msg_size=1 << 20)
+    await ws.prepare(request)
+    if request.query.get("t") != couch.token:
+        await send_json(ws, {"t": "error", "code": "bad-link"})
+        await ws.close()
+        return ws
+
+    conn = couch.next_conn
+    couch.next_conn += 1
+    couch.lan[conn] = ws
+    if not couch.host_online:
+        await send_json(ws, {"t": "offline"})
+    try:
+        async for msg in ws:
+            if msg.type != WSMsgType.TEXT:
+                continue
+            try:
+                m = json.loads(msg.data)
+            except ValueError:
+                continue
+            await couch.to_host({"type": "lan", "conn": conn, "msg": m})
+    finally:
+        couch.lan.pop(conn, None)
+        await couch.to_host({"type": "lan-close", "conn": conn})
+    return ws
+
+
+# ---------------------------------------------------------------------------
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Couch — play your PC games from any phone.")
+    ap.add_argument("--port", type=int, default=8787)
+    ap.add_argument("--no-browser", action="store_true", help="Don't open the host page automatically")
+    ap.add_argument("--verbose", action="store_true", help="Log every controller input")
+    args = ap.parse_args()
+
+    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
+                        format="%(asctime)s  %(message)s", datefmt="%H:%M:%S")
+    logging.getLogger("asyncio").setLevel(logging.WARNING)
+
+    couch = Couch(args)
+    app = web.Application()
+    app["couch"] = couch
+    app.router.add_get("/", index)
+    app.router.add_get("/host", host_page)
+    app.router.add_get("/phone/", phone_page)
+    app.router.add_get("/phone/local.json", phone_local)
+    app.router.add_get("/p/{token}", old_link)
+    app.router.add_get("/qr.svg", qr_svg)
+    app.router.add_get("/ws/host", host_ws)
+    app.router.add_get("/ws/play", play_ws)
+    app.router.add_static("/phone/", PHONE)
+    app.router.add_static("/static/", WEB / "host")
+
+    async def serve():
+        couch.loop = asyncio.get_running_loop()
+        runner = web.AppRunner(app, access_log=None)
+        await runner.setup()
+        try:
+            await web.TCPSite(runner, "0.0.0.0", args.port).start()
+        except OSError as exc:
+            print(f"\n  Couldn't start on port {args.port}: {exc}\n  Is Couch already running? Try --port 8788\n")
+            await runner.cleanup()
+            sys.exit(1)
+        if socket.has_ipv6:
+            try:
+                await web.TCPSite(runner, "::", args.port).start()
+            except OSError:
+                pass
+        watchdog = asyncio.ensure_future(couch.watchdog())
+
+        v4, _ = local_addresses()
+        print("\n  Couch is running")
+        print(f"  Host page:   http://localhost:{args.port}/host")
+        for ip in v4[:2]:
+            print(f"  Same Wi-Fi:  http://{ip}:{args.port}/phone/#r={couch.token}")
+        if not couch.config.get("phoneUrl"):
+            print("  Anywhere:    set phoneUrl in config.json (see README)")
+        print(f"  Controllers: {DRIVER['message']}\n")
+        if not args.no_browser:
+            webbrowser.open(f"http://localhost:{args.port}/host")
+        try:
+            await asyncio.Event().wait()
+        finally:
+            watchdog.cancel()
+            for s in couch.slots:
+                if s.pad:
+                    s.pad.close()
+            await runner.cleanup()
+
+    try:
+        asyncio.run(serve())
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

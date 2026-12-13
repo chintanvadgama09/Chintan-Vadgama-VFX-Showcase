@@ -1,0 +1,651 @@
+import { $, toast, wsUrl, paintRange, segmented, PKT, INPUT_LEN } from "./common.js";
+import { TouchPad, readGamepad } from "./pad.js";
+import { Relay, canUseRelay, randomId } from "./signal.js";
+
+// ---------------------------------------------------------------------------
+// Preferences (stay on this phone)
+// ---------------------------------------------------------------------------
+
+const prefs = {
+  name: "", quality: "auto", opacity: 70, size: 100, vibrate: true, hideControls: false, fill: false,
+  ...JSON.parse(localStorage.getItem("couch.play") || "{}"),
+};
+const savePrefs = () => localStorage.setItem("couch.play", JSON.stringify(prefs));
+let clientId = localStorage.getItem("couch.clientId");
+if (!clientId) {
+  clientId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  localStorage.setItem("couch.clientId", clientId);
+}
+
+// The link looks like  …/#r=<secret>&n=<PC name>[&b=<relays>]
+// Everything after # stays on the phone: it is never sent to GitHub or any server.
+const hash = new URLSearchParams(location.hash.slice(1));
+const saved = JSON.parse(localStorage.getItem("couch.room") || "null");
+const room = hash.get("r")
+  ? { secret: hash.get("r"), name: hash.get("n") || "", brokers: (hash.get("b") || "").split(",").filter(Boolean) }
+  : saved;
+if (hash.get("r")) {
+  localStorage.setItem("couch.room", JSON.stringify(room));
+  // Keep the address bar tidy; the home-screen app remembers the room.
+  history.replaceState(null, "", location.pathname + location.search);
+}
+
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const standalone = matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches || navigator.standalone;
+
+function deviceName() {
+  const ua = navigator.userAgent;
+  if (/iPad/.test(ua) || (isIOS && !/iPhone/.test(ua))) return "iPad";
+  if (/iPhone/.test(ua)) return "iPhone";
+  if (/Android/.test(ua)) return /Mobile/.test(ua) ? "Android phone" : "Android tablet";
+  if (/Windows/.test(ua)) return "Windows";
+  if (/Mac/.test(ua)) return "Mac";
+  return "Browser";
+}
+
+// ---------------------------------------------------------------------------
+// Screens
+// ---------------------------------------------------------------------------
+
+let hostName = room?.name || "the PC";
+
+function showMessage(title, text, retry = false) {
+  leaveGame();
+  $("#join").hidden = true;
+  $("#message").hidden = false;
+  $("#msgTitle").textContent = title;
+  $("#msgText").textContent = text;
+  $("#msgBtn").hidden = !retry;
+}
+
+function setStatus(text, tone = "pulse") {
+  if (!text) { $("#status").hidden = true; return; }
+  $("#status").hidden = false;
+  $("#statusText").textContent = text;
+  $("#statusDot").className = "dot " + tone;
+}
+
+$("#msgBtn").onclick = () => {
+  $("#message").hidden = true;
+  startGame();
+};
+
+$("#joinForm").onsubmit = (e) => {
+  e.preventDefault();
+  prefs.name = $("#name").value.trim();
+  savePrefs();
+  enterFullscreen();
+  unlockAudio();
+  startGame();
+};
+
+async function enterFullscreen() {
+  const el = document.documentElement;
+  try {
+    if (!document.fullscreenElement && el.requestFullscreen) await el.requestFullscreen({ navigationUI: "hide" });
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+  } catch {}
+  try { await screen.orientation?.lock?.("landscape"); } catch {}
+}
+
+function unlockAudio() {
+  const a = $("#audio");
+  a.muted = false;
+  a.play().catch(() => {});
+}
+
+let wakeLock = null;
+async function keepAwake() {
+  try { wakeLock = await navigator.wakeLock?.request("screen"); } catch {}
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && playing) keepAwake();
+  if (document.visibilityState === "hidden") pad.reset();
+});
+
+// ---------------------------------------------------------------------------
+// Reaching the PC: straight to Couch on the same Wi-Fi, or through the relays
+// ---------------------------------------------------------------------------
+
+class LanRoute {
+  constructor(onMessage) {
+    this.onMessage = onMessage;
+    this.retry = 0;
+    this.closed = false;
+    this.open();
+  }
+  open() {
+    const ws = new WebSocket(wsUrl(`/ws/play?t=${encodeURIComponent(room.secret)}`));
+    this.ws = ws;
+    ws.onopen = () => { this.retry = 0; this.onMessage({ t: "route-up" }); };
+    ws.onmessage = (e) => this.onMessage(JSON.parse(e.data));
+    ws.onclose = () => {
+      if (this.closed) return;
+      this.onMessage({ t: "route-down" });
+      setTimeout(() => this.open(), Math.min(5000, 500 * 2 ** this.retry++));
+    };
+  }
+  send(msg) {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
+  }
+  close() {
+    this.closed = true;
+    this.ws?.close();
+  }
+}
+
+class NetRoute {
+  constructor(onMessage) {
+    this.relay = new Relay({
+      secret: room.secret, role: "phone", pid, brokers: room.brokers, onMessage,
+      onStatus: (n) => onMessage({ t: n > 0 ? "route-up" : "route-down" }),
+    });
+    this.relay.start();
+  }
+  send(msg) { this.relay.send(msg); }
+  close() { this.relay.stop(); }
+}
+
+async function servedByCouch() {
+  try {
+    const r = await fetch("local.json", { cache: "no-store" });
+    return r.ok && (await r.json()).local === true;
+  } catch {
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Game session
+// ---------------------------------------------------------------------------
+
+const pid = randomId(8);          // this page visit
+let route = null;
+let joined = false;
+let joinTimer = null;
+let pc = null;
+let session = 0;
+let input = null;
+let ctrl = null;
+let playing = false;
+let pendingCandidates = [];
+let iceServers = [];
+let connectTimer = null;
+let restartTimer = null;
+let relaysUp = 0;
+let failures = 0;
+let everConnected = false;
+
+async function startGame() {
+  playing = true;
+  joined = false;
+  failures = 0;
+  document.body.classList.add("playing");
+  $("#join").hidden = true;
+  $("#message").hidden = true;
+  $("#pad").hidden = prefs.hideControls || gamepadSeen;
+  $("#hud").hidden = false;
+  pad.layout();
+  keepAwake();
+  setStatus(`Looking for ${hostName}`);
+
+  const local = await servedByCouch();
+  if (!local && !canUseRelay()) {
+    showMessage("Open the secure link", "This page needs to be opened from its https:// address to reach the PC over the internet.");
+    return;
+  }
+  route?.close();
+  route = local ? new LanRoute(onHost) : new NetRoute(onHost);
+  sendJoin();
+}
+
+function leaveGame() {
+  if (playing) send({ t: "leave" });
+  playing = false;
+  clearInterval(joinTimer);
+  clearTimeout(connectTimer);
+  clearInterval(restartTimer);
+  document.body.classList.remove("playing");
+  closePc();
+  setTimeout(() => { if (!playing) { route?.close(); route = null; } }, 300);
+  $("#pad").hidden = true;
+  $("#hud").hidden = true;
+  setStatus("");
+  closeSheet();
+  wakeLock?.release?.().catch(() => {});
+}
+
+function send(msg) {
+  route?.send({ ...msg, pid });
+}
+
+function sendJoin() {
+  const join = () => send({ t: "join", name: prefs.name, clientId, device: deviceName() });
+  join();
+  clearInterval(joinTimer);
+  let tries = 0;
+  joinTimer = setInterval(() => {
+    if (!playing || joined) return clearInterval(joinTimer);
+    tries++;
+    join();
+    if (tries < 2) return;
+    // Two different problems: this phone is cut off, or the PC isn't answering.
+    setStatus(relaysUp
+      ? `${hostName} isn't answering. Check that Couch is open there and this is its newest link.`
+      : "This network is blocking Couch. Try mobile data instead of Wi-Fi, or the other way round.", "warn");
+  }, 4000);
+}
+
+// Keeps our controller reserved while we wait for the PC to share its screen.
+// Also sent while connecting, so a slow attempt doesn't make the PC forget us.
+setInterval(() => { if (playing && joined && pc?.connectionState !== "connected") send({ t: "alive" }); }, 8000);
+addEventListener("pagehide", () => { if (playing) send({ t: "leave" }); });
+
+const ERRORS = {
+  "bad-link": () => ["This link has expired", `Ask for a new link from ${hostName}.`],
+  full: () => ["All controllers are taken", `${hostName} already has 4 players. Try again when someone leaves.`, true],
+  kicked: () => ["You were removed", `${hostName} ended your session.`, true],
+};
+
+function onHost(m) {
+  if (!playing) return;
+  if (m.pid && m.pid !== pid) return;
+  switch (m.t) {
+    case "route-up":
+      relaysUp = 1;
+      if (!joined) sendJoin();
+      break;
+    case "route-down":
+      relaysUp = 0;
+      if (!pc || pc.connectionState !== "connected") setStatus("Reconnecting", "pulse");
+      break;
+    case "host-up":
+      if (m.hostName) hostName = m.hostName;
+      if (!joined || !pc || pc.connectionState !== "connected") { joined = false; sendJoin(); }
+      break;
+    case "host-down":
+    case "offline":
+      joined = false;
+      closePc();
+      setStatus(`${hostName} is offline. Waiting for it to come back.`, "warn");
+      break;
+    case "joined":
+      if (m.hostName) hostName = m.hostName;
+      iceServers = m.iceServers || [];
+      if (!joined) {
+        joined = true;
+        clearInterval(joinTimer);
+        if (!pc) setStatus(`Connecting to ${hostName}`);
+      }
+      break;
+    case "error": {
+      const [title, text, canRetry] = (ERRORS[m.code] || (() => ["Disconnected", "Something went wrong."]))();
+      showMessage(title, text, canRetry);
+      break;
+    }
+    case "signal":
+      onSignal(m.data);
+      break;
+  }
+}
+
+async function onSignal(d) {
+  if (!d) return;
+  if (d.type === "status" && d.state === "waiting") {
+    closePc();
+    setStatus(`Waiting for ${hostName} to share the screen`, "warn");
+    return;
+  }
+  if (d.type === "offer") {
+    if (d.session === session && pc) return; // duplicate from another relay
+    const early = pendingCandidates.filter((x) => x.s === d.session);
+    closePc();
+    pendingCandidates = early;
+    session = d.session;
+    const conn = pc = createPc();
+    setStatus(`Connecting to ${hostName}`);
+    connectTimer = setTimeout(() => { if (pc === conn && conn.connectionState !== "connected") connectionFailed(); }, CONNECT_TIMEOUT);
+    try {
+      await conn.setRemoteDescription({ type: "offer", sdp: d.sdp });
+      if (pc !== conn) return; // replaced by a newer offer meanwhile
+      // The PC's addresses usually land while the line above is still working, so
+      // collect them only now. Without them this phone has nowhere to connect to.
+      for (const x of pendingCandidates.splice(0)) {
+        if (x.s === session) conn.addIceCandidate(x.c).catch(() => {});
+      }
+      await conn.setLocalDescription(await conn.createAnswer());
+      if (pc !== conn) return;
+      send({ t: "signal", data: { type: "answer", sdp: conn.localDescription.sdp, session } });
+    } catch (err) {
+      console.warn("offer", err);
+      if (pc === conn) connectionFailed();
+    }
+    return;
+  }
+  if (d.type === "candidate") {
+    if (d.session === session && pc?.remoteDescription) pc.addIceCandidate(d.candidate).catch(() => {});
+    else if (d.session >= session) pendingCandidates.push({ s: d.session, c: d.candidate }); // offer still on its way
+  }
+}
+
+const CONNECT_TIMEOUT = 12000;
+
+function connectionFailed() {
+  failures++;
+  closePc();
+  if (failures >= 3 && !everConnected) {
+    showMessage(
+      "Couldn't connect to " + hostName,
+      "Your network and the PC's network are both blocking a direct connection. Try Wi-Fi instead of mobile data, or the other way round. The README explains how to add a relay for networks like this.",
+      true,
+    );
+    return;
+  }
+  setStatus("Reconnecting", "pulse");
+  // Keep asking until a new offer arrives: one lost message must not strand us here.
+  const restart = () => send({ t: "signal", data: { type: "restart" } });
+  restart();
+  restartTimer = setInterval(restart, 7000);
+}
+
+function createPc() {
+  const conn = new RTCPeerConnection({ iceServers, bundlePolicy: "max-bundle" });
+  const mySession = session;
+
+  conn.ontrack = (e) => {
+    // Show frames the moment they're decoded instead of buffering.
+    try { e.receiver.jitterBufferTarget = 0; } catch {}
+    try { e.receiver.playoutDelayHint = 0; } catch {}
+    const stream = new MediaStream([e.track]);
+    if (e.track.kind === "video") {
+      const v = $("#video");
+      v.srcObject = stream;
+      v.play().catch(() => {});
+      v.onplaying = () => setStatus("");
+    } else {
+      try { e.receiver.jitterBufferTarget = 20; } catch {}
+      const a = $("#audio");
+      a.srcObject = stream;
+      a.play().catch(() => toast("Tap anywhere to turn on sound"));
+    }
+  };
+
+  conn.ondatachannel = (e) => {
+    const ch = e.channel;
+    if (ch.label === "input") {
+      ch.binaryType = "arraybuffer";
+      ch.onmessage = onInputMessage;
+      ch.onopen = () => { input = ch; sendState(); };
+      ch.onclose = () => { if (input === ch) input = null; };
+    } else if (ch.label === "ctrl") {
+      ch.onmessage = (ev) => onCtrl(JSON.parse(ev.data));
+      ch.onopen = () => { ctrl = ch; sendQuality(); };
+      ch.onclose = () => { if (ctrl === ch) ctrl = null; };
+    }
+  };
+
+  conn.onicecandidate = (e) => {
+    if (e.candidate?.candidate) send({ t: "signal", data: { type: "candidate", candidate: e.candidate.toJSON(), session: mySession } });
+  };
+
+  conn.onconnectionstatechange = () => {
+    if (conn !== pc) return;
+    const s = conn.connectionState;
+    if (s === "connected") {
+      everConnected = true;
+      failures = 0;
+      clearTimeout(connectTimer);
+      $("#hudDot").className = "dot live";
+      if ($("#video").readyState >= 2) setStatus("");
+    } else if (s === "disconnected") {
+      $("#hudDot").className = "dot warn";
+      setStatus("Connection unstable", "warn");
+    } else if (s === "failed") {
+      $("#hudDot").className = "dot bad";
+      connectionFailed();
+    }
+  };
+  return conn;
+}
+
+function closePc() {
+  clearTimeout(connectTimer);
+  clearInterval(restartTimer);
+  if (pc) {
+    pc.ontrack = pc.onconnectionstatechange = null;
+    pc.close();
+  }
+  pc = input = ctrl = null;
+  pendingCandidates = [];
+  $("#hudDot").className = "dot";
+  $("#video").srcObject = null;
+  $("#audio").srcObject = null;
+  prevStats = null;
+}
+
+function onCtrl(m) {
+  if (m.type === "player") {
+    if (m.hostName) hostName = m.hostName;
+    toast(`You're player ${m.slot} on ${hostName}`);
+  } else if (m.type === "rumble") {
+    rumble(m.large / 255, m.small / 255);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Input
+// ---------------------------------------------------------------------------
+
+const buf = new ArrayBuffer(INPUT_LEN);
+const view = new DataView(buf);
+let seq = 0;
+let touchState = { buttons: 0, lt: 0, rt: 0, lx: 0, ly: 0, rx: 0, ry: 0 };
+let padState = null;
+
+function merged() {
+  if (!padState) return touchState;
+  const t = touchState, g = padState;
+  const pick = (a, b) => (Math.abs(a) >= Math.abs(b) ? a : b);
+  const lt = Math.hypot(t.lx, t.ly) >= Math.hypot(g.lx, g.ly);
+  const rt = Math.hypot(t.rx, t.ry) >= Math.hypot(g.rx, g.ry);
+  return {
+    buttons: t.buttons | g.buttons,
+    lt: Math.max(t.lt, g.lt), rt: Math.max(t.rt, g.rt),
+    lx: lt ? t.lx : g.lx, ly: lt ? t.ly : g.ly,
+    rx: rt ? t.rx : g.rx, ry: rt ? t.ry : g.ry,
+  };
+}
+
+function sendState() {
+  if (!input || input.readyState !== "open") return;
+  if (input.bufferedAmount > 512) return; // never queue stale input
+  const s = merged();
+  view.setUint8(0, PKT.STATE);
+  view.setUint16(1, seq = (seq + 1) & 0xffff, true);
+  view.setUint16(3, s.buttons, true);
+  view.setUint8(5, s.lt);
+  view.setUint8(6, s.rt);
+  view.setInt16(7, s.lx, true);
+  view.setInt16(9, s.ly, true);
+  view.setInt16(11, s.rx, true);
+  view.setInt16(13, s.ry, true);
+  input.send(buf);
+}
+// Full state every 33 ms, so a lost packet is corrected almost immediately.
+setInterval(sendState, 33);
+
+const pad = new TouchPad($("#pad"), {
+  onChange: (s) => { touchState = s; sendState(); },
+  onPress: () => { if (prefs.vibrate) navigator.vibrate?.(8); },
+});
+
+// Physical controller paired to the phone
+let gamepadSeen = false;
+function pollGamepad() {
+  const g = readGamepad();
+  if (g) {
+    if (!gamepadSeen) {
+      gamepadSeen = true;
+      if (playing && !prefs.hideControls) {
+        $("#pad").hidden = true;
+        toast("Controller connected. On-screen controls hidden.");
+      }
+    }
+    const prev = padState;
+    padState = g.state;
+    gamepad = g.pad;
+    if (!prev || Object.keys(padState).some((k) => padState[k] !== prev[k])) sendState();
+  } else if (gamepadSeen) {
+    gamepadSeen = false;
+    padState = null;
+    gamepad = null;
+    if (playing) $("#pad").hidden = prefs.hideControls;
+    sendState();
+  }
+  requestAnimationFrame(pollGamepad);
+}
+let gamepad = null;
+addEventListener("gamepadconnected", () => {});
+requestAnimationFrame(pollGamepad);
+
+// Rumble: real controller if present, otherwise the phone's motor (Android).
+let rumbleTimer = null;
+function rumble(large, small) {
+  const strength = Math.max(large, small * 0.7);
+  if (gamepad?.vibrationActuator) {
+    gamepad.vibrationActuator.playEffect("dual-rumble", {
+      duration: strength ? 1000 : 0, strongMagnitude: large, weakMagnitude: small,
+    }).catch(() => {});
+    return;
+  }
+  if (!prefs.vibrate || !navigator.vibrate) return;
+  clearInterval(rumbleTimer);
+  if (strength < 0.05) { navigator.vibrate(0); return; }
+  const on = Math.round(20 + strength * 60), off = Math.round(60 - strength * 50);
+  const pulse = () => navigator.vibrate(on);
+  pulse();
+  rumbleTimer = setInterval(pulse, on + off);
+  setTimeout(() => clearInterval(rumbleTimer), 2000); // games refresh rumble while it's active
+}
+
+// ---------------------------------------------------------------------------
+// Latency + stats
+// ---------------------------------------------------------------------------
+
+let pingId = 0;
+let inputMs = null;
+const ping = new ArrayBuffer(13);
+const pingView = new DataView(ping);
+
+function onInputMessage(e) {
+  const v = new DataView(e.data);
+  if (v.getUint8(0) !== PKT.PONG) return;
+  const rtt = performance.now() - v.getFloat64(5, true);
+  inputMs = inputMs == null ? rtt : inputMs * 0.7 + rtt * 0.3;
+}
+
+setInterval(() => {
+  if (!input || input.readyState !== "open") return;
+  pingView.setUint8(0, PKT.PING);
+  pingView.setUint32(1, ++pingId, true);
+  pingView.setFloat64(5, performance.now(), true);
+  input.send(ping);
+}, 1000);
+
+let prevStats = null;
+setInterval(async () => {
+  if (!pc || pc.connectionState !== "connected") return;
+  const r = await pc.getStats().catch(() => null);
+  if (!r) return;
+  let v = null;
+  r.forEach((s) => { if (s.type === "inbound-rtp" && s.kind === "video") v = s; });
+  const ms = inputMs != null ? Math.round(inputMs) : null;
+  $("#hudPing").textContent = ms != null ? `${ms} ms` : "– ms";
+  $("#stInput").textContent = ms != null ? `${ms} ms` : "–";
+  if (ms != null && ctrl?.readyState === "open") ctrl.send(JSON.stringify({ type: "latency", ms }));
+  if (!v) return;
+  const fps = Math.round(v.framesPerSecond || 0);
+  $("#hudFps").textContent = `${fps} fps`;
+  $("#stVideo").textContent = v.frameHeight ? `${v.frameHeight}p at ${fps}` : "–";
+  if (prevStats) {
+    const dt = (v.timestamp - prevStats.timestamp) / 1000;
+    if (dt > 0) $("#stRate").textContent = `${(((v.bytesReceived - prevStats.bytesReceived) * 8) / dt / 1e6).toFixed(1)} Mbps`;
+    const emitted = v.jitterBufferEmittedCount - prevStats.jitterBufferEmittedCount;
+    if (emitted > 0) $("#stBuffer").textContent = `${Math.round(((v.jitterBufferDelay - prevStats.jitterBufferDelay) / emitted) * 1000)} ms`;
+    const frames = v.framesDecoded - prevStats.framesDecoded;
+    if (frames > 0) $("#stDecode").textContent = `${((v.totalDecodeTime - prevStats.totalDecodeTime) / frames * 1000).toFixed(1)} ms`;
+  }
+  const codec = v.codecId && r.get(v.codecId);
+  if (codec) $("#stCodec").textContent = codec.mimeType.split("/")[1] + (v.powerEfficientDecoder ? " (hardware)" : "");
+  prevStats = v;
+}, 1000);
+
+// ---------------------------------------------------------------------------
+// Settings sheet
+// ---------------------------------------------------------------------------
+
+function openSheet() { $("#sheet").hidden = false; $("#scrim").hidden = false; pad.reset(); }
+function closeSheet() { $("#sheet").hidden = true; $("#scrim").hidden = true; }
+$("#hudPill").onclick = openSheet;
+$("#sheetClose").onclick = closeSheet;
+$("#scrim").onclick = closeSheet;
+
+function sendQuality() {
+  if (ctrl?.readyState === "open") ctrl.send(JSON.stringify({ type: "quality", value: prefs.quality }));
+}
+const setQuality = segmented($("#qualitySeg"), (v) => { prefs.quality = v; savePrefs(); sendQuality(); });
+setQuality(prefs.quality);
+
+const applyLook = () => {
+  const p = $("#pad");
+  p.style.setProperty("--opacity", prefs.opacity / 100);
+  p.style.setProperty("--scale", prefs.size / 100);
+  requestAnimationFrame(() => pad.layout());
+};
+for (const id of ["opacity", "size"]) {
+  const el = $(`#${id}`);
+  el.value = prefs[id];
+  paintRange(el);
+  el.oninput = () => { prefs[id] = +el.value; paintRange(el); applyLook(); savePrefs(); };
+}
+applyLook();
+
+if (!navigator.vibrate) $("#vibrateRow").hidden = true;
+$("#vibrate").checked = prefs.vibrate;
+$("#vibrate").onchange = (e) => { prefs.vibrate = e.target.checked; savePrefs(); };
+
+$("#fill").checked = prefs.fill;
+document.body.classList.toggle("fill", prefs.fill);
+$("#fill").onchange = (e) => { prefs.fill = e.target.checked; savePrefs(); document.body.classList.toggle("fill", prefs.fill); };
+
+$("#hideCtl").checked = prefs.hideControls;
+$("#hideCtl").onchange = (e) => {
+  prefs.hideControls = e.target.checked;
+  savePrefs();
+  if (playing) { $("#pad").hidden = prefs.hideControls || gamepadSeen; pad.layout(); }
+};
+
+$("#fsBtn").onclick = () => { enterFullscreen(); closeSheet(); };
+$("#leaveBtn").onclick = () => {
+  leaveGame();
+  $("#join").hidden = false;
+};
+
+// Sound needs a tap on some phones.
+document.addEventListener("pointerdown", () => {
+  const a = $("#audio");
+  if (a.srcObject && a.paused) a.play().catch(() => {});
+}, { capture: true });
+
+
+// ---------------------------------------------------------------------------
+// Start
+// ---------------------------------------------------------------------------
+
+if (!room?.secret) {
+  showMessage("Ask for a link", "Open the link or scan the QR code shown on the PC running Couch.");
+} else {
+  $("#name").value = prefs.name;
+  $("#joinTitle").textContent = room.name ? `Play on ${room.name}` : "Play on your PC";
+  if (isIOS && !standalone) $("#iosHint").hidden = false;
+}

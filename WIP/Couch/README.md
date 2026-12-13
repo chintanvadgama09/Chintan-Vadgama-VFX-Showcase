@@ -1,0 +1,116 @@
+# Couch
+
+Your own Steam Link. Share your PC screen, send a link or QR code, and anyone who opens it plays
+on your PC with an on-screen Xbox controller, from the same Wi-Fi or from anywhere on mobile
+data. You don't need an account or an app on the phone, and no server of your own.
+
+```
+             encrypted "here's how to reach me" notes
+ Phone  ◄──────────── public MQTT relays ────────────►  PC host page
+   │                                                         │
+   └─────── video + audio + controls, direct (WebRTC) ───────┘
+                                                             │ localhost
+                                          server.py ──► virtual Xbox controller ──► game
+```
+
+## 1. Put the phone page on GitHub Pages (once)
+
+1. On GitHub, create a public repository named **couch**.
+2. Upload everything inside `web/phone/` to the root of that repo (keep the `css` and `js`
+   folders; `index.html` should sit at the top).
+3. In the repo, open **Settings → Pages**. Under "Build and deployment" pick **Deploy from a
+   branch**, choose `main` and `/ (root)`, and save.
+4. After a minute it's live at `https://chintanvadgama09.github.io/couch/`. That address is
+   already in `config.json`. If your GitHub Pages uses your own domain, it will redirect to
+   `https://chintanart.in/couch/`. That's fine, or put that address in `config.json` instead.
+
+The page has no secrets in it. Your link carries the secret after the `#`, and that part
+is never sent to GitHub or any server.
+
+## 2. Set up the PC (once)
+
+1. Install **Python 3.10+** from python.org. Tick "Add python.exe to PATH".
+2. Double-click **start.bat**. The first run installs what it needs. Accept the ViGEmBus
+   controller driver installer when it pops up. Reboot if it asks.
+3. When Windows Firewall asks, allow Python on **Private networks**.
+4. Set Windows to never sleep while plugged in (Settings → System → Power).
+
+## 3. Play
+
+On the PC (or ask whoever is at home):
+
+1. Double-click **start.bat**. The host page opens.
+2. Click **Share screen**, choose **Entire screen**, turn on **Also share system audio**, and click Share.
+3. Start the game. Keep the Couch tab open; it can sit behind the game.
+
+On your phone, open the **Anywhere** link or scan its QR code, then tap **Join**. Do this once
+and add it to your home screen: it remembers your PC, so next time you just open it.
+
+Your link stays the same every time Couch starts. **Make a new link** cancels the old one.
+
+## When it can't connect over mobile data
+
+Direct connections work on most home and mobile networks, especially where both sides have
+IPv6 (Jio and Airtel usually do). Some carrier networks block every direct path. When that
+happens the phone says "Couldn't connect" and you need a **TURN relay**, which forwards the
+video between you. Options:
+
+- A TURN service's free tier, such as Metered or Cloudflare. You sign up once; your players
+  never need an account.
+- Your own `coturn` on any small VPS.
+
+Add it to `iceServers` in `config.json` next to the STUN entry:
+
+```json
+{ "urls": "turn:your.turn.server:3478", "username": "…", "credential": "…" }
+```
+
+A relay adds some delay, so Couch only uses it when there is no direct path.
+
+## Getting the lowest lag
+
+- Put the PC on **Ethernet**. At home, use **5 GHz Wi-Fi** on the phone.
+- On mobile data, pick **720p** in the phone's settings sheet. It looks nearly as good on a phone screen
+  and holds up far better on a weak signal.
+- Run games in **borderless windowed** mode. Exclusive fullscreen can capture as black.
+- Leave the codec on **Auto** (H.264): it encodes on your GPU. The player list shows "on GPU"
+  when that's working.
+
+Already tuned: video and audio are sent separately so video never waits for audio sync. The
+phone shows frames the moment they're decoded. Video starts at a high bitrate instead of
+ramping up. Controls go over an unordered channel that never resends, with the full state
+sent every 33 ms.
+
+## How the connecting part works
+
+The PC and phone have to swap a few kilobytes of connection details before they can talk
+directly. They do that through free public MQTT brokers (EMQX, HiveMQ, Mosquitto, shiftr.io), four at
+once so one being down doesn't matter. Every message is encrypted (AES-GCM) with a key made
+from your link's secret, on a topic name also derived from it, so the brokers only see random
+bytes. Nothing else ever goes through them: no video, no controls, no account.
+
+To use your own broker, list it under `brokers` in `config.json`. Links then carry it
+automatically.
+
+## Options
+
+```
+start.bat --port 8788      use another port
+start.bat --no-browser     don't open the host page
+start.bat --verbose        log every controller input (for testing)
+```
+
+`config.json` keys: `phoneUrl`, `name` (shown to players), `iceServers`, `brokers`.
+
+## Good to know
+
+- The link only gives control of a virtual Xbox controller, not the mouse or keyboard.
+  Removing a player in the list disconnects them right away.
+- Up to 4 players, each on their own controller. A phone that drops and comes back within
+  30 seconds keeps its controller.
+- Phone controls: double-tap and hold a stick to click it (L3/R3). Fingers can slide between
+  buttons. A Bluetooth controller paired with the phone works too, and its rumble works.
+- Vibration works on Android. iPhones don't let websites vibrate.
+- On iPhone, tap Share, then Add to Home Screen, to get full screen.
+- The PC browser should be Chrome or Edge.
+- If you update the phone files, re-upload `web/phone/` to the GitHub repo.
