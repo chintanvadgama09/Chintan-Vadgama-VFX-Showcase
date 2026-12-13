@@ -1,4 +1,4 @@
-import { $, toast, wsUrl, paintRange, segmented, PKT } from "/phone/js/common.js";
+import { $, toast, wsUrl, paintRange, segmented, PKT, linkCode, hasTurn } from "/phone/js/common.js";
 import { Relay, canUseRelay } from "/phone/js/signal.js";
 
 // ---------------------------------------------------------------------------
@@ -61,6 +61,7 @@ function onServer(m) {
       document.title = `Couch — ${m.hostName}`;
       setDriver(m.driver.ok, m.driver.message);
       renderLinks();
+      onIce(m);
       startRelay(m.token);
       // Controllers were reset on the server; players re-claim theirs.
       for (const p of peers.values()) send({ type: "claim", pid: p.pid, clientId: p.clientId, name: p.name, device: p.device });
@@ -69,6 +70,13 @@ function onServer(m) {
       replaced = true;
       relay?.stop();
       toast("Couch was opened in another tab. This one is now inactive.", 6000);
+      break;
+    case "ice":
+      onIce(m);
+      break;
+    case "turn-failed":
+      $("#relaySave").disabled = false;
+      relayMessage(m.error, true);
       break;
     case "claimed": {
       const pend = pendingClaims.get(m.pid);
@@ -166,8 +174,10 @@ function toPhone(route, pid, msg) {
 const toPeer = (p, msg) => toPhone(p.route, p.pid, msg);
 const signal = (p, data) => toPeer(p, { t: "signal", data });
 
+const joinedMsg = (p) => ({ t: "joined", slot: p.slot, hostName: info?.hostName, iceServers: info?.iceServers || [] });
+
 function welcome(p) {
-  toPeer(p, { t: "joined", slot: p.slot, hostName: info?.hostName, iceServers: info?.iceServers || [] });
+  toPeer(p, joinedMsg(p));
   if (videoTrack) startPeer(p);
   else signal(p, { type: "status", state: "waiting" });
 }
@@ -183,7 +193,7 @@ function onPhone(m, route) {
     case "join":
       if (p) {
         // A repeat (the phone didn't hear us yet). Answer again without starting over.
-        toPeer(p, { t: "joined", slot: p.slot, hostName: info?.hostName, iceServers: info?.iceServers || [] });
+        toPeer(p, joinedMsg(p));
         if (!videoTrack) signal(p, { type: "status", state: "waiting" });
         else if (!p.pc || p.state === "failed") startPeer(p);
       } else if (!pendingClaims.has(m.pid)) {
@@ -236,6 +246,63 @@ setInterval(() => {
 }, 5000);
 
 // ---------------------------------------------------------------------------
+// Mobile data relay (TURN)
+// ---------------------------------------------------------------------------
+
+let relayTest = 0;
+
+function relayMessage(text, bad = false) {
+  $("#relayMsg").hidden = !text;
+  $("#relayMsg").textContent = text || "";
+  $("#relayMsg").classList.toggle("bad", bad);
+}
+
+async function onIce(m) {
+  info.iceServers = m.iceServers;
+  info.relay = m.relay;
+  // Phones already waiting get the new servers too.
+  for (const p of peers.values()) if (p.state !== "connected") toPeer(p, joinedMsg(p));
+  const { status, error, saved } = m.relay;
+  const show = (dot, text) => { $("#relayDot").className = "dot " + dot; $("#relayState").textContent = text; };
+  $("#relaySave").disabled = false;
+  $("#relaySetup").hidden = status === "ready" || status === "checking";
+  $("#relayRemove").hidden = !saved;
+  renderLinks();
+  const run = ++relayTest;
+  if (status === "off") { show("", "Not set up"); relayMessage(""); return; }
+  if (status === "error") { show("bad", "Not working"); relayMessage(error, true); return; }
+  show("warn", "Testing");
+  relayMessage("");
+  if (status === "checking") return;
+  const ok = await testRelay(m.iceServers);
+  if (run !== relayTest) return;
+  show(ok ? "live" : "bad", ok ? "Working" : "Not working");
+  if (ok) relayMessage("Phones on mobile data can connect now.");
+  else relayMessage("The key is fine, but this PC couldn't reach the relay. A VPN or firewall may be blocking it.", true);
+}
+
+/** Really reserves an address on the relay, so "Working" means it works. */
+function testRelay(iceServers) {
+  return new Promise((resolve) => {
+    const pc = new RTCPeerConnection({ iceServers, iceTransportPolicy: "relay" });
+    const done = (ok) => { clearTimeout(timer); pc.onicecandidate = null; pc.close(); resolve(ok); };
+    const timer = setTimeout(() => done(false), 12000);
+    pc.onicecandidate = (e) => { if (e.candidate?.type === "relay") done(true); };
+    pc.createDataChannel("test");
+    pc.setLocalDescription().catch(() => done(false));
+  });
+}
+
+$("#relayForm").onsubmit = (e) => {
+  e.preventDefault();
+  $("#relaySave").disabled = true;
+  relayMessage("Checking with Cloudflare");
+  send({ type: "set-turn", keyId: $("#relayId").value, token: $("#relayToken").value });
+  $("#relayToken").value = "";
+};
+$("#relayRemove").onclick = () => send({ type: "clear-turn" });
+
+// ---------------------------------------------------------------------------
 // Links + QR
 // ---------------------------------------------------------------------------
 
@@ -258,6 +325,7 @@ function renderLinks() {
   const missing = !link || link.missing;
   $("#qr").hidden = missing;
   $("#qrEmpty").hidden = !missing || !link;
+  $("#linkCode").textContent = linkCode(info.token);
   $(".link-row").hidden = missing;
   $("#copyBtn").hidden = missing;
   if (missing) {
@@ -270,7 +338,9 @@ function renderLinks() {
   $("#qr").src = `/qr.svg?u=${encodeURIComponent(link.url)}`;
   if (link.kind === "net") {
     $("#linkNote").textContent = relayUp > 0
-      ? "Works on mobile data and any Wi-Fi. Keep this tab open."
+      ? hasTurn(info.iceServers)
+        ? "Works on mobile data and any Wi-Fi. Keep this tab open."
+        : "Works on most Wi-Fi. For mobile data, set up the relay below."
       : "Waiting for an internet connection. Same-Wi-Fi play still works.";
   } else {
     $("#linkNote").textContent = "For phones on the same Wi-Fi as this PC. Works without internet.";
@@ -282,7 +352,7 @@ $("#copyBtn").onclick = async () => {
   if (!link?.url) return;
   try {
     await navigator.clipboard.writeText(link.url);
-    toast("Link copied");
+    toast(`Link ${linkCode(info.token)} copied`);
   } catch {
     toast(link.url, 6000);
   }
@@ -290,7 +360,7 @@ $("#copyBtn").onclick = async () => {
 
 $("#rotateBtn").onclick = () => {
   send({ type: "rotate" });
-  toast("New link ready. The old one stops working for new players.");
+  toast("New link and QR code ready. The old one no longer works.");
 };
 
 // ---------------------------------------------------------------------------
@@ -496,7 +566,11 @@ async function startPeer(p) {
 
 async function onPeerSignal(p, d) {
   if (!d) return;
-  if (d.type === "restart") { if (videoTrack) startPeer(p); return; }
+  if (d.type === "restart") {
+    if (p.state !== "failed") p.fails++; // the phone gave up before we noticed
+    if (videoTrack) startPeer(p);
+    return;
+  }
   if (!p.pc || d.session !== p.session) return;
   try {
     if (d.type === "answer") {
@@ -609,7 +683,9 @@ function renderPlayers() {
     }
     const bits = [];
     if (!videoTrack) bits.push(`<span>Waiting for you to share</span>`);
-    else if (p.state === "failed") bits.push(`<span class="limited">Couldn't connect${p.fails > 1 ? ". Their network may need a relay (see README)" : ", retrying"}</span>`);
+    else if (p.state !== "connected" && p.fails > 0) {
+      bits.push(`<span class="limited">${hasTurn(info?.iceServers) ? "Couldn't connect, retrying" : "No direct path. Set up the mobile data relay"}</span>`);
+    }
     else if (p.state !== "connected") bits.push(`<span>Connecting${p.route.kind === "net" ? " over the internet" : ""}</span>`);
     else if (p.stats) {
       const s = p.stats;

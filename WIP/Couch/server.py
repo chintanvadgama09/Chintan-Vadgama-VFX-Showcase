@@ -19,6 +19,7 @@ import asyncio
 import ipaddress
 import json
 import logging
+import re
 import secrets
 import socket
 import struct
@@ -28,7 +29,7 @@ import webbrowser
 from pathlib import Path
 from urllib.parse import quote
 
-from aiohttp import WSMsgType, web
+from aiohttp import ClientError, ClientSession, ClientTimeout, WSMsgType, web
 
 try:
     import segno
@@ -38,12 +39,23 @@ except ImportError:
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
 PHONE = WEB / "phone"
-STATE_FILE = ROOT / ".couch_state.json"
+PRIVATE = ROOT / "private"      # secrets live here; .gitignore keeps it out of Git
+STATE_FILE = PRIVATE / "state.json"
+OLD_STATE_FILE = ROOT / ".couch_state.json"
+TURN_FILE = PRIVATE / "turn.json"
 CONFIG_FILE = ROOT / "config.json"
 MAX_PLAYERS = 4
 SLOT_GRACE_SECONDS = 30        # a dropped player keeps their controller this long
 INPUT_STALE_SECONDS = 0.6      # release everything if a player goes quiet
 DEFAULT_ICE = [{"urls": ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"]}]
+
+# Cloudflare TURN: forwards the (still encrypted) stream when networks block a direct path.
+TURN_API = "https://rtc.live.cloudflare.com/v1/turn/keys/{}/credentials/generate-ice-servers"
+TURN_TTL = 48 * 3600
+TURN_REFRESH = 12 * 3600
+TURN_ID_OK = re.compile(r"[A-Za-z0-9_-]{8,128}")
+# One UDP, one TCP, one TLS on 443. Browsers connect slower when given a long list.
+TURN_URLS = (":3478?transport=udp", ":3478?transport=tcp", ":443?transport=tcp")
 
 log = logging.getLogger("couch")
 
@@ -200,8 +212,14 @@ class Couch:
     def __init__(self, args):
         self.args = args
         self.config = load_json(CONFIG_FILE, {})
-        self.token = load_json(STATE_FILE, {}).get("token") or secrets.token_urlsafe(12)
-        self._save_state()
+        state = load_json(STATE_FILE, None) or load_json(OLD_STATE_FILE, {})
+        self.token = state.get("token") or secrets.token_urlsafe(12)
+        if self._save_state():
+            OLD_STATE_FILE.unlink(missing_ok=True)
+        self.turn = load_json(TURN_FILE, {})
+        self.turn_ice: list[dict] = []
+        self.turn_error = ""
+        self.turn_changed = asyncio.Event()
         self.host_ws: web.WebSocketResponse | None = None
         self.lan: dict[int, web.WebSocketResponse] = {}
         self.next_conn = 1
@@ -210,9 +228,12 @@ class Couch:
 
     def _save_state(self):
         try:
+            PRIVATE.mkdir(exist_ok=True)
             STATE_FILE.write_text(json.dumps({"token": self.token}), "utf-8")
-        except OSError:
-            pass
+            return True
+        except OSError as exc:
+            log.warning("Could not save the link, it will change next time: %s", exc)
+            return False
 
     def rotate_token(self):
         self.token = secrets.token_urlsafe(12)
@@ -225,6 +246,79 @@ class Couch:
     @property
     def host_online(self):
         return self.host_ws is not None and not self.host_ws.closed
+
+    # -- mobile data relay (TURN) -------------------------------------------
+    def ice(self):
+        own = self.config.get("iceServers") or DEFAULT_ICE
+        has_own = any("turn" in json.dumps(s.get("urls", "")) for s in own)
+        status = "ready" if has_own or self.turn_ice else "error" if self.turn_error else \
+            "checking" if self.turn.get("keyId") else "off"
+        return {"iceServers": own + self.turn_ice,
+                "relay": {"status": status, "error": self.turn_error, "saved": bool(self.turn.get("keyId"))}}
+
+    async def mint_turn(self, key_id, token):
+        """Trade the long-lived key for short-lived logins that are safe to give to players."""
+        if not TURN_ID_OK.fullmatch(key_id) or not TURN_ID_OK.fullmatch(token):
+            raise ValueError("Those don't look like a key ID and secret. Copy them again.")
+        try:
+            async with ClientSession(timeout=ClientTimeout(total=15)) as http:
+                async with http.post(TURN_API.format(key_id), json={"ttl": TURN_TTL},
+                                     headers={"Authorization": f"Bearer {token}"}) as r:
+                    if r.status in (400, 401, 403, 404):
+                        raise ValueError("Cloudflare didn't accept that key. Check the key ID and secret.")
+                    if r.status >= 300:
+                        raise ConnectionError(f"Cloudflare answered with error {r.status}.")
+                    servers = (await r.json())["iceServers"]
+        except (ClientError, asyncio.TimeoutError) as exc:
+            raise ConnectionError("Couldn't reach Cloudflare. Check this PC's internet.") from exc
+        out = []
+        for s in servers:
+            if s.get("username"):
+                urls = [s["urls"]] if isinstance(s["urls"], str) else s["urls"]
+                out.append({**s, "urls": [u for u in urls if u.endswith(TURN_URLS)] or urls})
+        if not out:
+            raise ConnectionError("Cloudflare sent no relay addresses.")
+        return out
+
+    async def set_turn(self, key_id, token):
+        try:
+            servers = await self.mint_turn(key_id, token)
+            PRIVATE.mkdir(exist_ok=True)
+            TURN_FILE.write_text(json.dumps({"keyId": key_id, "token": token}), "utf-8")
+        except (ValueError, ConnectionError, KeyError, OSError) as exc:
+            # Keep whatever was working before.
+            await self.to_host({"type": "turn-failed", "error": str(exc)})
+            return
+        self.turn, self.turn_ice, self.turn_error = {"keyId": key_id, "token": token}, servers, ""
+        self.turn_changed.set()
+        await self.to_host({"type": "ice", **self.ice()})
+
+    async def clear_turn(self):
+        TURN_FILE.unlink(missing_ok=True)
+        self.turn, self.turn_ice, self.turn_error = {}, [], ""
+        self.turn_changed.set()
+        await self.to_host({"type": "ice", **self.ice()})
+
+    async def keep_turn_fresh(self):
+        while True:
+            wait = TURN_REFRESH
+            turn = self.turn
+            if turn.get("keyId") and not self.turn_changed.is_set():
+                try:
+                    servers, error = await self.mint_turn(turn["keyId"], turn.get("token", "")), ""
+                except Exception as exc:
+                    servers, error, wait = None, str(exc), 60
+                    log.warning("Mobile data relay: %s", exc)
+                if turn is self.turn:
+                    if servers:
+                        self.turn_ice = servers  # on failure the old logins still have hours left
+                    self.turn_error = error
+                    await self.to_host({"type": "ice", **self.ice()})
+            self.turn_changed.clear()
+            try:
+                await asyncio.wait_for(self.turn_changed.wait(), wait)
+            except asyncio.TimeoutError:
+                pass
 
     def info(self):
         port = self.args.port
@@ -251,7 +345,7 @@ class Couch:
             "links": links,
             "lanIps": v4 + v6,
             "driver": DRIVER,
-            "iceServers": self.config.get("iceServers") or DEFAULT_ICE,
+            **self.ice(),
             "brokers": brokers or [],
             "maxPlayers": MAX_PLAYERS,
         }
@@ -434,6 +528,10 @@ async def host_ws(request):
                 pws = couch.lan.get(m.get("conn"))
                 if pws is not None:
                     await pws.close()
+            elif t == "set-turn":
+                asyncio.ensure_future(couch.set_turn(str(m.get("keyId", "")).strip(), str(m.get("token", "")).strip()))
+            elif t == "clear-turn":
+                await couch.clear_turn()
             elif t == "rotate":
                 couch.rotate_token()
                 await send_json(ws, couch.info())
@@ -524,6 +622,7 @@ def main():
             except OSError:
                 pass
         watchdog = asyncio.ensure_future(couch.watchdog())
+        turn_task = asyncio.ensure_future(couch.keep_turn_fresh())
 
         v4, _ = local_addresses()
         print("\n  Couch is running")
@@ -539,6 +638,7 @@ def main():
             await asyncio.Event().wait()
         finally:
             watchdog.cancel()
+            turn_task.cancel()
             for s in couch.slots:
                 if s.pad:
                     s.pad.close()

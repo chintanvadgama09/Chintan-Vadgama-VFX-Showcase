@@ -1,4 +1,4 @@
-import { $, toast, wsUrl, paintRange, segmented, PKT, INPUT_LEN } from "./common.js";
+import { $, toast, wsUrl, paintRange, segmented, PKT, INPUT_LEN, linkCode, hasTurn } from "./common.js";
 import { TouchPad, readGamepad } from "./pad.js";
 import { Relay, canUseRelay, randomId } from "./signal.js";
 
@@ -29,6 +29,12 @@ if (hash.get("r")) {
   // Keep the address bar tidy; the home-screen app remembers the room.
   history.replaceState(null, "", location.pathname + location.search);
 }
+
+// Opening another Couch link in this same tab only changes the part after #, which browsers
+// don't treat as a new page. Reload so the new link is really used.
+addEventListener("hashchange", () => {
+  if (new URLSearchParams(location.hash.slice(1)).get("r")) location.reload();
+});
 
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const standalone = matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches || navigator.standalone;
@@ -174,7 +180,6 @@ let connectTimer = null;
 let restartTimer = null;
 let relaysUp = 0;
 let failures = 0;
-let everConnected = false;
 
 async function startGame() {
   playing = true;
@@ -333,10 +338,12 @@ const CONNECT_TIMEOUT = 12000;
 function connectionFailed() {
   failures++;
   closePc();
-  if (failures >= 3 && !everConnected) {
+  if (failures >= 3) {
     showMessage(
       "Couldn't connect to " + hostName,
-      "Your network and the PC's network are both blocking a direct connection. Try Wi-Fi instead of mobile data, or the other way round. The README explains how to add a relay for networks like this.",
+      hasTurn(iceServers)
+        ? "The PC answered, but the video couldn't get through, even with the relay. Check that the PC still has internet, or try another network."
+        : "The PC answered, but this network blocks a direct path to it, which is common on mobile data. On the PC, open Mobile data relay on the Couch page and set it up once. Or use the PC's Wi-Fi.",
       true,
     );
     return;
@@ -392,7 +399,6 @@ function createPc() {
     if (conn !== pc) return;
     const s = conn.connectionState;
     if (s === "connected") {
-      everConnected = true;
       failures = 0;
       clearTimeout(connectTimer);
       $("#hudDot").className = "dot live";
@@ -647,5 +653,6 @@ if (!room?.secret) {
 } else {
   $("#name").value = prefs.name;
   $("#joinTitle").textContent = room.name ? `Play on ${room.name}` : "Play on your PC";
+  $("#linkHint").textContent = `Link ${linkCode(room.secret)}. The PC shows the same code.`;
   if (isIOS && !standalone) $("#iosHint").hidden = false;
 }

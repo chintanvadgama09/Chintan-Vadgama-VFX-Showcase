@@ -101,6 +101,7 @@
           <div class="link-tabs seg" id="linkTabs" role="group" aria-label="Network"></div>
           <div class="link-row">
             <span class="link-text" id="linkText">Starting…</span>
+            <span class="link-code" id="linkCode" title="The phone shows the same code before joining"></span>
             <button class="icon-btn" id="copyBtn" aria-label="Copy link" title="Copy link">
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="9" height="9" rx="2"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg>
             </button>
@@ -109,6 +110,28 @@
           <button class="btn quiet" id="rotateBtn">Make a new link</button>
         </div>
       </section>
+
+      <details class="relay" id="relay">
+        <summary><span class="dot" id="relayDot"></span><span>Mobile data relay</span><span class="relay-state" id="relayState">Checking</span></summary>
+        <div class="relay-body">
+          <p>Many mobile networks block a direct path to your PC. A relay gets around that by passing the encrypted stream along. Couch only uses it when there is no direct path.</p>
+          <div id="relaySetup">
+            <ol>
+              <li>Open <a href="https://dash.cloudflare.com/?to=/:account/realtime/turn" target="_blank" rel="noopener">Cloudflare TURN Server</a> and sign in, or make an account.</li>
+              <li>Create a TURN key.</li>
+              <li>Paste its key ID and secret here.</li>
+            </ol>
+            <form id="relayForm" autocomplete="off">
+              <input class="field" id="relayId" placeholder="Key ID" aria-label="Key ID" spellcheck="false" required>
+              <input class="field" id="relayToken" type="password" placeholder="Secret (API token)" aria-label="Secret (API token)" autocomplete="off" required>
+              <button class="btn primary" type="submit" id="relaySave">Save and test</button>
+            </form>
+            <p class="link-note">The first 1,000 GB each month is free, then Cloudflare charges $0.05 per GB. The key stays on this PC.</p>
+          </div>
+          <p class="relay-msg" id="relayMsg" hidden></p>
+          <button class="btn quiet" id="relayRemove" hidden>Remove relay</button>
+        </div>
+      </details>
 
       <section class="players">
         <div class="players-head">

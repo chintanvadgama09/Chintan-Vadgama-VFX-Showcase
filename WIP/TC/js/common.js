@@ -49,3 +49,13 @@ export const BTN = {
   LB: 0x0100, RB: 0x0200, GUIDE: 0x0400,
   A: 0x1000, B: 0x2000, X: 0x4000, Y: 0x8000,
 };
+
+/** Short code shown on both the PC and the phone, so you can see whether they use the same
+ *  link. It's a one-way checksum: the link can't be worked out from it. */
+export function linkCode(secret) {
+  let h = 0x811c9dc5;
+  for (const c of String(secret)) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0;
+  return (h % 1679616).toString(36).toUpperCase().padStart(4, "0");
+}
+
+export const hasTurn = (servers) => (servers || []).some((s) => [s.urls].flat().some((x) => /^turns?:/.test(x)));

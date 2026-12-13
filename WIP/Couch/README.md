@@ -52,14 +52,18 @@ Your link stays the same every time Couch starts. **Make a new link** cancels th
 
 Direct connections work on most home and mobile networks, especially where both sides have
 IPv6 (Jio and Airtel usually do). Some carrier networks block every direct path. When that
-happens the phone says "Couldn't connect" and you need a **TURN relay**, which forwards the
-video between you. Options:
+happens the phone says "Couldn't connect" and you need a **relay**, which passes the encrypted
+video along. You set it up once; your players never need an account.
 
-- A TURN service's free tier, such as Metered or Cloudflare. You sign up once; your players
-  never need an account.
-- Your own `coturn` on any small VPS.
+1. On the host page, open **Mobile data relay** (under the QR code).
+2. Follow the link to Cloudflare, create a TURN key, and paste its key ID and secret.
+3. Click **Save and test**. When it says **Working**, mobile data will connect.
 
-Add it to `iceServers` in `config.json` next to the STUN entry:
+The first 1,000 GB a month is free, then Cloudflare charges $0.05 per GB. At 15 Mbps an hour of
+play uses about 7 GB, so lower the bitrate if you play a lot on mobile data.
+
+To use another TURN server, such as your own `coturn`, add it to `iceServers` in `config.json`
+next to the STUN entry. Don't publish `config.json` with a password in it:
 
 ```json
 { "urls": "turn:your.turn.server:3478", "username": "…", "credential": "…" }
@@ -104,6 +108,9 @@ start.bat --verbose        log every controller input (for testing)
 
 ## Good to know
 
+- Your link's secret and the relay key are stored in the `private` folder. `.gitignore` keeps it
+  out of Git. Never upload it.
+- The PC and the phone both show a short link code. If they differ, the phone has an old link.
 - The link only gives control of a virtual Xbox controller, not the mouse or keyboard.
   Removing a player in the list disconnects them right away.
 - Up to 4 players, each on their own controller. A phone that drops and comes back within

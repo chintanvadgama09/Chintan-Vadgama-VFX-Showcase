@@ -1,0 +1,6 @@
+# Your play link's secret and relay key. Never publish these.
+private/
+.couch_state.json
+
+.venv/
+__pycache__/
