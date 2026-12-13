@@ -13,7 +13,12 @@ export const DEFAULT_BROKERS = [
   "wss://broker.emqx.io:8084/mqtt",
   "wss://broker.hivemq.com:8884/mqtt",
   "wss://test.mosquitto.org:8081/mqtt",
+  // Port 443, for networks that block the unusual ports above. Public login, not a secret.
+  "wss://public:public@public.cloud.shiftr.io/mqtt",
 ];
+
+const KEEPALIVE_S = 150;   // long, because a host tab behind a game gets its timers slowed to 1/min
+const PING_MS = 30000;
 
 const te = new TextEncoder();
 const td = new TextDecoder();
@@ -53,7 +58,11 @@ function packet(first, body) {
 
 class Broker {
   constructor(url, { onPublish, onState }) {
-    this.url = url;
+    const u = new URL(url);
+    this.user = decodeURIComponent(u.username);
+    this.pass = decodeURIComponent(u.password);
+    u.username = u.password = "";
+    this.url = u.href;
     this.onPublish = onPublish;
     this.onState = onState;
     this.topics = new Set();
@@ -78,10 +87,11 @@ class Broker {
     ws.binaryType = "arraybuffer";
     ws.onopen = () => {
       const id = "couch-" + Math.random().toString(36).slice(2, 12);
-      const body = concat(mqttString("MQTT"), Uint8Array.of(4, 0x02, 0, 45), mqttString(id));
+      const login = this.user ? [mqttString(this.user), mqttString(this.pass)] : [];
+      const body = concat(mqttString("MQTT"), Uint8Array.of(4, this.user ? 0xc2 : 0x02, 0, KEEPALIVE_S), mqttString(id), ...login);
       ws.send(packet(0x10, body));
     };
-    ws.onmessage = (e) => this.receive(new Uint8Array(e.data));
+    ws.onmessage = (e) => { this.unanswered = 0; this.receive(new Uint8Array(e.data)); };
     ws.onclose = ws.onerror = () => {
       if (this.ws !== ws) return;
       this.ws = null;
@@ -131,7 +141,8 @@ class Broker {
       this.setReady(true);
       for (const [t, p] of this.queue.splice(0)) this.publish(t, p);
       clearInterval(this.pinger);
-      this.pinger = setInterval(() => this.raw(Uint8Array.of(0xc0, 0)), 20000);
+      this.unanswered = 0;
+      this.pinger = setInterval(() => this.ping(), PING_MS);
     } else if (type === 3) { // PUBLISH
       const tlen = (body[0] << 8) | body[1];
       const topic = td.decode(body.subarray(2, 2 + tlen));
@@ -139,6 +150,18 @@ class Broker {
       if ((flags >> 1) & 3) off += 2;
       this.onPublish(topic, body.slice(off));
     }
+  }
+
+  /** A relay that stops answering (PC slept, network changed) looks open for minutes. Drop it. */
+  ping() {
+    if (this.unanswered >= 2) {
+      const dead = this.ws;
+      dead?.onclose?.();
+      try { dead?.close(); } catch {}
+      return;
+    }
+    this.unanswered++;
+    this.raw(Uint8Array.of(0xc0, 0));
   }
 
   raw(bytes) {
@@ -209,10 +232,16 @@ export class Relay {
     this.base = `couch/v1/${room}`;
     const topics = this.role === "host" ? [`${this.base}/p`] : [`${this.base}/h/${this.pid}`, `${this.base}/h/all`];
     for (const url of this.urls) {
-      const b = new Broker(url, {
-        onPublish: (topic, payload) => this.receive(payload),
-        onState: () => this.onStatus?.(this.connected),
-      });
+      let b;
+      try {
+        b = new Broker(url, {
+          onPublish: (topic, payload) => this.receive(payload),
+          onState: () => this.onStatus?.(this.connected),
+        });
+      } catch (err) {
+        console.warn("bad relay address", url, err); // a typo in config.json; use the others
+        continue;
+      }
       topics.forEach((t) => b.subscribe(t));
       this.brokers.push(b);
     }

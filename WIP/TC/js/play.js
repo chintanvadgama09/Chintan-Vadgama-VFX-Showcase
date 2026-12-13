@@ -171,6 +171,8 @@ let playing = false;
 let pendingCandidates = [];
 let iceServers = [];
 let connectTimer = null;
+let restartTimer = null;
+let relaysUp = 0;
 let failures = 0;
 let everConnected = false;
 
@@ -202,6 +204,7 @@ function leaveGame() {
   playing = false;
   clearInterval(joinTimer);
   clearTimeout(connectTimer);
+  clearInterval(restartTimer);
   document.body.classList.remove("playing");
   closePc();
   setTimeout(() => { if (!playing) { route?.close(); route = null; } }, 300);
@@ -225,12 +228,17 @@ function sendJoin() {
     if (!playing || joined) return clearInterval(joinTimer);
     tries++;
     join();
-    if (tries >= 2) setStatus(`Can't reach ${hostName}. Make sure Couch is running there.`, "warn");
+    if (tries < 2) return;
+    // Two different problems: this phone is cut off, or the PC isn't answering.
+    setStatus(relaysUp
+      ? `${hostName} isn't answering. Check that Couch is open there and this is its newest link.`
+      : "This network is blocking Couch. Try mobile data instead of Wi-Fi, or the other way round.", "warn");
   }, 4000);
 }
 
 // Keeps our controller reserved while we wait for the PC to share its screen.
-setInterval(() => { if (playing && joined && !pc) send({ t: "alive" }); }, 8000);
+// Also sent while connecting, so a slow attempt doesn't make the PC forget us.
+setInterval(() => { if (playing && joined && pc?.connectionState !== "connected") send({ t: "alive" }); }, 8000);
 addEventListener("pagehide", () => { if (playing) send({ t: "leave" }); });
 
 const ERRORS = {
@@ -244,9 +252,11 @@ function onHost(m) {
   if (m.pid && m.pid !== pid) return;
   switch (m.t) {
     case "route-up":
+      relaysUp = 1;
       if (!joined) sendJoin();
       break;
     case "route-down":
+      relaysUp = 0;
       if (!pc || pc.connectionState !== "connected") setStatus("Reconnecting", "pulse");
       break;
     case "host-up":
@@ -290,15 +300,26 @@ async function onSignal(d) {
     if (d.session === session && pc) return; // duplicate from another relay
     const early = pendingCandidates.filter((x) => x.s === d.session);
     closePc();
+    pendingCandidates = early;
     session = d.session;
-    pc = createPc();
-    await pc.setRemoteDescription({ type: "offer", sdp: d.sdp });
-    for (const x of early) pc.addIceCandidate(x.c).catch(() => {});
-    await pc.setLocalDescription(await pc.createAnswer());
-    send({ t: "signal", data: { type: "answer", sdp: pc.localDescription.sdp, session } });
+    const conn = pc = createPc();
     setStatus(`Connecting to ${hostName}`);
-    clearTimeout(connectTimer);
-    connectTimer = setTimeout(() => { if (pc && pc.connectionState !== "connected") connectionFailed(); }, 20000);
+    connectTimer = setTimeout(() => { if (pc === conn && conn.connectionState !== "connected") connectionFailed(); }, CONNECT_TIMEOUT);
+    try {
+      await conn.setRemoteDescription({ type: "offer", sdp: d.sdp });
+      if (pc !== conn) return; // replaced by a newer offer meanwhile
+      // The PC's addresses usually land while the line above is still working, so
+      // collect them only now. Without them this phone has nowhere to connect to.
+      for (const x of pendingCandidates.splice(0)) {
+        if (x.s === session) conn.addIceCandidate(x.c).catch(() => {});
+      }
+      await conn.setLocalDescription(await conn.createAnswer());
+      if (pc !== conn) return;
+      send({ t: "signal", data: { type: "answer", sdp: conn.localDescription.sdp, session } });
+    } catch (err) {
+      console.warn("offer", err);
+      if (pc === conn) connectionFailed();
+    }
     return;
   }
   if (d.type === "candidate") {
@@ -306,6 +327,8 @@ async function onSignal(d) {
     else if (d.session >= session) pendingCandidates.push({ s: d.session, c: d.candidate }); // offer still on its way
   }
 }
+
+const CONNECT_TIMEOUT = 12000;
 
 function connectionFailed() {
   failures++;
@@ -319,7 +342,10 @@ function connectionFailed() {
     return;
   }
   setStatus("Reconnecting", "pulse");
-  send({ t: "signal", data: { type: "restart" } });
+  // Keep asking until a new offer arrives: one lost message must not strand us here.
+  const restart = () => send({ t: "signal", data: { type: "restart" } });
+  restart();
+  restartTimer = setInterval(restart, 7000);
 }
 
 function createPc() {
@@ -383,6 +409,8 @@ function createPc() {
 }
 
 function closePc() {
+  clearTimeout(connectTimer);
+  clearInterval(restartTimer);
   if (pc) {
     pc.ontrack = pc.onconnectionstatechange = null;
     pc.close();
