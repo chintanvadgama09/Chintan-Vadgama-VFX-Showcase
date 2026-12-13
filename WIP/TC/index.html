@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#17191e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Couch">
+  <title>Couch</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/play.css">
+</head>
+<body>
+  <video id="video" playsinline autoplay muted disablepictureinpicture></video>
+  <audio id="audio" autoplay></audio>
+
+  <!-- Join -->
+  <section class="screen" id="join">
+    <div class="card">
+      <div class="brand">
+        <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="9" width="26" height="15" rx="7.5" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="11" cy="16.5" r="2.4" fill="currentColor"/><circle cx="21" cy="16.5" r="2.4" fill="currentColor"/></svg>
+        <span class="wordmark">couch</span>
+      </div>
+      <h1 id="joinTitle">Play on this PC</h1>
+      <p class="sub">You'll get an Xbox controller on screen. Hold your phone sideways.</p>
+      <form id="joinForm">
+        <label for="name" class="visually-hidden">Your name</label>
+        <input class="field" id="name" placeholder="Your name" maxlength="24" autocomplete="nickname" enterkeyhint="go">
+        <button class="btn primary lg" type="submit" id="joinBtn">Join</button>
+      </form>
+      <p class="hint" id="iosHint" hidden>For full screen on iPhone: tap Share, then Add to Home Screen, and open Couch from there.</p>
+    </div>
+  </section>
+
+  <!-- Messages (expired link, full, removed) -->
+  <section class="screen" id="message" hidden>
+    <div class="card">
+      <h1 id="msgTitle"></h1>
+      <p class="sub" id="msgText"></p>
+      <button class="btn primary lg" id="msgBtn" hidden>Try again</button>
+    </div>
+  </section>
+
+  <!-- In game -->
+  <div class="status" id="status" hidden><span class="dot" id="statusDot"></span><span id="statusText"></span></div>
+
+  <div class="hud" id="hud" hidden>
+    <button class="hud-pill" id="hudPill" aria-label="Open settings">
+      <span class="dot" id="hudDot"></span>
+      <span id="hudPing">– ms</span>
+      <span class="hud-sep" aria-hidden="true"></span>
+      <span id="hudFps">– fps</span>
+      <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg>
+    </button>
+  </div>
+
+  <div class="pad" id="pad" hidden aria-hidden="true">
+    <div class="sh lt" data-zone="LT">LT</div>
+    <div class="sh lb" data-zone="LB">LB</div>
+    <div class="sh rb" data-zone="RB">RB</div>
+    <div class="sh rt" data-zone="RT">RT</div>
+
+    <div class="stick ls" data-stick="L"><div class="knob"></div></div>
+    <div class="stick rs" data-stick="R"><div class="knob"></div></div>
+
+    <div class="dpad" data-zone="DPAD">
+      <div class="arm up" data-dir="UP"></div>
+      <div class="arm left" data-dir="LEFT"></div>
+      <div class="arm right" data-dir="RIGHT"></div>
+      <div class="arm down" data-dir="DOWN"></div>
+    </div>
+
+    <div class="face">
+      <div class="fb y" data-zone="Y">Y</div>
+      <div class="fb x" data-zone="X">X</div>
+      <div class="fb b" data-zone="B">B</div>
+      <div class="fb a" data-zone="A">A</div>
+    </div>
+
+    <div class="mid">
+      <div class="mb" data-zone="VIEW"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2.5" width="8" height="7" rx="1.5"/><rect x="6" y="6.5" width="8" height="7" rx="1.5"/></svg></div>
+      <div class="mb guide" data-zone="GUIDE"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.8" fill="currentColor"/></svg></div>
+      <div class="mb" data-zone="MENU"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4.5h10M3 8h10M3 11.5h10"/></svg></div>
+    </div>
+  </div>
+
+  <!-- Settings sheet -->
+  <div class="scrim" id="scrim" hidden></div>
+  <aside class="sheet" id="sheet" hidden aria-label="Settings">
+    <div class="sheet-head">
+      <h2 id="sheetTitle">Settings</h2>
+      <button class="icon-btn" id="sheetClose" aria-label="Close settings"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    </div>
+
+    <div class="group">
+      <div class="row col">
+        <span>Video quality</span>
+        <div class="seg" id="qualitySeg">
+          <button data-value="auto">Auto</button>
+          <button data-value="high">1080p</button>
+          <button data-value="medium">720p</button>
+          <button data-value="low">540p</button>
+        </div>
+      </div>
+      <dl class="stats" id="stats">
+        <div><dt>Input</dt><dd id="stInput">–</dd></div>
+        <div><dt>Video</dt><dd id="stVideo">–</dd></div>
+        <div><dt>Bitrate</dt><dd id="stRate">–</dd></div>
+        <div><dt>Buffer</dt><dd id="stBuffer">–</dd></div>
+        <div><dt>Decode</dt><dd id="stDecode">–</dd></div>
+        <div><dt>Codec</dt><dd id="stCodec">–</dd></div>
+      </dl>
+    </div>
+
+    <div class="group">
+      <div class="row">
+        <label for="opacity">Controls visibility</label>
+        <input type="range" id="opacity" min="15" max="100" step="5">
+      </div>
+      <div class="row">
+        <label for="size">Controls size</label>
+        <input type="range" id="size" min="80" max="130" step="5">
+      </div>
+      <div class="row" id="vibrateRow">
+        <label for="vibrate">Vibration</label>
+        <label class="switch"><input type="checkbox" id="vibrate"><span></span></label>
+      </div>
+      <div class="row">
+        <label for="fill">Fill screen (crops the edges)</label>
+        <label class="switch"><input type="checkbox" id="fill"><span></span></label>
+      </div>
+      <div class="row">
+        <label for="hideCtl">Hide on-screen controls</label>
+        <label class="switch"><input type="checkbox" id="hideCtl"><span></span></label>
+      </div>
+      <p class="tip">Double-tap and hold a stick to click it. A Bluetooth controller paired with this phone works too.</p>
+    </div>
+
+    <div class="sheet-foot">
+      <button class="btn" id="fsBtn">Full screen</button>
+      <button class="btn danger" id="leaveBtn">Leave</button>
+    </div>
+  </aside>
+
+  <div class="rotate" id="rotate">
+    <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2"><rect x="15" y="6" width="18" height="32" rx="3"/><path d="M8 30a16 16 0 0 0 14 12m0 0-3-3m3 3-3 3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <p>Turn your phone sideways</p>
+  </div>
+
+  <script type="module" src="js/play.js"></script>
+</body>
+</html>
