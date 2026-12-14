@@ -5,7 +5,7 @@ import { Relay, canUseRelay } from "/phone/js/signal.js";
 // Settings
 // ---------------------------------------------------------------------------
 
-const DEFAULTS = { res: 1080, fps: 60, bitrate: 15, codec: "auto", audio: true, smooth: true, linkKind: "net", pc: false };
+const DEFAULTS = { res: 1080, fps: 60, bitrate: 15, codec: "auto", audio: true, smooth: true, linkKind: "net", pc: false, fast: true };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem("couch.host") || "{}") };
 const save = () => localStorage.setItem("couch.host", JSON.stringify(settings));
 
@@ -43,7 +43,7 @@ const pendingClaims = new Map();  // pid -> { m, route }
 function connect() {
   ws = new WebSocket(wsUrl("/ws/host"));
   ws.binaryType = "arraybuffer";
-  ws.onmessage = (e) => onServer(JSON.parse(e.data));
+  ws.onmessage = (e) => (typeof e.data === "string" ? onServer(JSON.parse(e.data)) : onFastFrame(e.data));
   ws.onclose = () => {
     if (replaced) return;
     setDriver(false, "Couch isn't running on this PC. Start it with start.bat.");
@@ -65,6 +65,9 @@ function onServer(m) {
       renderLinks();
       onIce(m);
       sendPcControl();
+      showFast();
+      fast.sent = "";
+      updateFast();
       startRelay(m.token);
       // Controllers were reset on the server; players re-claim theirs.
       for (const p of peers.values()) send({ type: "claim", pid: p.pid, clientId: p.clientId, name: p.name, device: p.device });
@@ -80,6 +83,9 @@ function onServer(m) {
     case "net":
       info.lanIps = m.lanIps; info.links = m.links; info.ipv6 = m.ipv6;
       showMobile();
+      break;
+    case "fast-state":
+      onFastState(m);
       break;
     case "turn-failed":
       relayBusy(false);
@@ -408,7 +414,9 @@ $("#rotateBtn").onclick = () => {
 // ---------------------------------------------------------------------------
 
 function videoConstraints() {
-  const v = { frameRate: { ideal: settings.fps, max: settings.fps } };
+  // While every player watches fast video, this capture only feeds the preview.
+  const fps = fast.only ? 5 : settings.fps;
+  const v = { frameRate: { ideal: fps, max: fps } };
   if (settings.res > 0) v.height = { max: settings.res };
   return v;
 }
@@ -444,9 +452,11 @@ async function startCapture() {
   $("#previewEmpty").hidden = true;
   $("#previewBar").hidden = false;
   if (settings.audio && !audioTrack) toast("No audio in this share. Pick Entire screen and turn on system audio.", 5000);
+  fast.broken = false;
   updateLive();
   sendPcControl();
   for (const p of peers.values()) startPeer(p);
+  updateFast();
 }
 
 function stopCapture(notify) {
@@ -462,6 +472,7 @@ function stopCapture(notify) {
     closePeer(p);
     if (notify) signal(p, { type: "status", state: "waiting" });
   }
+  updateFast();
   updateLive();
   renderPlayers();
 }
@@ -484,6 +495,7 @@ async function applyCaptureSettings() {
   try { await videoTrack.applyConstraints(videoConstraints()); } catch (err) { console.warn("applyConstraints", err); }
   updateLive();
   for (const p of peers.values()) applySender(p);
+  updateFast();
 }
 
 // ---------------------------------------------------------------------------
@@ -506,6 +518,152 @@ function sendPcControl() {
   send({ type: "pc", ...pcControl() });
   for (const p of peers.values()) tellPc(p);
 }
+
+// ---------------------------------------------------------------------------
+// Fast video: server.py captures and encodes on the GPU, and we pass the frames on.
+// Phones that can't use it (or are behind a relay) stay on the browser's video.
+// ---------------------------------------------------------------------------
+
+const fast = { on: false, sent: "", config: null, kbps: 0, top: 0, only: false, broken: false, holdUntil: 0, calm: 0, calmGoal: 20 };
+const FAST_MIN_KBPS = 2000;
+const PIECE = 16000;            // small enough that control messages slip in between
+
+const fastCeiling = (users) => Math.min(settings.bitrate, ...users.map((p) => CLIENT_QUALITY[p.quality]?.mbps || 99)) * 1000;
+
+function canBeFast(p) {
+  return settings.fast && info?.fast && !fast.broken && p.canFast && !p.fastFailed && p.relayed === false
+    && p.pc?.connectionState === "connected" && p.video?.readyState === "open"
+    && videoTrack?.getSettings().displaySurface === "monitor";
+}
+
+function updateFast() {
+  const users = [];
+  for (const p of peers.values()) {
+    const now = canBeFast(p);
+    if (now) users.push(p);
+    if (now === !!p.fast) continue;
+    p.fast = now;
+    p.waitKey = true;
+    p.hasConfig = false;
+    p.worstMs = 0;
+    p.lagBase = null;
+    if (!now) {
+      p.fastLive = false;
+      if (p.ctrl?.readyState === "open") p.ctrl.send(JSON.stringify({ type: "fast", on: false }));
+      applySender(p);
+    }
+  }
+  if (users.length) {
+    const top = fastCeiling(users);
+    // Over the internet, start gently. It climbs by itself if there's room.
+    if (!fast.on || top > fast.top) fast.kbps = users.every((p) => p.sameNetwork) ? top : Math.min(top, 8000);
+    fast.top = top;
+    fast.kbps = Math.max(Math.min(fast.kbps, top), Math.min(FAST_MIN_KBPS, top));
+    const limit = Math.min(settings.res || 9999, ...users.map((p) => CLIENT_QUALITY[p.quality]?.h || 9999));
+    const msg = JSON.stringify({
+      type: "fast", on: true, screen: pcControl().screen, height: limit === 9999 ? 0 : limit,
+      fps: Math.min(settings.fps, ...users.map((p) => CLIENT_QUALITY[p.quality]?.fps || 999)), kbps: Math.round(fast.kbps),
+    });
+    if (msg !== fast.sent && ws?.readyState === WebSocket.OPEN) { fast.sent = msg; ws.send(msg); }
+    fast.on = true;
+  } else if (fast.on) {
+    fast.on = false;
+    fast.sent = "";
+    fast.config = null;
+    send({ type: "fast", on: false });
+  }
+  restCapture();
+}
+
+/** The browser's own capture costs time the game could use, so slow it down when nobody needs it. */
+function restCapture() {
+  const here = [...peers.values()].filter((p) => p.pc);
+  const only = here.length > 0 && here.every((p) => p.fastLive);
+  if (only === fast.only) return;
+  fast.only = only;
+  videoTrack?.applyConstraints(videoConstraints()).catch(() => {});
+}
+
+function onFastFrame(buf) {
+  const data = new Uint8Array(buf);
+  const kind = data[0];         // 0 decoder setup, 1 full picture, 2 change since the last one
+  if (kind === 0) fast.config = data;
+  for (const p of peers.values()) {
+    if (!p.fast || p.video?.readyState !== "open") continue;
+    if (kind === 0) { p.hasConfig = false; p.waitKey = true; continue; }
+    const queuedMs = (p.video.bufferedAmount * 8) / fast.kbps;
+    p.worstMs = Math.max(p.worstMs || 0, queuedMs);
+    if (queuedMs > 400) { p.waitKey = true; continue; }   // hopelessly behind: skip ahead
+    if (p.waitKey) {
+      if (kind !== 1 || !fast.config) continue;
+      if (!p.hasConfig) { sendPieces(p, fast.config); p.hasConfig = true; }
+      p.waitKey = false;
+    }
+    sendPieces(p, data);
+  }
+}
+
+function sendPieces(p, data) {
+  p.fastBytes = (p.fastBytes || 0) + data.length;
+  try {
+    for (let at = 0; at < data.length; at += PIECE) {
+      const part = data.subarray(at, at + PIECE);
+      const out = new Uint8Array(part.length + 1);
+      out[0] = (at === 0 ? 1 : 0) | (at + PIECE >= data.length ? 2 : 0);
+      out.set(part, 1);
+      p.video.send(out);
+    }
+  } catch { p.waitKey = true; }
+}
+
+function onFastState(m) {
+  fast.state = m;
+  if (m.ok) return;
+  console.warn("fast video", m.error);
+  fast.broken = true;
+  fast.sent = "";
+  updateFast();
+  toast("Fast video isn't working on this PC right now. Using standard video.", 5000);
+}
+
+// Once a second: lower the bitrate when frames pile up on the way, raise it when all is calm.
+setInterval(() => {
+  const users = [...peers.values()].filter((p) => p.fast);
+  if (!users.length) return;
+  let jam = null;
+  for (const p of users) {
+    if (p.travelMs != null) {
+      // The quickest trip so far is this network's normal. Let it drift up slowly.
+      p.lagBase = p.lagBase == null ? p.travelMs : Math.min(p.lagBase + 0.5, p.travelMs);
+    }
+    const late = p.travelMs != null && p.travelMs - p.lagBase > 70;
+    p.jams = p.worstMs > 90 || late ? (p.jams || 0) + 1 : 0;
+    p.worstMs = 0;
+    p.travelMs = null;
+    if (p.jams >= 2) jam = p;
+  }
+  const now = Date.now();
+  if (now < fast.holdUntil) return;
+  if (jam) {
+    fast.calm = 0;
+    fast.calmGoal = Math.min(180, fast.calmGoal * 2);
+    fast.holdUntil = now + 4000;
+    if (fast.kbps <= FAST_MIN_KBPS) { jam.fastFailed = true; }   // the browser's video copes better here
+    else fast.kbps = Math.max(FAST_MIN_KBPS, fast.kbps * 0.65);
+    updateFast();
+  } else if (++fast.calm >= fast.calmGoal && fast.kbps < fastCeiling(users)) {
+    fast.calm = 0;
+    fast.kbps *= 1.35;
+    updateFast();
+  }
+}, 1000);
+
+function showFast() {
+  $("#fast").disabled = !info.fast;
+  $("#fast").checked = settings.fast && info.fast;
+  if (!info.fast) $("#fastHint").textContent = "Needs FFmpeg. Run this once, then restart Couch: winget install Gyan.FFmpeg";
+}
+$("#fast").onchange = () => { settings.fast = $("#fast").checked; fast.broken = false; save(); updateFast(); };
 
 // ---------------------------------------------------------------------------
 // WebRTC
@@ -585,12 +743,20 @@ async function startPeer(p) {
       out.set(b, 1);
       ws.send(out);
     } else if (b[0] === PKT.PING) {
-      b[0] = PKT.PONG;
-      if (p.input.readyState === "open") p.input.send(b);
+      // Our clock goes along, so the phone can tell how old each frame is.
+      const out = new Uint8Array(21);
+      out.set(b.subarray(0, 13));
+      out[0] = PKT.PONG;
+      new DataView(out.buffer).setFloat64(13, Date.now(), true);
+      if (p.input.readyState === "open") p.input.send(out);
     }
   };
 
   p.ctrl = pc.createDataChannel("ctrl");
+  p.video = pc.createDataChannel("video");
+  p.video.onopen = () => updateFast();
+  p.canFast = p.fast = p.fastLive = p.fastFailed = false;
+  p.travelMs = null;
   p.ctrl.onopen = () => {
     p.ctrl.send(JSON.stringify({ type: "player", slot: p.slot, hostName: info?.hostName }));
     tellPc(p);
@@ -598,8 +764,17 @@ async function startPeer(p) {
   };
   p.ctrl.onmessage = (e) => {
     const m = JSON.parse(e.data);
-    if (m.type === "quality" && CLIENT_QUALITY[m.value]) { p.quality = m.value; applySender(p); }
-    else if (m.type === "latency") p.inputMs = m.ms;
+    if (m.type === "quality" && CLIENT_QUALITY[m.value]) { p.quality = m.value; applySender(p); updateFast(); }
+    else if (m.type === "latency") {
+      p.inputMs = m.ms;
+      p.videoMs = Number.isFinite(m.video) ? m.video : null;
+      if (Number.isFinite(m.travel)) p.travelMs = m.travel;
+    } else if (m.type === "fast") {
+      if (m.can !== undefined) p.canFast = m.can === true;
+      if (m.broken) p.fastFailed = true;
+      if (m.live !== undefined) { p.fastLive = m.live === true && !!p.fast; applySender(p); restCapture(); }
+      updateFast();
+    }
     else if (m.type === "text" && settings.pc) send({ type: "text", text: String(m.text).slice(0, 500) });
   };
 
@@ -618,6 +793,7 @@ async function startPeer(p) {
     if (p.state === "connected") p.fails = 0;
     if (p.state === "failed") p.fails++;
     renderPlayers();
+    updateFast();
   };
 
   p.state = "connecting";
@@ -664,6 +840,7 @@ async function applySender(p) {
   const trackH = videoTrack.getSettings().height || 1080;
   const q = p.quality === "auto" && p.relayed ? RELAY_QUALITY : CLIENT_QUALITY[p.quality] || {};
   const enc = params.encodings[0];
+  enc.active = !p.fastLive;
   enc.scaleResolutionDownBy = Math.max(1, trackH / Math.min(trackH, q.h || trackH));
   enc.maxFramerate = Math.min(settings.fps, q.fps || settings.fps);
   enc.maxBitrate = Math.min(settings.bitrate, q.mbps || settings.bitrate) * 1_000_000;
@@ -680,10 +857,12 @@ async function applySender(p) {
 
 function closePeer(p) {
   if (p.pc) { p.pc.onconnectionstatechange = null; p.pc.close(); }
-  p.pc = p.input = p.ctrl = p.videoSender = null;
+  p.pc = p.input = p.ctrl = p.video = p.videoSender = null;
+  p.fast = p.fastLive = p.canFast = false;
   p.state = null;
   p.stats = null;
   p.relayed = undefined;
+  queueMicrotask(updateFast);   // stops the encoder when the last player leaves
 }
 
 // ---------------------------------------------------------------------------
@@ -711,8 +890,10 @@ async function pollStats() {
 
     const st = { route };
     const relayed = route === "Relayed";
+    p.sameNetwork = route === "Same network";
     if (p.relayed !== relayed) {
       p.relayed = relayed;
+      updateFast();
       applySender(p);
       if (p.ctrl?.readyState === "open") p.ctrl.send(JSON.stringify({ type: "path", route }));
     }
@@ -728,6 +909,12 @@ async function pollStats() {
       st.limit = out.qualityLimitationReason && out.qualityLimitationReason !== "none" ? out.qualityLimitationReason : "";
       st.codec = out.codecId && all.get(out.codecId)?.mimeType?.split("/")[1];
     }
+    if (p.fastLive && fast.state?.ok) {
+      const s = fast.state;
+      Object.assign(st, { h: s.height, fps: s.fps, hw: s.encoder !== "libx264", codec: "Fast video", limit: "", mbps: ((p.fastBytes || 0) * 8) / 1e6 });
+    }
+    p.fastBytes = 0;
+    st.videoMs = p.videoMs;
     p.stats = st;
   }
   renderPlayers();
@@ -766,6 +953,7 @@ function renderPlayers() {
       const s = p.stats;
       bits.push(`<span>${s.route}</span>`);
       if (s.rtt != null) bits.push(`<span>${s.rtt} ms</span>`);
+      if (s.videoMs != null) bits.push(`<span title="From this screen to the player's">Video ${Math.round(s.videoMs)} ms</span>`);
       if (s.h) bits.push(`<span>${s.h}p${s.fps || ""}</span>`);
       if (s.mbps != null) bits.push(`<span>${s.mbps.toFixed(1)} Mbps</span>`);
       if (s.codec) bits.push(`<span class="${s.hw ? "hw" : ""}" title="${s.hw ? "Encoded on the GPU" : "Encoded on the CPU"}">${s.codec}${s.hw ? " on GPU" : ""}</span>`);
@@ -796,7 +984,7 @@ bitrate.value = settings.bitrate;
 const showBitrate = () => { $("#bitrateOut").textContent = `${bitrate.value} Mbps`; paintRange(bitrate); };
 showBitrate();
 bitrate.oninput = showBitrate;
-bitrate.onchange = () => { settings.bitrate = +bitrate.value; save(); for (const p of peers.values()) applySender(p); };
+bitrate.onchange = () => { settings.bitrate = +bitrate.value; save(); fast.kbps = settings.bitrate * 1000; applyCaptureSettings(); };
 
 const codec = $("#codec");
 const supported = (RTCRtpSender.getCapabilities?.("video")?.codecs || []).map((c) => c.mimeType.toLowerCase());

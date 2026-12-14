@@ -6,11 +6,11 @@ body {
 }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
-#video {
+#video, #picture {
   position: fixed; inset: 0; width: 100%; height: 100%;
   object-fit: contain; background: #000; pointer-events: none;
 }
-body.fill #video { object-fit: cover; }
+body.fill :is(#video, #picture) { object-fit: cover; }
 
 /* Join + message screens ---------------------------------------------- */
 .screen {
@@ -300,7 +300,21 @@ body.fill #video { object-fit: cover; }
 /* Small phones: keep the top bar clear of the buttons beside it */
 @media (max-width: 800px) {
   .hud { gap: 4px; }
-  .hud-modes button { width: 32px; }
+  .hud-modes button { width: 28px; }
+  .hud-modes svg { width: 17px; height: 17px; }
   .hud-pill { gap: 6px; padding: 0 8px 0 10px; }
-  .hud-sep, #hudFps { display: none; }
+  .hud .hud-sep, #hudFps { display: none; }
+  .hud-pill svg { width: 13px; height: 13px; }
 }
+
+/* Stats on screen ------------------------------------------------------ */
+.hud-num { display: flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hud.no-stats :is(.hud-num, .hud-sep, #hudFps) { display: none; }
+.hud-full {
+  position: fixed; z-index: 4; left: 50%; transform: translateX(-50%); top: calc(max(8px, env(safe-area-inset-top)) + 40px);
+  display: grid; grid-template-columns: repeat(3, auto); gap: 4px 14px; margin: 0; padding: 7px 12px; border-radius: 12px;
+  background: rgb(15 17 21 / .82); color: rgb(236 237 240 / .95); font-size: 11px; line-height: 1.25;
+  pointer-events: none; font-variant-numeric: tabular-nums;
+}
+.hud-full dt { color: rgb(236 237 240 / .6); }
+.hud-full dd { margin: 0; font-weight: 600; white-space: nowrap; }

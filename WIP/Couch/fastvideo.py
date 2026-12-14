@@ -1,0 +1,284 @@
+"""
+Fast video: grabs the shared monitor and encodes it on the GPU with FFmpeg.
+
+A browser's own screen capture adds about 65 ms before a frame even leaves the PC, and often
+encodes on the CPU. This path takes 10 to 20 ms. The frames go to the host page, which passes
+them to phones over the same encrypted connection as the controls. Without FFmpeg, or when
+anything here fails, players simply keep the browser's video.
+
+It only runs while the host page asks for it, which it does only while a whole screen is shared.
+"""
+
+import asyncio
+import ctypes
+import logging
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pcinput
+
+log = logging.getLogger("couch")
+
+WINDOWS = sys.platform == "win32"
+CONFIG, KEY, DELTA = 0, 1, 2
+PACKET = "<Bdd"                # kind, captured at, encoded at (unix milliseconds)
+START_TIMEOUT = 8              # a sleeping laptop GPU needs up to 3 seconds to wake
+MAX_QUEUE = 12                 # frames waiting for the host page before we skip ahead
+
+# Tried in this order. NVIDIA, AMD, then the processor.
+ENCODERS = {
+    "h264_nvenc": "-preset p1 -tune ull -zerolatency 1 -delay 0 -rc cbr",
+    "h264_amf": "-usage ultralowlatency -quality speed -rc cbr",
+    "libx264": "-preset ultrafast -tune zerolatency",
+}
+
+
+def find_ffmpeg():
+    if not WINDOWS:
+        return None
+    links = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Links" / "ffmpeg.exe"
+    return shutil.which("ffmpeg") or (str(links) if links.is_file() else None)
+
+
+# ---------------------------------------------------------------------------
+# Which graphics card drives which monitor. FFmpeg wants it as two numbers.
+# ---------------------------------------------------------------------------
+
+
+class _OutputDesc(ctypes.Structure):
+    _fields_ = [("name", ctypes.c_wchar * 32), ("left", ctypes.c_long), ("top", ctypes.c_long),
+                ("right", ctypes.c_long), ("bottom", ctypes.c_long), ("attached", ctypes.c_int),
+                ("rotation", ctypes.c_int), ("monitor", ctypes.c_void_p)]
+
+
+def _call(obj, index, *args):
+    """Calls method number `index` of a COM object."""
+    table = ctypes.cast(obj, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
+    types = [ctypes.c_uint if isinstance(a, int) else ctypes.c_void_p for a in args]
+    fn = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, *types)(table[index])
+    return fn(obj, *args)
+
+
+def find_output(rect):
+    """(adapter, output) for the monitor at this position, or (0, 0)."""
+    factory = ctypes.c_void_p()
+    iid = (ctypes.c_ubyte * 16).from_buffer_copy(bytes.fromhex("78ae0a77" "6ff2" "ba4d" "a829253c83d1b387"))
+    try:
+        if ctypes.windll.dxgi.CreateDXGIFactory1(ctypes.byref(iid), ctypes.byref(factory)) < 0:
+            return 0, 0
+        for a in range(16):
+            adapter = ctypes.c_void_p()
+            if _call(factory, 7, a, ctypes.byref(adapter)) < 0:
+                break
+            for o in range(16):
+                output = ctypes.c_void_p()
+                if _call(adapter, 7, o, ctypes.byref(output)) < 0:
+                    break
+                d = _OutputDesc()
+                ok = _call(output, 7, ctypes.byref(d)) >= 0
+                _call(output, 2)
+                if ok and d.attached and (d.left, d.top) == tuple(rect[:2]):
+                    _call(adapter, 2)
+                    _call(factory, 2)
+                    return a, o
+            _call(adapter, 2)
+        _call(factory, 2)
+    except (OSError, ValueError) as exc:
+        log.debug("monitor lookup: %s", exc)
+    return 0, 0
+
+
+# ---------------------------------------------------------------------------
+
+
+def fit(width, height, limit):
+    """The picture size for this height limit. Encoders need even numbers."""
+    h = min(height, limit) if limit else height
+    return round(width * h / height / 2) * 2, h // 2 * 2
+
+
+def command(ffmpeg, encoder, cfg, rect, where, base):
+    w, h = fit(rect[2], rect[3], cfg["height"])
+    pixels = "yuv420p" if encoder == "libx264" else "nv12"
+    adapter, output = where
+    # The frame's time is the PC's clock at the moment of capture, so delay can be measured.
+    chain = (f"ddagrab=output_idx={output}:framerate={cfg['fps']}:draw_mouse=1,"
+             f"setpts=(RTCTIME/1000-{base})/1000/TB,"
+             f"hwdownload,format=bgra,scale={w}:{h}:flags=fast_bilinear,format={pixels}")
+    rate = cfg["kbps"]
+    return [
+        ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin",
+        # The same card twice on purpose: with just one, FFmpeg hands the card that drives the
+        # screen to the NVIDIA encoder, which fails on laptops with two cards.
+        "-init_hw_device", f"d3d11va=a:{adapter}", "-init_hw_device", f"d3d11va=b:{adapter}",
+        "-filter_hw_device", "a", "-filter_complex", chain,
+        "-fps_mode", "passthrough", "-enc_time_base", "1:1000",
+        "-c:v", encoder, *ENCODERS[encoder].split(),
+        "-b:v", f"{rate}k", "-maxrate", f"{rate}k",
+        "-bufsize", f"{max(200, rate * 2 // cfg['fps'])}k",      # two frames: no big spikes to wait for
+        "-g", str(cfg["fps"] * 2), "-bf", "0",
+        "-flush_packets", "1", "-f", "flv", "pipe:1",
+    ]
+
+
+class Stream:
+    """One running FFmpeg."""
+
+    def __init__(self, cfg, encoder):
+        self.cfg, self.encoder = cfg, encoder
+        self.proc = None
+        self.stopped = False
+        self.frames = 0
+        self.config = b""
+
+    def stop(self):
+        self.stopped = True
+        if self.proc and self.proc.returncode is None:
+            try:
+                self.proc.kill()
+            except ProcessLookupError:
+                pass
+
+    async def run(self, ffmpeg, on_packet):
+        """Runs until it ends or is stopped. Returns FFmpeg's error text."""
+        rect = pcinput.monitor_rect(self.cfg["screen"])
+        base = int(time.time() * 1000)
+        self.proc = await asyncio.create_subprocess_exec(
+            *command(ffmpeg, self.encoder, self.cfg, rect, find_output(rect), base),
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, limit=1 << 22,
+            creationflags=0x08000000 | 0x80)     # no console window, high priority
+        errors = asyncio.ensure_future(self.proc.stderr.read())
+        if self.stopped:
+            self.stop()
+        try:
+            out = self.proc.stdout
+            await asyncio.wait_for(out.readexactly(13), START_TIMEOUT)
+            while True:
+                head = await asyncio.wait_for(out.readexactly(11), START_TIMEOUT)
+                size = int.from_bytes(head[1:4], "big")
+                stamp = int.from_bytes(head[4:7], "big") | head[7] << 24
+                body = await out.readexactly(size)
+                await out.readexactly(4)
+                if head[0] != 9 or size < 6 or self.stopped:
+                    continue
+                if body[1] == 0:
+                    self.config = body[5:]
+                elif body[1] == 1:
+                    self.frames += 1
+                    kind = KEY if body[0] >> 4 == 1 else DELTA
+                    on_packet(self, kind, struct.pack(PACKET, kind, base + stamp, time.time() * 1000) + body[5:])
+        except (asyncio.IncompleteReadError, asyncio.TimeoutError):
+            pass
+        finally:
+            self.stop()
+            await self.proc.wait()
+        return (await errors).decode("utf-8", "replace").strip()[:400]
+
+
+class FastVideo:
+    def __init__(self, send_bytes, send_state):
+        self.send_bytes = send_bytes      # async (bytes)
+        self.send_state = send_state      # async (dict)
+        self.ffmpeg = find_ffmpeg()
+        self.encoder = None               # the first one that worked on this PC
+        self.cfg = None
+        self.live = None                  # the stream players see
+        self.streams = set()
+        self.queue = asyncio.Queue()
+        self.skipping = False
+        self.sender = None
+
+    @property
+    def available(self):
+        return self.ffmpeg is not None
+
+    @staticmethod
+    def clean(m):
+        num = lambda k, lo, hi, d: max(lo, min(hi, int(m[k]))) if isinstance(m.get(k), (int, float)) else d
+        return {"screen": num("screen", 0, 63, None), "height": num("height", 0, 4320, 1080),
+                "fps": num("fps", 10, 240, 60), "kbps": num("kbps", 500, 80000, 10000)}
+
+    def configure(self, m):
+        """Start, change or (with None) stop."""
+        cfg = self.clean(m) if m and self.available else None
+        if cfg == self.cfg:
+            return
+        self.cfg = cfg
+        if cfg is None:
+            self.stop()
+            return
+        if self.sender is None:
+            self.sender = asyncio.ensure_future(self._send_loop())
+        asyncio.ensure_future(self._keep_running(cfg))
+
+    def stop(self):
+        self.cfg = None
+        self.live = None
+        for s in list(self.streams):
+            s.stop()
+        if self.sender:
+            self.sender.cancel()
+            self.sender = None
+        self.queue = asyncio.Queue()
+
+    async def _keep_running(self, cfg):
+        names = [self.encoder] if self.encoder else list(ENCODERS)
+        tries = 0
+        error = ""
+        while names and self.cfg is cfg:
+            s = Stream(cfg, names[0])
+            self.streams.add(s)
+            began = time.monotonic()
+            try:
+                error = await s.run(self.ffmpeg, self._packet)
+            except OSError as exc:
+                error = str(exc)
+            finally:
+                self.streams.discard(s)
+            if self.cfg is not cfg:
+                return
+            # A game changing the screen mode ends the capture. Start again right away.
+            tries = 0 if time.monotonic() - began > 10 else tries + 1
+            log.info("Fast video stopped (%s), %s", names[0], error or "no details")
+            if s.frames == 0 or tries >= 6:
+                names.pop(0)
+                tries = 0
+            elif tries > 1:
+                await asyncio.sleep(0.5)
+        if self.cfg is cfg:
+            self.stop()
+            await self.send_state({"type": "fast-state", "ok": False, "error": error})
+
+    def _packet(self, stream, kind, data):
+        if stream is not self.live:
+            if stream.cfg is not self.cfg or kind != KEY:
+                return
+            # The new stream's first complete picture: switch to it, without a gap.
+            self.live = stream
+            self.encoder = stream.encoder
+            for s in list(self.streams):
+                if s is not stream:
+                    s.stop()
+            self.skipping = False
+            self.queue.put_nowait(struct.pack(PACKET, CONFIG, 0, 0) + stream.config)
+            w, h = fit(*pcinput.monitor_rect(stream.cfg["screen"])[2:], stream.cfg["height"])
+            log.info("Fast video: %sx%s at %s fps, %s kbps, %s", w, h, stream.cfg["fps"], stream.cfg["kbps"], stream.encoder)
+            asyncio.ensure_future(self.send_state({"type": "fast-state", "ok": True, "encoder": stream.encoder,
+                                                   "width": w, "height": h, **{k: stream.cfg[k] for k in ("fps", "kbps")}}))
+        # Old frames are useless. If the host page falls behind, skip to the next full picture.
+        if self.queue.qsize() > MAX_QUEUE:
+            self.skipping = True
+        if self.skipping and (kind != KEY or self.queue.qsize() > 2):
+            return
+        self.skipping = False
+        self.queue.put_nowait(data)
+
+    async def _send_loop(self):
+        queue = self.queue
+        while True:
+            await self.send_bytes(await queue.get())

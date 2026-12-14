@@ -5,10 +5,11 @@ Run:  python server.py              (opens the host page in your browser)
       python server.py --port 8788 --no-browser
 
 The PC browser captures the screen and streams it peer-to-peer over WebRTC.
-This process does three small jobs:
+This process does four small jobs:
   1. serves the host page (and the phone page, for same-Wi-Fi play),
   2. passes messages between same-Wi-Fi phones and the host page,
-  3. turns player input into virtual Xbox 360 controllers (ViGEmBus on Windows).
+  3. turns player input into virtual Xbox 360 controllers (ViGEmBus on Windows),
+  4. with FFmpeg installed, captures and encodes the screen on the GPU (fastvideo.py).
 
 Phones on other networks never talk to this process: they reach the host page through
 encrypted messages on public relays (see web/phone/js/signal.js), then connect directly.
@@ -31,6 +32,7 @@ from urllib.parse import quote
 
 from aiohttp import ClientError, ClientSession, ClientTimeout, WSMsgType, web
 
+import fastvideo
 import pcinput
 
 try:
@@ -244,6 +246,7 @@ class Couch:
         self.next_conn = 1
         self.slots = [Slot(i) for i in range(1, MAX_PLAYERS + 1)]
         self.pc = pcinput.PcInput()
+        self.fast = fastvideo.FastVideo(self.video_to_host, self.to_host)
         self.loop: asyncio.AbstractEventLoop | None = None
 
     def _save_state(self):
@@ -383,6 +386,7 @@ class Couch:
             "lanIps": v4 + v6,
             "ipv6": bool(v6),
             "driver": DRIVER,
+            "fast": self.fast.available,
             **self.ice(),
             "brokers": brokers or [],
             "maxPlayers": MAX_PLAYERS,
@@ -390,6 +394,13 @@ class Couch:
 
     async def to_host(self, msg):
         await send_json(self.host_ws, msg)
+
+    async def video_to_host(self, data):
+        if self.host_online:
+            try:
+                await self.host_ws.send_bytes(data)
+            except (ConnectionError, RuntimeError):
+                pass
 
     # -- controller slots ---------------------------------------------------
     def claim(self, client_id):
@@ -525,7 +536,11 @@ async def qr_svg(request):
 
 async def host_ws(request):
     couch: Couch = request.app["couch"]
-    if not is_local_request(request):
+    # Only the host page itself. Without this, any website open on this PC could connect here.
+    port = couch.args.port
+    own = {f"localhost:{port}", f"127.0.0.1:{port}", f"[::1]:{port}"}
+    if not is_local_request(request) or request.host not in own or \
+            request.headers.get("Origin") != f"http://{request.host}":
         raise web.HTTPForbidden()
     ws = web.WebSocketResponse(heartbeat=15, max_msg_size=1 << 20)
     await ws.prepare(request)
@@ -535,6 +550,8 @@ async def host_ws(request):
     if old is not None and not old.closed:
         await send_json(old, {"type": "replaced"})
         await old.close()
+
+    couch.fast.configure(None)
 
     # The host page owns the player list. After a reload it has none, so every held
     # controller gets the grace period to be claimed again by a returning phone.
@@ -579,6 +596,8 @@ async def host_ws(request):
             elif t == "pc":
                 screen = m.get("screen")
                 couch.pc.configure(m.get("on") is True, m.get("touch") is True, screen if isinstance(screen, int) else None)
+            elif t == "fast":
+                couch.fast.configure(m if m.get("on") is True else None)
             elif t == "text":
                 couch.pc.on_text(str(m.get("text", "")))
             elif t == "set-turn":
@@ -594,6 +613,7 @@ async def host_ws(request):
         if couch.host_ws is ws:
             couch.host_ws = None
             couch.pc.configure(False, False, None)
+            couch.fast.configure(None)
             for s in couch.slots:
                 if s.pad:
                     s.pad.neutral()
@@ -696,6 +716,7 @@ def main():
             watchdog.cancel()
             turn_task.cancel()
             net_task.cancel()
+            couch.fast.stop()
             for s in couch.slots:
                 if s.pad:
                     s.pad.close()

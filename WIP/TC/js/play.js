@@ -1,6 +1,7 @@
 import { $, toast, wsUrl, paintRange, segmented, PKT, INPUT_LEN, linkCode, hasTurn } from "./common.js";
 import { TouchPad, readGamepad } from "./pad.js";
 import { DrivePad, TiltSteering, TouchScreen, KeyMouse, bindTyping } from "./modes.js";
+import { FastVideo, Clock, canFastVideo } from "./fast.js";
 import { Relay, canUseRelay, randomId } from "./signal.js";
 
 // ---------------------------------------------------------------------------
@@ -9,7 +10,7 @@ import { Relay, canUseRelay, randomId } from "./signal.js";
 
 const prefs = {
   name: "", quality: "auto", opacity: 70, size: 100, vibrate: true, hideControls: false, fill: false,
-  mode: "pad", steer: 90, tilt: false, mouseSpeed: 160,
+  stats: "short", mode: "pad", steer: 90, tilt: false, mouseSpeed: 160,
   ...JSON.parse(localStorage.getItem("couch.play") || "{}"),
 };
 const savePrefs = () => localStorage.setItem("couch.play", JSON.stringify(prefs));
@@ -383,12 +384,14 @@ function createPc() {
     if (ch.label === "input") {
       ch.binaryType = "arraybuffer";
       ch.onmessage = onInputMessage;
-      ch.onopen = () => { input = ch; sendState(); };
+      ch.onopen = () => { input = ch; sendState(); for (let i = 0; i < 5; i++) setTimeout(sendPing, i * 120); };
       ch.onclose = () => { if (input === ch) input = null; };
     } else if (ch.label === "ctrl") {
       ch.onmessage = (ev) => onCtrl(JSON.parse(ev.data));
-      ch.onopen = () => { ctrl = ch; sendQuality(); };
+      ch.onopen = () => { ctrl = ch; sendQuality(); tell({ type: "fast", can: canFastVideo() }); };
       ch.onclose = () => { if (ctrl === ch) ctrl = null; };
+    } else if (ch.label === "video" && canFastVideo()) {
+      fast.attach(ch);
     }
   };
 
@@ -430,6 +433,9 @@ function closePc() {
   $("#video").srcObject = null;
   $("#audio").srcObject = null;
   prevStats = null;
+  fast.stop();
+  $("#picture").hidden = true;
+  clock.reset();
 }
 
 function onCtrl(m) {
@@ -439,8 +445,10 @@ function onCtrl(m) {
   } else if (m.type === "pc") {
     pcAllowed = { on: m.on === true, touch: m.touch === true };
     showMode();
+  } else if (m.type === "fast" && m.on === false) {
+    fast.pause();
   } else if (m.type === "path") {
-    $("#stPath").textContent = m.route === "Relayed" ? "Relay" : "Direct";
+    stats.path = m.route === "Relayed" ? "Relay" : "Direct";
     $("#pathTip").hidden = m.route !== "Relayed";
   } else if (m.type === "rumble") {
     rumble(m.large / 255, m.small / 255);
@@ -498,11 +506,18 @@ function sendPc() {
   else if (prefs.mode === "keys") input.send(keys.packet());
 }
 
+// Whichever picture is showing, for finding where a finger is on the PC's screen.
+const picture = {
+  get videoWidth() { return $("#picture").hidden ? $("#video").videoWidth : $("#picture").width; },
+  get videoHeight() { return $("#picture").hidden ? $("#video").videoHeight : $("#picture").height; },
+  getBoundingClientRect: () => $("#video").getBoundingClientRect(),
+};
+
 const buzz = () => { if (prefs.vibrate) navigator.vibrate?.(8); };
 const onPadState = (s) => { touchState = s; sendState(); };
 const pad = new TouchPad($("#pad"), { onChange: onPadState, onPress: buzz });
 const drive = new DrivePad($("#drive"), { onChange: onPadState, onPress: buzz });
-const touch = new TouchScreen($("#touch"), { video: $("#video"), isFill: () => prefs.fill, onChange: sendPc });
+const touch = new TouchScreen($("#touch"), { video: picture, isFill: () => prefs.fill, onChange: sendPc });
 const keys = new KeyMouse($("#keys"), { onChange: sendPc, onPress: buzz });
 const tilt = new TiltSteering((v) => drive.setTilt(v));
 
@@ -531,6 +546,7 @@ function showMode() {
   for (const [id, on] of Object.entries(show)) $(`#${id}`).hidden = !on;
   keys.active = show.keys;
   if (!show.keys) $("#typebar").hidden = true;
+  applyStats();
   const note = !playing || !ctrl || !pcMode() || show[mode] ? ""
     : !pcAllowed.on ? `This is switched off on ${hostName}. On the Couch page there, turn on "Touch, keyboard and mouse".`
     : `Touch needs the whole screen. On ${hostName}, click Change screen and pick Entire screen.`;
@@ -642,49 +658,124 @@ function onInputMessage(e) {
   if (v.getUint8(0) !== PKT.PONG) return;
   const rtt = performance.now() - v.getFloat64(5, true);
   inputMs = inputMs == null ? rtt : inputMs * 0.7 + rtt * 0.3;
+  if (v.byteLength >= 21) clock.add(rtt, v.getFloat64(13, true), performance.now());
 }
 
-setInterval(() => {
+setInterval(sendPing, 1000);
+function sendPing() {
   if (!input || input.readyState !== "open") return;
   pingView.setUint8(0, PKT.PING);
   pingView.setUint32(1, ++pingId, true);
   pingView.setFloat64(5, performance.now(), true);
   input.send(ping);
-}, 1000);
+}
 
+// Fast video: drawn on a canvas in front of the normal video, which stays as the fallback.
+const clock = new Clock();
+const tell = (msg) => { if (ctrl?.readyState === "open") ctrl.send(JSON.stringify(msg)); };
+const fast = new FastVideo($("#picture"), {
+  clock,
+  onLive(on) {
+    tell({ type: "fast", live: on });
+    if (on) {
+      $("#picture").hidden = false;
+      setStatus("");
+      return;
+    }
+    // Leave the last picture up until the normal video moves again.
+    const done = () => { if (!fast.live) $("#picture").hidden = true; };
+    $("#video").requestVideoFrameCallback?.(done);
+    setTimeout(done, 1500);
+  },
+  onBroken: () => tell({ type: "fast", broken: true }),
+});
+
+// How old the normal video's frames are. Browsers leave out the time the PC's browser took to
+// capture the screen, so the real delay is higher.
+let normalAge = [];
+(function watchVideo() {
+  const v = $("#video");
+  const each = (_now, meta) => {
+    if (meta.captureTime && !fast.live) normalAge.push(performance.now() - meta.captureTime);
+    if (normalAge.length > 200) normalAge = [];
+    v.requestVideoFrameCallback(each);
+  };
+  v.requestVideoFrameCallback?.(each);
+})();
+
+const stats = { path: "–" };
 let prevStats = null;
+let lastPoll = performance.now();
+
 setInterval(async () => {
   if (!pc || pc.connectionState !== "connected") return;
   const r = await pc.getStats().catch(() => null);
   if (!r) return;
   let v = null;
   r.forEach((s) => { if (s.type === "inbound-rtp" && s.kind === "video") v = s; });
-  const ms = inputMs != null ? Math.round(inputMs) : null;
-  $("#hudPing").textContent = ms != null ? `${ms} ms` : "– ms";
-  $("#stInput").textContent = ms != null ? `${ms} ms` : "–";
-  if (ms != null && ctrl?.readyState === "open") ctrl.send(JSON.stringify({ type: "latency", ms }));
-  if (!v) return;
-  const fps = Math.round(v.framesPerSecond || 0);
-  $("#hudFps").textContent = `${fps} fps`;
-  $("#stVideo").textContent = v.frameHeight ? `${v.frameHeight}p at ${fps}` : "–";
-  if (prevStats) {
-    const dt = (v.timestamp - prevStats.timestamp) / 1000;
-    if (dt > 0) $("#stRate").textContent = `${(((v.bytesReceived - prevStats.bytesReceived) * 8) / dt / 1e6).toFixed(1)} Mbps`;
-    const emitted = v.jitterBufferEmittedCount - prevStats.jitterBufferEmittedCount;
-    if (emitted > 0) $("#stBuffer").textContent = `${Math.round(((v.jitterBufferDelay - prevStats.jitterBufferDelay) / emitted) * 1000)} ms`;
-    const frames = v.framesDecoded - prevStats.framesDecoded;
-    if (frames > 0) $("#stDecode").textContent = `${((v.totalDecodeTime - prevStats.totalDecodeTime) / frames * 1000).toFixed(1)} ms`;
+  const now = performance.now();
+  const seconds = (now - lastPoll) / 1000;
+  lastPoll = now;
+  stats.controls = inputMs;
+  const f = fast.take();
+  if (fast.live) {
+    Object.assign(stats, {
+      kind: "Fast", delay: f.total, pc: f.pc, travel: f.travel, phone: f.phone,
+      fps: Math.round(f.frames / seconds), height: $("#picture").height, mbps: (f.bytes * 8) / seconds / 1e6,
+    });
+  } else if (v) {
+    const p = prevStats || {};
+    const per = (sum, count) => (v[count] - p[count] > 0 ? ((v[sum] - p[sum]) / (v[count] - p[count])) * 1000 : 0);
+    const known = normalAge.filter((x) => x >= 0 && x < 5000);
+    Object.assign(stats, {
+      kind: "Standard", pc: null, travel: null,
+      delay: known.length ? known.reduce((a, b) => a + b, 0) / known.length : null,
+      phone: prevStats ? per("jitterBufferDelay", "jitterBufferEmittedCount") + per("totalDecodeTime", "framesDecoded") : null,
+      fps: Math.round(v.framesPerSecond || 0), height: v.frameHeight,
+      mbps: prevStats ? ((v.bytesReceived - p.bytesReceived) * 8) / (v.timestamp - p.timestamp) / 1000 : null,
+    });
   }
-  const codec = v.codecId && r.get(v.codecId);
-  if (codec) $("#stCodec").textContent = codec.mimeType.split("/")[1] + (v.powerEfficientDecoder ? " (hardware)" : "");
+  normalAge = [];
   prevStats = v;
+  tell({ type: "latency", ms: Math.round(inputMs ?? 0), video: stats.delay, travel: fast.live ? f.travel : null });
+  showStats();
 }, 1000);
 
+const ms = (n) => (n == null || !Number.isFinite(n) ? "– ms" : `${Math.round(n)} ms`);
+
+function showStats() {
+  const normal = stats.kind === "Standard";
+  const delay = stats.delay == null ? "– ms" : normal ? `${Math.round(stats.delay)}+ ms` : ms(stats.delay);
+  $("#hudPing").textContent = ms(stats.controls);
+  $("#hudVideo").textContent = delay;
+  $("#hudFps").textContent = `${stats.fps ?? "–"} fps`;
+  const rows = [
+    ["Controls", ms(stats.controls)], ["Video delay", delay], ["Frames", `${stats.fps ?? "–"} fps`],
+    ["On the PC", ms(stats.pc)], ["Travel", ms(stats.travel)], ["On this phone", ms(stats.phone)],
+    ["Picture", stats.height ? `${stats.height}p` : "–"], ["Data", stats.mbps == null ? "–" : `${stats.mbps.toFixed(1)} Mbps`],
+    ["Video", `${stats.kind || "–"}, ${stats.path.toLowerCase()}`],
+  ];
+  const html = rows.map(([k, x]) => `<div><dt>${k}</dt><dd>${x}</dd></div>`).join("");
+  if (prefs.stats === "full") $("#hudFull").innerHTML = html;
+  if ($("#sheet").hidden) return;
+  $("#stats").innerHTML = html;
+  $("#delayTip").textContent = !normal ? "Video delay runs from the PC's screen to this phone's."
+    : !canFastVideo() ? "This browser can't play fast video. Open the Anywhere link in an up-to-date browser."
+    : "Standard video. The real delay is higher, because the time the PC's browser takes to capture the screen can't be measured.";
+}
+
+function applyStats() {
+  $("#hud").classList.toggle("no-stats", prefs.stats === "off");
+  $("#hudFull").hidden = prefs.stats !== "full" || !playing;
+  showStats();
+}
+const markStats = segmented($("#statsSeg"), (v) => { prefs.stats = v; savePrefs(); applyStats(); });
+markStats(prefs.stats);
 // ---------------------------------------------------------------------------
 // Settings sheet
 // ---------------------------------------------------------------------------
 
-function openSheet() { $("#sheet").hidden = false; $("#scrim").hidden = false; resetControls(); }
+function openSheet() { $("#sheet").hidden = false; showStats(); $("#scrim").hidden = false; resetControls(); }
 function closeSheet() { $("#sheet").hidden = true; $("#scrim").hidden = true; }
 $("#hudPill").onclick = openSheet;
 $("#sheetClose").onclick = closeSheet;

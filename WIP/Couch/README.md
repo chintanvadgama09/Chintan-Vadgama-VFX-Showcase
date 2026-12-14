@@ -90,6 +90,15 @@ an account. Pick one on the host page and click **Save and test**:
 At 15 Mbps an hour of play uses about 7 GB. Couch only uses the relay when there's no direct path.
 ## Getting the lowest lag
 
+- **Fast video** captures and encodes the screen on your GPU instead of in the browser, which cuts
+  the video delay roughly in half and keeps 60 fps. It's on by default and needs two things: FFmpeg
+  on the PC (`winget install Gyan.FFmpeg`, then restart Couch) and **Entire screen** shared. Phones
+  behind a relay, phones using the Same Wi-Fi link, and anything that can't keep up get the
+  browser's standard video automatically.
+- **See the delay.** The bar at the top of the phone shows the controls delay and the video delay.
+  In its settings, **Stats on screen** switches between Off, Short and Full. Full splits the video
+  delay into the PC, the network (Travel) and the phone. A "+" means standard video, where the real
+  delay is higher than browsers can measure.
 - **Avoid the relay if you can.** The phone's settings sheet shows **Path**. "Relay" means every
   press and every frame makes a detour, often through another continent. "Direct" over IPv6 is
   several times faster. See the section above.
@@ -97,7 +106,7 @@ At 15 Mbps an hour of play uses about 7 GB. Couch only uses the relay when there
 - On mobile data, pick **720p** in the phone's settings sheet. It looks nearly as good on a phone screen
   and holds up far better on a weak signal.
 - Run games in **borderless windowed** mode. Exclusive fullscreen can capture as black.
-- Leave the codec on **Auto** (H.264): it encodes on your GPU. The player list shows "on GPU"
+- For standard video, leave the codec on **Auto** (H.264): most PCs encode it on the GPU. The player list shows "on GPU"
   when that's working.
 
 Already tuned: video and audio are sent separately so video never waits for audio sync. The
