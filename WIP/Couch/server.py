@@ -598,6 +598,8 @@ async def host_ws(request):
                 couch.pc.configure(m.get("on") is True, m.get("touch") is True, screen if isinstance(screen, int) else None)
             elif t == "fast":
                 couch.fast.configure(m if m.get("on") is True else None)
+            elif t == "fast-key":
+                couch.fast.fresh_picture()
             elif t == "text":
                 couch.pc.on_text(str(m.get("text", "")))
             elif t == "set-turn":

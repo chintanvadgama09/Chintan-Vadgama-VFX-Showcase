@@ -1,7 +1,7 @@
 import { $, toast, wsUrl, paintRange, segmented, PKT, INPUT_LEN, linkCode, hasTurn } from "./common.js";
 import { TouchPad, readGamepad } from "./pad.js";
 import { DrivePad, TiltSteering, TouchScreen, KeyMouse, bindTyping } from "./modes.js";
-import { FastVideo, Clock, canFastVideo } from "./fast.js";
+import { FastVideo, Clock, canFastVideo, canBoxVideo } from "./fast.js";
 import { Relay, canUseRelay, randomId } from "./signal.js";
 
 // ---------------------------------------------------------------------------
@@ -227,7 +227,7 @@ function send(msg) {
 }
 
 function sendJoin() {
-  const join = () => send({ t: "join", name: prefs.name, clientId, device: deviceName() });
+  const join = () => send({ t: "join", name: prefs.name, clientId, device: deviceName(), box: canBoxVideo() });
   join();
   clearInterval(joinTimer);
   let tries = 0;
@@ -309,7 +309,7 @@ async function onSignal(d) {
     closePc();
     pendingCandidates = early;
     session = d.session;
-    const conn = pc = createPc();
+    const conn = pc = createPc(d.box);
     setStatus(`Connecting to ${hostName}`);
     connectTimer = setTimeout(() => { if (pc === conn && conn.connectionState !== "connected") connectionFailed(); }, CONNECT_TIMEOUT);
     try {
@@ -357,11 +357,13 @@ function connectionFailed() {
   restartTimer = setInterval(restart, 7000);
 }
 
-function createPc() {
+function createPc(boxMid) {
   const conn = new RTCPeerConnection({ iceServers, bundlePolicy: "max-bundle" });
   const mySession = session;
+  conn.boxMid = boxMid;
 
   conn.ontrack = (e) => {
+    if (boxMid != null && e.transceiver.mid === boxMid) { fast.attachBox(e.receiver, e.track); return; }
     // Show frames the moment they're decoded instead of buffering.
     try { e.receiver.jitterBufferTarget = 0; } catch {}
     try { e.receiver.playoutDelayHint = 0; } catch {}
@@ -688,6 +690,7 @@ const fast = new FastVideo($("#picture"), {
     setTimeout(done, 1500);
   },
   onBroken: () => tell({ type: "fast", broken: true }),
+  onLost: () => tell({ type: "fast", key: true }),
 });
 
 // How old the normal video's frames are. Browsers leave out the time the PC's browser took to
@@ -712,7 +715,7 @@ setInterval(async () => {
   const r = await pc.getStats().catch(() => null);
   if (!r) return;
   let v = null;
-  r.forEach((s) => { if (s.type === "inbound-rtp" && s.kind === "video") v = s; });
+  r.forEach((s) => { if (s.type === "inbound-rtp" && s.kind === "video" && s.mid !== pc.boxMid) v = s; });
   const now = performance.now();
   const seconds = (now - lastPoll) / 1000;
   lastPoll = now;

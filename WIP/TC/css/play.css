@@ -297,8 +297,8 @@ body.fill :is(#video, #picture) { object-fit: cover; }
   padding: 14px 18px; border-radius: 16px; text-align: center; font-weight: 500;
   background: rgb(23 25 30 / .94); border: 1px solid var(--line);
 }
-/* Small phones: keep the top bar clear of the buttons beside it */
-@media (max-width: 800px) {
+/* Phones: keep the top bar clear of the buttons beside it */
+@media (max-width: 960px) {
   .hud { gap: 4px; }
   .hud-modes button { width: 28px; }
   .hud-modes svg { width: 17px; height: 17px; }

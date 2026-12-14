@@ -88,13 +88,23 @@ an account. Pick one on the host page and click **Save and test**:
 - **Cloudflare**: closer servers, but asks for a card. 1,000 GB a month free, then $0.05 per GB.
 
 At 15 Mbps an hour of play uses about 7 GB. Couch only uses the relay when there's no direct path.
+
 ## Getting the lowest lag
 
 - **Fast video** captures and encodes the screen on your GPU instead of in the browser, which cuts
   the video delay roughly in half and keeps 60 fps. It's on by default and needs two things: FFmpeg
   on the PC (`winget install Gyan.FFmpeg`, then restart Couch) and **Entire screen** shared. Phones
-  behind a relay, phones using the Same Wi-Fi link, and anything that can't keep up get the
-  browser's standard video automatically.
+  using the Same Wi-Fi link, and anything that can't keep up, get the browser's standard video
+  automatically.
+- **Which chip encodes.** Couch tries an Intel graphics chip first, then the processor, and the card
+  that runs the game last, because a busy card also holds up its encoder. If one takes over 35 ms
+  per frame, Couch moves on to the next by itself. The `start.bat` window shows which one is in use.
+- **Over the internet** the video starts at 540p or 720p and sharpens as the connection proves itself.
+  When the signal drops, the picture gets softer before it gets late. Both browsers need to be up
+  to date for this (Chromium 141 or newer).
+- **Look at the game's own frame rate.** Couch can't show more real frames than the game draws, and
+  frame generation adds delay. Keep a laptop plugged in, lower the graphics settings, and turn frame
+  generation off for remote play.
 - **See the delay.** The bar at the top of the phone shows the controls delay and the video delay.
   In its settings, **Stats on screen** switches between Off, Short and Full. Full splits the video
   delay into the PC, the network (Travel) and the phone. A "+" means standard video, where the real

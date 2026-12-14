@@ -255,7 +255,7 @@
   <script type="module">
     // GitHub Pages lets phones reuse saved files for 10 minutes, so after an update they'd show
     // the old page, or a mix. Ask for anything newer first; unchanged files cost almost nothing.
-    const files = ["./", "css/base.css", "css/play.css", "js/play.js", "js/fast.js", "js/modes.js", "js/pad.js", "js/common.js", "js/signal.js"];
+    const files = ["./", "css/base.css", "css/play.css", "js/play.js", "js/fast.js", "js/box-worker.js", "js/modes.js", "js/pad.js", "js/common.js", "js/signal.js"];
     try {
       const signal = AbortSignal.timeout?.(5000);
       const page = location.pathname;

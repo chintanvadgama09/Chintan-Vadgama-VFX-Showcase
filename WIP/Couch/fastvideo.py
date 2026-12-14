@@ -10,6 +10,7 @@ It only runs while the host page asks for it, which it does only while a whole s
 """
 
 import asyncio
+import collections
 import ctypes
 import logging
 import os
@@ -29,13 +30,21 @@ CONFIG, KEY, DELTA = 0, 1, 2
 PACKET = "<Bdd"                # kind, captured at, encoded at (unix milliseconds)
 START_TIMEOUT = 8              # a sleeping laptop GPU needs up to 3 seconds to wake
 MAX_QUEUE = 12                 # frames waiting for the host page before we skip ahead
+SLOW_MS = 35                   # an encoder that takes longer than this is fighting the game
+SLOW_FRAMES = 90
 
-# Tried in this order. NVIDIA, AMD, then the processor.
+# Tried in this order. The card that draws the game comes last, because a game that fills it also
+# holds up its encoder. In tests an Intel chip or the processor took a half to a tenth of the time.
+# A processor with few cores is better left to the game, so there it goes last.
+STRONG_CPU = (os.cpu_count() or 1) >= 12
 ENCODERS = {
+    "h264_qsv": "-preset veryfast -async_depth 1 -low_power 1 -look_ahead 0 -scenario displayremoting",
+    "libx264": "-preset superfast -tune zerolatency",
     "h264_nvenc": "-preset p1 -tune ull -zerolatency 1 -delay 0 -rc cbr",
     "h264_amf": "-usage ultralowlatency -quality speed -rc cbr",
-    "libx264": "-preset ultrafast -tune zerolatency",
 }
+if not STRONG_CPU:
+    ENCODERS["libx264"] = ENCODERS.pop("libx264").replace("superfast", "ultrafast")
 
 
 def find_ffmpeg():
@@ -93,6 +102,26 @@ def find_output(rect):
     return 0, 0
 
 
+def jump_the_queue(pid):
+    """
+    Asks Windows to run FFmpeg's GPU work ahead of the game's. With one card for both, the screen
+    grab otherwise waits for the game's current frame. It's a small copy, and it helps a little:
+    26 to 36 fps in the worst case tested. Not for NVENC, which can hang at this level.
+    """
+    try:
+        kernel, gdi = ctypes.windll.kernel32, ctypes.windll.gdi32
+        kernel.OpenProcess.restype = ctypes.c_void_p
+        process = ctypes.c_void_p(kernel.OpenProcess(0x0600, False, pid))   # query and set information
+        if not process:
+            return False
+        result = gdi.D3DKMTSetProcessSchedulingPriorityClass(process, 5)
+        kernel.CloseHandle(process)
+        return result == 0
+    except (OSError, AttributeError) as exc:
+        log.debug("GPU priority: %s", exc)
+        return False
+
+
 # ---------------------------------------------------------------------------
 
 
@@ -135,6 +164,7 @@ class Stream:
         self.stopped = False
         self.frames = 0
         self.config = b""
+        self.ahead = False                # does its GPU work go ahead of the game's?
 
     def stop(self):
         self.stopped = True
@@ -158,6 +188,8 @@ class Stream:
         try:
             out = self.proc.stdout
             await asyncio.wait_for(out.readexactly(13), START_TIMEOUT)
+            if self.encoder != "h264_nvenc":
+                self.ahead = jump_the_queue(self.proc.pid)       # only works once it's using the GPU
             while True:
                 head = await asyncio.wait_for(out.readexactly(11), START_TIMEOUT)
                 size = int.from_bytes(head[1:4], "big")
@@ -185,7 +217,9 @@ class FastVideo:
         self.send_bytes = send_bytes      # async (bytes)
         self.send_state = send_state      # async (dict)
         self.ffmpeg = find_ffmpeg()
-        self.encoder = None               # the first one that worked on this PC
+        self.encoder = None               # the one in use
+        self.speeds = {}                  # encoder -> its delay, for those that got too slow
+        self.lags = collections.deque(maxlen=SLOW_FRAMES)
         self.cfg = None
         self.live = None                  # the stream players see
         self.streams = set()
@@ -208,6 +242,14 @@ class FastVideo:
         cfg = self.clean(m) if m and self.available else None
         if cfg == self.cfg:
             return
+        self._start(cfg)
+
+    def fresh_picture(self):
+        """A phone lost part of the stream. A new stream starts with a complete picture."""
+        if self.cfg:
+            self._start(dict(self.cfg))
+
+    def _start(self, cfg):
         self.cfg = cfg
         if cfg is None:
             self.stop()
@@ -219,6 +261,8 @@ class FastVideo:
     def stop(self):
         self.cfg = None
         self.live = None
+        self.encoder = None
+        self.speeds.clear()         # next time may be a different game, or plugged in
         for s in list(self.streams):
             s.stop()
         if self.sender:
@@ -227,7 +271,8 @@ class FastVideo:
         self.queue = asyncio.Queue()
 
     async def _keep_running(self, cfg):
-        names = [self.encoder] if self.encoder else list(ENCODERS)
+        rest = [n for n in ENCODERS if n != self.encoder and n not in self.speeds]
+        names = ([self.encoder] if self.encoder else []) + rest
         tries = 0
         error = ""
         while names and self.cfg is cfg:
@@ -246,10 +291,15 @@ class FastVideo:
             tries = 0 if time.monotonic() - began > 10 else tries + 1
             log.info("Fast video stopped (%s), %s", names[0], error or "no details")
             if s.frames == 0 or tries >= 6:
+                self.speeds[names[0]] = float("inf")
                 names.pop(0)
                 tries = 0
             elif tries > 1:
                 await asyncio.sleep(0.5)
+            if not names:
+                # Nothing left to try. A slow encoder still beats none.
+                slow = {n: ms for n, ms in self.speeds.items() if ms != float("inf")}
+                names = sorted(slow, key=slow.get)[:1]
         if self.cfg is cfg:
             self.stop()
             await self.send_state({"type": "fast-state", "ok": False, "error": error})
@@ -261,15 +311,21 @@ class FastVideo:
             # The new stream's first complete picture: switch to it, without a gap.
             self.live = stream
             self.encoder = stream.encoder
+            self.lags.clear()
             for s in list(self.streams):
                 if s is not stream:
                     s.stop()
             self.skipping = False
             self.queue.put_nowait(struct.pack(PACKET, CONFIG, 0, 0) + stream.config)
             w, h = fit(*pcinput.monitor_rect(stream.cfg["screen"])[2:], stream.cfg["height"])
-            log.info("Fast video: %sx%s at %s fps, %s kbps, %s", w, h, stream.cfg["fps"], stream.cfg["kbps"], stream.encoder)
+            log.info("Fast video: %sx%s at %s fps, %s kbps, %s%s", w, h, stream.cfg["fps"], stream.cfg["kbps"],
+                     stream.encoder, ", ahead of the game" if stream.ahead else "")
             asyncio.ensure_future(self.send_state({"type": "fast-state", "ok": True, "encoder": stream.encoder,
                                                    "width": w, "height": h, **{k: stream.cfg[k] for k in ("fps", "kbps")}}))
+        captured, encoded = struct.unpack_from("<dd", data, 1)
+        self.lags.append(encoded - captured)
+        if len(self.lags) == SLOW_FRAMES and sorted(self.lags)[SLOW_FRAMES // 2] > SLOW_MS:
+            self._change_encoder(stream)
         # Old frames are useless. If the host page falls behind, skip to the next full picture.
         if self.queue.qsize() > MAX_QUEUE:
             self.skipping = True
@@ -277,6 +333,19 @@ class FastVideo:
             return
         self.skipping = False
         self.queue.put_nowait(data)
+
+    def _change_encoder(self, stream):
+        """This encoder can't keep up, so try the others. If all are slow, keep the quickest."""
+        delay = sorted(self.lags)[SLOW_FRAMES // 2]
+        self.lags.clear()
+        if len(self.speeds) >= len(ENCODERS):
+            return                        # already tried them all
+        self.speeds[stream.encoder] = delay
+        left = [n for n in ENCODERS if n not in self.speeds]
+        self.encoder = left[0] if left else min(self.speeds, key=self.speeds.get)
+        log.info("Fast video: %s takes %.0f ms, trying %s", stream.encoder, delay, self.encoder)
+        if self.encoder != stream.encoder:
+            self.fresh_picture()
 
     async def _send_loop(self):
         queue = self.queue
