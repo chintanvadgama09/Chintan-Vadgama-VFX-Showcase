@@ -84,13 +84,14 @@ body { min-height: 100%; }
 .link-tabs { align-self: flex-start; }
 .link-tabs:empty { display: none; }
 .link-row {
-  display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 4px 0 14px;
-  border-radius: var(--r-md); background: var(--ink); border: 1px solid var(--line);
+  padding: 10px 14px; border-radius: var(--r-md); background: var(--ink); border: 1px solid var(--line);
 }
-.link-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+/* Always the whole link: without its last part it doesn't lead to this PC. */
+.link-text { display: block; overflow-wrap: anywhere; user-select: all; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.link-text b { color: var(--text); font-weight: 600; }
+.link-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .link-note { margin: 0; color: var(--muted); font-size: 12.5px; }
 .link-note:empty { display: none; }
-#rotateBtn { align-self: flex-start; margin-left: -10px; height: 32px; }
 
 /* Players --------------------------------------------------------------- */
 .players { padding: 4px 4px 0; }
@@ -117,12 +118,6 @@ body { min-height: 100%; }
 .slot-stats { display: flex; flex-wrap: wrap; gap: 4px 10px; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
 .slot-stats .hw { color: var(--live); }
 .slot-stats .limited { color: var(--warn); }
-
-.link-code {
-  flex: none; padding: 2px 7px; border-radius: 6px; background: var(--raised);
-  font-size: 12px; font-weight: 600; letter-spacing: .06em;
-}
-.link-code:empty { display: none; }
 
 /* Relay ----------------------------------------------------------------- */
 .relay { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); }

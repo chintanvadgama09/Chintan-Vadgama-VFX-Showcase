@@ -27,12 +27,14 @@ body.fill :is(#video, #picture) { object-fit: cover; }
 .card form { display: flex; flex-direction: column; gap: 10px; }
 .card .btn.lg { width: 100%; height: 50px; border-radius: var(--r-md); }
 .hint { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+#linkError { color: var(--warn); margin: 0; }
+#linkError:empty { display: none; }
 
 @media (orientation: landscape) and (max-height: 500px) {
   .card { width: min(640px, 100%); display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; align-items: end; }
   .card .brand, .card h1, .card .sub { grid-column: 1; }
-  .card form, .card .hint { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
-  .card .hint { grid-row: 4; }
+  .card form, .card > .hint { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
+  .card > .hint { grid-row: 4; }
   .brand { margin-bottom: 6px; }
 }
 

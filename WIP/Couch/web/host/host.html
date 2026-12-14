@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Couch — host</title>
   <link rel="icon" href="/phone/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/phone/css/base.css">
-  <link rel="stylesheet" href="/static/host.css">
+  <link rel="stylesheet" href="/phone/css/base.css?v=2">
+  <link rel="stylesheet" href="/static/host.css?v=2">
 </head>
 <body>
   <header class="top">
@@ -104,18 +104,18 @@
           <p class="qr-empty" id="qrEmpty" hidden>Put the phone page on GitHub Pages, then add its address to <code>config.json</code> as <code>phoneUrl</code>. The README walks you through it.</p>
         </div>
         <div class="invite-body">
-          <h2>Scan to play</h2>
-          <p class="invite-sub">Anyone with this link gets a controller on this PC.</p>
+          <h2>Scan, or send the link</h2>
+          <p class="invite-sub">It connects by itself when opened. Anyone who has it gets a controller on this PC.</p>
           <div class="link-tabs seg" id="linkTabs" role="group" aria-label="Network"></div>
           <div class="link-row">
             <span class="link-text" id="linkText">Starting…</span>
-            <span class="link-code" id="linkCode" title="The phone shows the same code before joining"></span>
-            <button class="icon-btn" id="copyBtn" aria-label="Copy link" title="Copy link">
-              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="9" height="9" rx="2"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg>
-            </button>
+          </div>
+          <div class="link-actions">
+            <button class="btn primary" id="copyBtn">Copy link</button>
+            <button class="btn" id="shareBtn" hidden>Share</button>
+            <button class="btn quiet" id="rotateBtn">Make a new link</button>
           </div>
           <p class="link-note" id="linkNote"></p>
-          <button class="btn quiet" id="rotateBtn">Make a new link</button>
         </div>
       </section>
 
@@ -161,6 +161,6 @@
     </aside>
   </main>
 
-  <script type="module" src="/static/host.js"></script>
+  <script type="module" src="/static/host.js?v=2"></script>
 </body>
 </html>

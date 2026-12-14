@@ -34,6 +34,13 @@
         <label for="name" class="visually-hidden">Your name</label>
         <input class="field" id="name" placeholder="Your name" maxlength="24" autocomplete="nickname" enterkeyhint="go">
         <button class="btn primary lg" type="submit" id="joinBtn">Join</button>
+        <button class="btn quiet" type="button" id="otherLink">Use another link</button>
+      </form>
+      <form id="linkForm" onsubmit="return false" hidden>
+        <label for="linkField" class="visually-hidden">Link or code from the PC</label>
+        <input class="field" id="linkField" placeholder="Paste the link or type its code" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-describedby="linkError">
+        <button class="btn primary lg" type="submit">Connect</button>
+        <p class="hint" id="linkError" role="alert"></p>
       </form>
       <p class="hint" id="iosHint" hidden>For full screen on iPhone: tap Share, then Add to Home Screen, and open Couch from there.</p>
     </div>

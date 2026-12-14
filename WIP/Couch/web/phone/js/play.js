@@ -20,23 +20,29 @@ if (!clientId) {
   localStorage.setItem("couch.clientId", clientId);
 }
 
-// The link looks like  …/#r=<secret>&n=<PC name>[&b=<relays>]
-// Everything after # stays on the phone: it is never sent to GitHub or any server.
-const hash = new URLSearchParams(location.hash.slice(1));
+/** The part of a link that says which PC: r=<code>&n=<PC name>[&b=<relays>]. Takes a whole link, a
+ *  message with a link in it, or just the code. Null if there's none. */
+function readLink(text) {
+  const part = text.match(/#(\S+)/)?.[1];
+  if (part && new URLSearchParams(part).get("r")) return part;
+  const code = (part || text).trim();
+  return /^[\w-]{12,64}$/.test(code) ? `r=${code}` : null;
+}
+
+// Everything after # stays on the phone: it is never sent to GitHub or any server. It also stays in
+// the address bar, so a bookmark, a copied address or a home-screen icon leads to the same PC.
+const linked = readLink(location.hash);
+const hash = new URLSearchParams(linked || "");
 const saved = JSON.parse(localStorage.getItem("couch.room") || "null");
 const room = hash.get("r")
   ? { secret: hash.get("r"), name: hash.get("n") || "", brokers: (hash.get("b") || "").split(",").filter(Boolean) }
   : saved;
-if (hash.get("r")) {
-  localStorage.setItem("couch.room", JSON.stringify(room));
-  // Keep the address bar tidy; the home-screen app remembers the room.
-  history.replaceState(null, "", location.pathname + location.search);
-}
+if (linked) localStorage.setItem("couch.room", JSON.stringify(room));
 
 // Opening another Couch link in this same tab only changes the part after #, which browsers
 // don't treat as a new page. Reload so the new link is really used.
 addEventListener("hashchange", () => {
-  if (new URLSearchParams(location.hash.slice(1)).get("r")) location.reload();
+  if (readLink(location.hash)) location.reload();
 });
 
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -238,7 +244,7 @@ function sendJoin() {
     if (tries < 2) return;
     // Two different problems: this phone is cut off, or the PC isn't answering.
     setStatus(relaysUp
-      ? `${hostName} isn't answering. Check that Couch is open there and this is its newest link.`
+      ? `${hostName} isn't answering. Check that Couch is open there and shows check code ${linkCode(room.secret)}.`
       : "This network is blocking Couch. Try mobile data instead of Wi-Fi, or the other way round.", "warn");
   }, 4000);
 }
@@ -443,7 +449,7 @@ function closePc() {
 function onCtrl(m) {
   if (m.type === "player") {
     if (m.hostName) hostName = m.hostName;
-    toast(`You're player ${m.slot} on ${hostName}`);
+    toast([`You're player ${m.slot} on ${hostName}`, tapHint].filter(Boolean).join(". "), tapHint ? 6000 : undefined);
   } else if (m.type === "pc") {
     pcAllowed = { on: m.on === true, touch: m.touch === true };
     showMode();
@@ -855,11 +861,59 @@ document.addEventListener("pointerdown", () => {
 // Start
 // ---------------------------------------------------------------------------
 
+function askForLink() {
+  $("#joinForm").hidden = true;
+  $("#linkForm").hidden = false;
+  $("#joinTitle").textContent = "Connect to your PC";
+  $("#linkHint").textContent = "On the PC, press Copy link on the Couch page and send it to this phone. You only need to do this once.";
+}
+$("#otherLink").onclick = () => { askForLink(); $("#linkField").focus(); };
+
+$("#linkForm").onsubmit = (e) => {
+  e.preventDefault();
+  const text = $("#linkField").value.trim();
+  const part = readLink(text);
+  if (part) {
+    if (location.hash === `#${part}`) location.reload();
+    else location.hash = part;               // reloads the page, see above
+    return;
+  }
+  $("#linkError").textContent = /^\w{4}$/.test(text)
+    ? "That's only the check code. You need the whole link, or the long code after #r="
+    : /^https?:|\w\.\w+\//.test(text) ? "That link is missing its code at the end. Press Copy link on the PC to get all of it."
+    : "That isn't a Couch link. Press Copy link on the Couch page on your PC.";
+};
+$("#linkField").oninput = () => { $("#linkError").textContent = ""; };
+$("#linkField").onpaste = () => setTimeout(() => { if (readLink($("#linkField").value)) $("#linkForm").requestSubmit(); });
+
+let tapHint = "";          // full screen and sound only start after a tap
+
+/** Opened from a link: go straight to the PC. */
+function joinFromLink() {
+  // Browsers may load a page before you look at it. Don't take a controller until you do.
+  if (document.visibilityState !== "visible") {
+    document.addEventListener("visibilitychange", joinFromLink, { once: true });
+    return;
+  }
+  startGame();
+  const canFill = document.fullscreenEnabled && !standalone;
+  tapHint = canFill ? "Tap for full screen and sound" : "Tap for sound";
+  const onTap = async () => {
+    if (!playing) return;
+    tapHint = "";
+    unlockAudio();
+    if (canFill) await enterFullscreen();
+    if (!canFill || document.fullscreenElement) document.removeEventListener("pointerup", onTap, true);
+  };
+  document.addEventListener("pointerup", onTap, true);
+}
+
 if (!room?.secret) {
-  showMessage("Ask for a link", "Open the link or scan the QR code shown on the PC running Couch.");
+  askForLink();
 } else {
   $("#name").value = prefs.name;
   $("#joinTitle").textContent = room.name ? `Play on ${room.name}` : "Play on your PC";
-  $("#linkHint").textContent = `Link ${linkCode(room.secret)}. The PC shows the same code.`;
+  $("#linkHint").textContent = `Check code ${linkCode(room.secret)}. The PC shows the same one.`;
   if (isIOS && !standalone) $("#iosHint").hidden = false;
+  if (linked) joinFromLink();
 }

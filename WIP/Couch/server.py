@@ -227,12 +227,18 @@ async def send_json(ws, msg):
 # ---------------------------------------------------------------------------
 
 
+def new_token():
+    """The code in the link. Easy to type on a phone: no capitals, symbols or lookalikes (0/o, 1/l/i).
+    Keep it long. Its checksum is visible on public brokers, so a short one could be guessed."""
+    return "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(16))
+
+
 class Couch:
     def __init__(self, args):
         self.args = args
         self.config = load_json(CONFIG_FILE, {})
         state = load_json(STATE_FILE, None) or load_json(OLD_STATE_FILE, {})
-        self.token = state.get("token") or secrets.token_urlsafe(12)
+        self.token = state.get("token") or new_token()
         if self._save_state():
             OLD_STATE_FILE.unlink(missing_ok=True)
         self.turn = load_json(TURN_FILE, {})
@@ -259,7 +265,7 @@ class Couch:
             return False
 
     def rotate_token(self):
-        self.token = secrets.token_urlsafe(12)
+        self.token = new_token()
         self._save_state()
 
     @property
@@ -495,6 +501,13 @@ def no_cache(resp):
     return resp
 
 
+async def always_check(request, resp):
+    """Browsers guess how long to keep a file when nobody tells them, and then show an old page after
+    an update. Make them ask each time; unchanged files still aren't sent again."""
+    if request.path.startswith(("/phone/", "/static/")):
+        resp.headers.setdefault("Cache-Control", "no-cache")
+
+
 async def index(request):
     if is_local_request(request):
         raise web.HTTPFound("/host")
@@ -672,6 +685,7 @@ def main():
     couch = Couch(args)
     app = web.Application()
     app["couch"] = couch
+    app.on_response_prepare.append(always_check)
     app.router.add_get("/", index)
     app.router.add_get("/host", host_page)
     app.router.add_get("/phone/", phone_page)

@@ -43,10 +43,15 @@ On the PC (or ask whoever is at home):
 2. Click **Share screen**, choose **Entire screen**, turn on **Also share system audio**, and click Share.
 3. Start the game. Keep the Couch tab open; it can sit behind the game.
 
-On your phone, open the **Anywhere** link or scan its QR code, then tap **Join**. Do this once
-and add it to your home screen: it remembers your PC, so next time you just open it.
+Press **Copy link** on the host page and send it to your phone, or scan the QR code. Opening it
+connects straight away. Tap once for full screen and sound. Bookmark it or add it to your home
+screen, and next time you just open that.
 
-Your link stays the same every time Couch starts. **Make a new link** cancels the old one.
+- **No link at hand?** Open the phone page by itself and paste the link, or type the code after `#r=`.
+- The link stays the same every time Couch starts. **Make a new link** cancels the old one, and the
+  new code is easy to type. Each PC has its own link.
+- The code has to be in the link. The address without it is the same for everyone, so it can't know
+  which PC you mean.
 
 ## Control modes
 
@@ -149,7 +154,8 @@ start.bat --verbose        log every controller input (for testing)
 
 - Your link's secret and the relay key are stored in the `private` folder. `.gitignore` keeps it
   out of Git. Never upload it.
-- The PC and the phone both show a short link code. If they differ, the phone has an old link.
+- The PC and the phone both show a 4-character check code. If they differ, the phone has an old
+  link. It can't be used to connect.
 - The link only gives control of a virtual Xbox controller, unless you turn on **Touch, keyboard
   and mouse**. Removing a player in the list disconnects them right away.
 - Up to 4 players, each on their own controller. A phone that drops and comes back within

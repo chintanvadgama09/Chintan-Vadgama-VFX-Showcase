@@ -370,16 +370,18 @@ function renderLinks() {
   const missing = !link || link.missing;
   $("#qr").hidden = missing;
   $("#qrEmpty").hidden = !missing || !link;
-  $("#linkCode").textContent = linkCode(info.token);
   $(".link-row").hidden = missing;
   $("#copyBtn").hidden = missing;
+  $("#shareBtn").hidden = missing || !navigator.share;
   if (missing) {
     $("#qr").removeAttribute("src");
     $("#linkNote").textContent = link ? "" : "No network found. Connect this PC to Wi-Fi or Ethernet.";
     return;
   }
-  $("#linkText").textContent = link.url.replace(/^https?:\/\//, "").replace(/#.*/, "");
-  $("#linkText").title = link.url;
+  const [before, after] = link.url.split(info.token);
+  const code = document.createElement("b");
+  code.textContent = info.token;
+  $("#linkText").replaceChildren(before, code, after ?? "");
   $("#qr").src = `/qr.svg?u=${encodeURIComponent(link.url)}`;
   if (link.kind === "net") {
     $("#linkNote").textContent = relayUp > 0
@@ -392,6 +394,7 @@ function renderLinks() {
   } else {
     $("#linkNote").textContent = "For phones on the same Wi-Fi as this PC. Works without internet.";
   }
+  $("#linkNote").textContent += ` Check code ${linkCode(info.token)}: a phone with a different one has an old link.`;
 }
 
 $("#copyBtn").onclick = async () => {
@@ -399,10 +402,14 @@ $("#copyBtn").onclick = async () => {
   if (!link?.url) return;
   try {
     await navigator.clipboard.writeText(link.url);
-    toast(`Link ${linkCode(info.token)} copied`);
+    toast("Link copied. Send it to your phone or a friend.");
   } catch {
     toast(link.url, 6000);
   }
+};
+$("#shareBtn").onclick = () => {
+  const link = info?.links.find((l) => l.kind === settings.linkKind);
+  if (link?.url) navigator.share({ title: "Couch", text: `Play on ${info.hostName}`, url: link.url }).catch(() => {});
 };
 
 $("#rotateBtn").onclick = () => {
