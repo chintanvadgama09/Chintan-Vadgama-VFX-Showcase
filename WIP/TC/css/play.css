@@ -11,6 +11,9 @@ body {
   object-fit: contain; background: #000; pointer-events: none;
 }
 body.fill :is(#video, #picture) { object-fit: cover; }
+/* In the Android app, the app draws the video under this page. */
+html.app body { background: transparent; }
+html.app :is(#video, #picture, #audio) { display: none; }
 
 /* Join + message screens ---------------------------------------------- */
 .screen {

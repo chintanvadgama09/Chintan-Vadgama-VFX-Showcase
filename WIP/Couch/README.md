@@ -129,6 +129,40 @@ phone shows frames the moment they're decoded. Video starts at a high bitrate in
 ramping up. Controls go over an unordered channel that never resends, with the full state
 sent every 33 ms.
 
+## The Android app (fastest video)
+
+Couch for Android takes the video over Couch's own connection instead of the browser's (WebRTC),
+and shows each frame the moment the phone's hardware decoder finishes it. The controls are the
+same page you know, drawn on top of the video.
+
+**Install:** on the host page, pick **Android app** under the QR code and scan it with the phone
+(on the same Wi-Fi as the PC). Android asks once to allow installing from the browser. Open
+Couch and paste your play link, or share the link to Couch from any app.
+
+**For now:** it plays on the same Wi-Fi only, without game sound, and the video isn't encrypted
+yet. Only a phone with your link can join or press anything: every packet is signed with a key
+made from the link.
+
+What it does about delay:
+- Every frame travels with spare repair pieces. A lost packet costs nothing; the phone rebuilds it
+  instead of waiting for it again. The share follows the loss it measures.
+- Packets are spread over a few milliseconds instead of sent in one burst, which phones and Wi-Fi
+  routers would partly drop.
+- The phone reports ten times a second. The bitrate drops the moment delay builds up on the way,
+  and climbs back when all is calm.
+- If the phone's decoder can't keep up, the PC sends a smaller picture (1080p, 720p, 540p, then
+  30 fps) instead of letting frames pile up, and remembers it for that phone.
+- The host page's player list shows each app player's delay, frame rate and bitrate.
+
+If the app keeps saying it can't find the PC, allow Python through Windows Firewall for private
+networks (Windows asks the first time Couch starts). The app uses UDP on the same port as the
+page (8787).
+
+**Building it** (only to change the app; the built one is in `app/Couch.apk`): install JDK 17 and
+the Android SDK with `platforms;android-36` and `build-tools;37.0.0`, then run
+`python android\build.py`. The first build makes a signing key in `private/android.keystore`.
+Keep it: phones only accept an update signed with the same key.
+
 ## How the connecting part works
 
 The PC and phone have to swap a few kilobytes of connection details before they can talk
@@ -148,7 +182,8 @@ start.bat --no-browser     don't open the host page
 start.bat --verbose        log every controller input (for testing)
 ```
 
-`config.json` keys: `phoneUrl`, `name` (shown to players), `iceServers`, `brokers`.
+`config.json` keys: `phoneUrl`, `name` (shown to players), `iceServers`, `brokers`, `appMaxMbps`
+(the Android app's top bitrate, 20 by default).
 
 ## Good to know
 

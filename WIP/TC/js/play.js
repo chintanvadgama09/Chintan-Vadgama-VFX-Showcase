@@ -45,6 +45,11 @@ addEventListener("hashchange", () => {
   if (readLink(location.hash)) location.reload();
 });
 
+// Inside the Couch app for Android, which draws the video itself and keeps its own connection to
+// the PC. This page then only does the controls and menus, on top of the video.
+const inApp = typeof window.CouchApp === "object";
+if (inApp) document.documentElement.classList.add("app");
+
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const standalone = matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches || navigator.standalone;
 
@@ -95,6 +100,7 @@ $("#joinForm").onsubmit = (e) => {
 };
 
 async function enterFullscreen() {
+  if (inApp) return;               // the app is always full screen
   const el = document.documentElement;
   try {
     if (!document.fullscreenElement && el.requestFullscreen) await el.requestFullscreen({ navigationUI: "hide" });
@@ -104,6 +110,7 @@ async function enterFullscreen() {
 }
 
 function unlockAudio() {
+  if (inApp) return;
   const a = $("#audio");
   a.muted = false;
   a.play().catch(() => {});
@@ -201,6 +208,7 @@ async function startGame() {
   showMode();
   keepAwake();
   setStatus(`Looking for ${hostName}`);
+  if (inApp) { startInApp(); return; }
 
   const local = await servedByCouch();
   if (!local && !canUseRelay()) {
@@ -214,6 +222,7 @@ async function startGame() {
 
 function leaveGame() {
   if (playing) send({ t: "leave" });
+  if (playing && inApp) CouchApp.leave();
   playing = false;
   clearInterval(joinTimer);
   clearTimeout(connectTimer);
@@ -516,9 +525,9 @@ function sendPc() {
 
 // Whichever picture is showing, for finding where a finger is on the PC's screen.
 const picture = {
-  get videoWidth() { return $("#picture").hidden ? $("#video").videoWidth : $("#picture").width; },
-  get videoHeight() { return $("#picture").hidden ? $("#video").videoHeight : $("#picture").height; },
-  getBoundingClientRect: () => $("#video").getBoundingClientRect(),
+  get videoWidth() { return inApp ? appVideo.w : $("#picture").hidden ? $("#video").videoWidth : $("#picture").width; },
+  get videoHeight() { return inApp ? appVideo.h : $("#picture").hidden ? $("#video").videoHeight : $("#picture").height; },
+  getBoundingClientRect: () => (inApp ? new DOMRect(0, 0, innerWidth, innerHeight) : $("#video").getBoundingClientRect()),
 };
 
 const buzz = () => { if (prefs.vibrate) navigator.vibrate?.(8); };
@@ -671,7 +680,7 @@ function onInputMessage(e) {
 
 setInterval(sendPing, 1000);
 function sendPing() {
-  if (!input || input.readyState !== "open") return;
+  if (inApp || !input || input.readyState !== "open") return;     // the app measures this itself
   pingView.setUint8(0, PKT.PING);
   pingView.setUint32(1, ++pingId, true);
   pingView.setFloat64(5, performance.now(), true);
@@ -835,7 +844,12 @@ $("#vibrate").onchange = (e) => { prefs.vibrate = e.target.checked; savePrefs();
 
 $("#fill").checked = prefs.fill;
 document.body.classList.toggle("fill", prefs.fill);
-$("#fill").onchange = (e) => { prefs.fill = e.target.checked; savePrefs(); document.body.classList.toggle("fill", prefs.fill); };
+$("#fill").onchange = (e) => {
+  prefs.fill = e.target.checked;
+  savePrefs();
+  document.body.classList.toggle("fill", prefs.fill);
+  if (inApp) CouchApp.setFill(prefs.fill);
+};
 
 $("#hideCtl").checked = prefs.hideControls;
 $("#hideCtl").onchange = (e) => {
@@ -856,6 +870,98 @@ document.addEventListener("pointerdown", () => {
   if (a.srcObject && a.paused) a.play().catch(() => {});
 }, { capture: true });
 
+
+// ---------------------------------------------------------------------------
+// In the Android app
+// ---------------------------------------------------------------------------
+
+const appVideo = { w: 0, h: 0 };
+// Stand-ins for the WebRTC channels: the app sends these to the PC over its own connection.
+const appInput = {
+  readyState: "open",
+  bufferedAmount: 0,
+  send(buf) {
+    let s = "";
+    for (const x of new Uint8Array(buf)) s += String.fromCharCode(x);
+    CouchApp.input(btoa(s));
+  },
+};
+const appCtrl = { readyState: "open", send: (text) => CouchApp.ctrl(text) };
+
+function startInApp() {
+  CouchApp.setFill(!!prefs.fill);
+  CouchApp.connect(JSON.stringify({ secret: room.secret, name: prefs.name, clientId, device: deviceName() }));
+}
+
+const APP_STATES = {
+  looking: () => [`Looking for ${hostName}`, "pulse"],
+  notfound: () => [`Can't find ${hostName} on this network. For now the app needs the same Wi-Fi as the PC. Check that Couch is running there and shows check code ${linkCode(room.secret)}.`, "warn"],
+  lost: () => ["Reconnecting", "pulse"],
+  paused: () => ["Paused", "warn"],
+};
+
+/** Messages from the app. */
+window.couchApp = {
+  on(e) {
+    if (e.t === "stats") { appStats(e.stats); return; }
+    if (!playing) return;
+    if (e.t === "state") {
+      if (e.state === "live") {
+        input = appInput;
+        ctrl = appCtrl;
+        $("#hudDot").className = "dot live";
+        sendState();
+        sendQuality();
+      } else if (e.state === "full") {
+        showMessage(...ERRORS.full());
+      } else if (APP_STATES[e.state]) {
+        input = ctrl = null;
+        $("#hudDot").className = "dot warn";
+        setStatus(...APP_STATES[e.state]());
+      }
+    } else if (e.t === "welcome") {
+      if (e.hostName) hostName = e.hostName;
+      setStatus(`Connecting to ${hostName}`);
+    } else if (e.t === "picture") {
+      setStatus("");
+    } else if (e.t === "size") {
+      appVideo.w = e.w;
+      appVideo.h = e.h;
+    } else if (e.t === "ctrl") {
+      onAppCtrl(e.msg);
+    }
+  },
+  /** The phone's back button. False lets the app close. */
+  back() {
+    if (!$("#sheet").hidden) { closeSheet(); return true; }
+    if (playing) { leaveGame(); $("#join").hidden = false; return true; }
+    return false;
+  },
+};
+
+function onAppCtrl(m) {
+  if (m.type === "error" && m.code === "no-video") {
+    setStatus(m.detail === "ffmpeg"
+      ? `${hostName} can't make video for the app yet. On the PC, run winget install Gyan.FFmpeg, then restart Couch.`
+      : `${hostName} couldn't start its video. Restart Couch on the PC.`, "warn");
+  } else if (m.type === "error") {
+    const [title, text, canRetry] = (ERRORS[m.code] || (() => ["Disconnected", "Something went wrong."]))();
+    showMessage(title, text, canRetry);
+  } else if (m.type === "offline") {
+    setStatus(`${hostName} is offline. Waiting for it to come back.`, "warn");
+  } else {
+    onCtrl(m);
+  }
+}
+
+function appStats(s) {
+  Object.assign(stats, {
+    kind: "App", path: "Direct", delay: s.delay, pc: s.pc, travel: s.travel, phone: s.phone,
+    fps: s.fps, height: s.height || null, mbps: s.mbps, controls: s.controls,
+  });
+  inputMs = s.controls;
+  showStats();
+}
 
 // ---------------------------------------------------------------------------
 // Start
@@ -896,6 +1002,7 @@ function joinFromLink() {
     return;
   }
   startGame();
+  if (inApp) return;
   const canFill = document.fullscreenEnabled && !standalone;
   tapHint = canFill ? "Tap for full screen and sound" : "Tap for sound";
   const onTap = async () => {

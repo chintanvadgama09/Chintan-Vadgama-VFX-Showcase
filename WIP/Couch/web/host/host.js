@@ -35,6 +35,7 @@ let videoStream = null;
 let audioStream = null;
 const peers = new Map();          // pid -> player
 const pendingClaims = new Map();  // pid -> { m, route }
+let appPlayers = [];              // players in the Android app, which talk to Couch directly
 
 // ---------------------------------------------------------------------------
 // Local server (controllers + same-Wi-Fi phones)
@@ -122,6 +123,9 @@ function onServer(m) {
       break;
     case "lan-close":
       for (const p of [...peers.values()]) if (p.route.kind === "lan" && p.route.conn === m.conn) lostPeer(p);
+      break;
+    case "app-players":
+      if (JSON.stringify(m.players) !== JSON.stringify(appPlayers)) { appPlayers = m.players || []; renderPlayers(); }
       break;
     case "rumble":
       for (const p of peers.values()) {
@@ -368,6 +372,7 @@ function renderLinks() {
   }
   const link = info.links.find((l) => l.kind === settings.linkKind);
   const missing = !link || link.missing;
+  $("#rotateBtn").hidden = link?.kind === "app";
   $("#qr").hidden = missing;
   $("#qrEmpty").hidden = !missing || !link;
   $(".link-row").hidden = missing;
@@ -378,11 +383,21 @@ function renderLinks() {
     $("#linkNote").textContent = link ? "" : "No network found. Connect this PC to Wi-Fi or Ethernet.";
     return;
   }
-  const [before, after] = link.url.split(info.token);
-  const code = document.createElement("b");
-  code.textContent = info.token;
-  $("#linkText").replaceChildren(before, code, after ?? "");
+  if (link.kind === "app") {
+    $("#linkText").replaceChildren(link.url);
+  } else {
+    const [before, after] = link.url.split(info.token);
+    const code = document.createElement("b");
+    code.textContent = info.token;
+    $("#linkText").replaceChildren(before, code, after ?? "");
+  }
   $("#qr").src = `/qr.svg?u=${encodeURIComponent(link.url)}`;
+  if (link.kind === "app") {
+    $("#linkNote").textContent = "Installs Couch for Android on a phone on this Wi-Fi: faster video than the browser. "
+      + "Android asks once to allow installs from the browser. Then open Couch and paste the play link, "
+      + "or share the link to Couch. For now the app plays on the same Wi-Fi only.";
+    return;
+  }
   if (link.kind === "net") {
     $("#linkNote").textContent = relayUp > 0
       ? info.relay?.state === "ok"
@@ -1073,14 +1088,32 @@ const KICK_ICON = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" st
 function renderPlayers() {
   const list = $("#slots");
   const bySlot = new Map([...peers.values()].map((p) => [p.slot, p]));
+  const inApp = new Map(appPlayers.map((a) => [a.slot, a]));
   const max = info?.maxPlayers || 4;
-  $("#playerCount").textContent = `${bySlot.size} of ${max}`;
+  $("#playerCount").textContent = `${new Set([...bySlot.keys(), ...inApp.keys()]).size} of ${max}`;
   list.innerHTML = "";
   for (let i = 1; i <= max; i++) {
     const p = bySlot.get(i);
+    const a = !p && inApp.get(i);
     const li = document.createElement("li");
-    li.className = "slot " + (p ? "on" : "empty");
+    li.className = "slot " + (p || a ? "on" : "empty");
     li.dataset.slot = i;
+    if (a) {
+      const bits = [`<span>App, ${a.lan ? "same network" : "internet"}</span>`];
+      if (a.rtt) bits.push(`<span>${a.rtt} ms</span>`);
+      if (a.video) bits.push(`<span title="From this screen to the player's">Video ${a.video} ms</span>`);
+      if (a.fps != null) bits.push(`<span>${a.fps} fps</span>`);
+      if (a.mbps != null) bits.push(`<span>${a.mbps.toFixed(1)} Mbps</span>`);
+      if (a.loss >= 1) bits.push(`<span class="limited">${Math.round(a.loss)}% lost on the way</span>`);
+      li.innerHTML = `
+        <span class="slot-num">${i}</span>
+        <div class="slot-main"><div class="slot-name"></div><div class="slot-stats">${bits.join("")}</div></div>
+        <button class="icon-btn" aria-label="Remove player" title="Remove player">${KICK_ICON}</button>`;
+      li.querySelector(".slot-name").textContent = a.name + (a.device ? `, ${a.device}` : "");
+      li.querySelector("button").onclick = () => send({ type: "app-kick", slot: i });
+      list.appendChild(li);
+      continue;
+    }
     if (!p) {
       li.innerHTML = `<span class="slot-num">${i}</span><span class="slot-main">Open</span><span></span>`;
       list.appendChild(li);

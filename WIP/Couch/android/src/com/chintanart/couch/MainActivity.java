@@ -1,0 +1,511 @@
+package com.chintanart.couch;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.net.Uri;
+import android.net.wifi.WifiManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Process;
+import android.util.Base64;
+import android.util.Log;
+import android.view.Gravity;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.webkit.ConsoleMessage;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.InetSocketAddress;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * The video fills the screen on a SurfaceView. Couch's own phone page sits on top in a WebView with
+ * a see-through background: it draws the controls and menus, and talks to the PC through this app.
+ */
+public final class MainActivity extends Activity implements Connection.Listener, Decoder.Listener, SurfaceHolder.Callback {
+    private static final String TAG = "couch";
+    /** The phone page, served from inside the app. The name can't exist on the internet. */
+    static final String ORIGIN = "https://app.couch.invalid/";
+
+    private FrameLayout root;
+    private SurfaceView video;
+    private WebView web;
+    private Decoder decoder;
+    private volatile Connection conn;
+    private JSONObject joinedWith;           // to reconnect after the app was in the background
+    private WifiManager.WifiLock wifi;
+    private SharedPreferences prefs;
+    private String debugHint;
+    private String linkKeyId;
+    private volatile int videoW, videoH;
+    private volatile boolean fill, pictureSaid;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        prefs = getSharedPreferences("couch", MODE_PRIVATE);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (Build.VERSION.SDK_INT >= 28) {
+            getWindow().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
+        Connection.threadSetup = new Runnable() {
+            public void run() {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO);
+            }
+        };
+        root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        video = new SurfaceView(this);
+        video.getHolder().addCallback(this);
+        root.addView(video, new FrameLayout.LayoutParams(1, 1, Gravity.CENTER));
+        web = new WebView(this);
+        web.setBackgroundColor(Color.TRANSPARENT);
+        setUpWeb(web);
+        root.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        root.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                if (r - l != or - ol || b - t != ob - ot) placeVideo();
+            }
+        });
+        setContentView(root);
+        decoder = new Decoder(this);
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, new android.window.OnBackInvokedCallback() {
+                public void onBackInvoked() {
+                    back();
+                }
+            });
+        }
+        web.loadUrl(ORIGIN + "index.html" + hashFrom(getIntent(), true));
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String hash = hashFrom(intent, false);
+        if (!hash.isEmpty()) {
+            stopConnection(true);
+            joinedWith = null;
+            web.loadUrl(ORIGIN + "index.html" + hash);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        hideBars();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (joinedWith != null && conn == null) startConnection(joinedWith);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (conn != null) {
+            stopConnection(true);              // the PC keeps the controller for half a minute
+            toPage(ev("state", "state", "paused"));
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        stopConnection(true);
+        decoder.release();
+        web.destroy();
+        super.onDestroy();
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    public void onBackPressed() {
+        back();
+    }
+
+    private void back() {
+        web.evaluateJavascript("window.couchApp ? couchApp.back() : false", new android.webkit.ValueCallback<String>() {
+            public void onReceiveValue(String handled) {
+                if (!"true".equals(handled)) finish();
+            }
+        });
+    }
+
+    @SuppressWarnings("deprecation")
+    private void hideBars() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            WindowInsetsController c = getWindow().getInsetsController();
+            if (c != null) {
+                c.hide(WindowInsets.Type.systemBars());
+                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+        }
+    }
+
+    // -- links ------------------------------------------------------------------------------
+
+    private static final Pattern LINK = Pattern.compile("#(\\S*r=[\\w-]{12,64}\\S*)");
+    private static final Pattern CODE = Pattern.compile("^[\\w-]{12,64}$");
+
+    /** "#r=…" from a link this app was opened with or shared to, or "" for none. */
+    private String hashFrom(Intent intent, boolean first) {
+        if (intent == null) return "";
+        if (first) debugHint = intent.getStringExtra("hint");
+        String text = null;
+        if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) text = intent.getData().toString();
+        else if (Intent.ACTION_SEND.equals(intent.getAction())) text = intent.getStringExtra(Intent.EXTRA_TEXT);
+        if (text == null) return "";
+        Matcher m = LINK.matcher(text);
+        if (m.find()) return "#" + m.group(1);
+        return CODE.matcher(text.trim()).matches() ? "#r=" + text.trim() : "";
+    }
+
+    // -- the page -----------------------------------------------------------------------------
+
+    private static final Map<String, String> TYPES = new HashMap<>();
+
+    static {
+        TYPES.put("html", "text/html");
+        TYPES.put("js", "text/javascript");
+        TYPES.put("css", "text/css");
+        TYPES.put("svg", "image/svg+xml");
+        TYPES.put("png", "image/png");
+        TYPES.put("json", "application/json");
+        TYPES.put("webmanifest", "application/manifest+json");
+    }
+
+    private void setUpWeb(WebView w) {
+        WebSettings s = w.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setSupportZoom(false);
+        s.setTextZoom(100);
+        w.setVerticalScrollBarEnabled(false);
+        w.setHorizontalScrollBarEnabled(false);
+        w.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        w.addJavascriptInterface(new Bridge(), "CouchApp");
+        w.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage m) {
+                Log.i(TAG, "page: " + m.message() + " (" + m.sourceId() + ":" + m.lineNumber() + ")");
+                return true;
+            }
+        });
+        w.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
+                Uri u = req.getUrl();
+                if (!ORIGIN.startsWith(u.getScheme() + "://" + u.getHost() + "/")) return null;
+                String path = u.getPath() == null || u.getPath().equals("/") ? "/index.html" : u.getPath();
+                if (path.contains("..")) return notFound();
+                String ext = path.substring(path.lastIndexOf('.') + 1);
+                try {
+                    InputStream in = getAssets().open("web" + path);
+                    Map<String, String> headers = new HashMap<>();
+                    headers.put("Cache-Control", "no-cache");
+                    String type = TYPES.containsKey(ext) ? TYPES.get(ext) : "application/octet-stream";
+                    return new WebResourceResponse(type, "utf-8", 200, "OK", headers, in);
+                } catch (IOException e) {
+                    return notFound();
+                }
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+                String url = req.getUrl().toString();
+                if (url.startsWith(ORIGIN)) return false;
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, req.getUrl()));    // other sites open in the browser
+                } catch (RuntimeException ignored) {
+                    // nothing can open it
+                }
+                return true;
+            }
+        });
+    }
+
+    private static WebResourceResponse notFound() {
+        return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", new HashMap<String, String>(), null);
+    }
+
+    /** {t: kind, key: value, ...} for the page. */
+    private static JSONObject ev(String t, Object... kv) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("t", t);
+            for (int i = 0; i + 1 < kv.length; i += 2) o.put((String) kv[i], kv[i + 1]);
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        return o;
+    }
+
+    private void toPage(final JSONObject e) {
+        final String js = "window.couchApp && couchApp.on(" + e + ")";
+        runOnUiThread(new Runnable() {
+            public void run() {
+                web.evaluateJavascript(js, null);
+            }
+        });
+    }
+
+    /** Called by the page. Runs on a WebView thread. */
+    final class Bridge {
+        @JavascriptInterface
+        public String info() {
+            return ev("info", "version", Proto.APP_VERSION).toString();
+        }
+
+        @JavascriptInterface
+        public void connect(String json) {
+            try {
+                final JSONObject j = new JSONObject(json);
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        joinedWith = j;
+                        startConnection(j);
+                    }
+                });
+            } catch (JSONException e) {
+                Log.w(TAG, "connect", e);
+            }
+        }
+
+        @JavascriptInterface
+        public void leave() {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    joinedWith = null;
+                    stopConnection(true);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void input(String b64) {
+            Connection c = conn;
+            if (c != null) c.sendInput(Base64.decode(b64, Base64.NO_WRAP));
+        }
+
+        @JavascriptInterface
+        public void ctrl(String json) {
+            Connection c = conn;
+            if (c != null) c.sendCtrl(json);
+        }
+
+        @JavascriptInterface
+        public void setFill(final boolean on) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    fill = on;
+                    placeVideo();
+                }
+            });
+        }
+    }
+
+    // -- the connection -------------------------------------------------------------------------
+
+    private void startConnection(JSONObject j) {
+        stopConnection(false);
+        String secret = j.optString("secret");
+        if (secret.length() < 12) return;
+        linkKeyId = "pc." + Integer.toHexString(secret.hashCode());
+        List<InetSocketAddress> hints = new ArrayList<>();
+        addHint(hints, debugHint);
+        addHint(hints, prefs.getString(linkKeyId, null));
+        JSONArray more = j.optJSONArray("hints");
+        for (int i = 0; more != null && i < more.length(); i++) addHint(hints, more.optString(i));
+        pictureSaid = false;
+        holdWifi(true);
+        conn = new Connection(secret, j.optString("clientId"), j.optString("name"), j.optString("device"), hints, Proto.PORT, this);
+        conn.start();
+    }
+
+    private void stopConnection(boolean bye) {
+        Connection c = conn;
+        conn = null;
+        if (c != null) c.stop(bye);
+        holdWifi(false);
+    }
+
+    private static void addHint(List<InetSocketAddress> out, String hostPort) {
+        if (hostPort == null || hostPort.isEmpty()) return;
+        int colon = hostPort.lastIndexOf(':');
+        try {
+            String host = (colon > 0 ? hostPort.substring(0, colon) : hostPort).replace("[", "").replace("]", "");
+            int port = colon > 0 ? Integer.parseInt(hostPort.substring(colon + 1)) : Proto.PORT;
+            // Addresses only: a name would need a lookup, and this runs on the main thread.
+            if (!host.matches("[0-9.]+") && !host.contains(":")) return;
+            InetSocketAddress a = new InetSocketAddress(host, port);
+            if (!out.contains(a)) out.add(a);
+        } catch (RuntimeException ignored) {
+            // not an address
+        }
+    }
+
+    /** Wi-Fi saves power by waking up only now and then, which adds delay. Not while playing. */
+    @SuppressWarnings("deprecation")
+    private void holdWifi(boolean on) {
+        if (on && wifi == null) {
+            WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            if (wm == null) return;
+            int mode = Build.VERSION.SDK_INT >= 29 ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY : WifiManager.WIFI_MODE_FULL_HIGH_PERF;
+            wifi = wm.createWifiLock(mode, "couch");
+            wifi.setReferenceCounted(false);
+            wifi.acquire();
+        } else if (!on && wifi != null) {
+            wifi.release();
+            wifi = null;
+        }
+    }
+
+    @Override
+    public void onState(String state) {
+        toPage(ev("state", "state", state));
+    }
+
+    @Override
+    public void onWelcome(int slot, String hostName, String pcAddress) {
+        if (linkKeyId != null) prefs.edit().putString(linkKeyId, pcAddress).apply();
+        toPage(ev("welcome", "slot", slot, "hostName", hostName));
+    }
+
+    @Override
+    public void onCtrl(String json) {
+        try {
+            toPage(ev("ctrl", "msg", new JSONObject(json)));
+        } catch (JSONException e) {
+            Log.w(TAG, "ctrl", e);
+        }
+    }
+
+    @Override
+    public void onFrame(Assembler.Frame f) {
+        decoder.frame(f);
+    }
+
+    @Override
+    public void onStats(String json) {
+        try {
+            JSONObject s = new JSONObject(json).put("height", videoH).put("width", videoW);
+            Log.d(TAG, "stats " + s);
+            toPage(ev("stats", "stats", s));
+        } catch (JSONException ignored) {
+            // can't happen
+        }
+    }
+
+    // -- the picture -------------------------------------------------------------------------
+
+    @Override
+    public void onSize(int w, int h) {
+        videoW = w;
+        videoH = h;
+        runOnUiThread(new Runnable() {
+            public void run() {
+                placeVideo();
+            }
+        });
+        toPage(ev("size", "w", w, "h", h));
+    }
+
+    @Override
+    public void onShown(Assembler.Frame f, double at) {
+        Connection c = conn;
+        if (c != null) c.shown(f, at);
+        if (!pictureSaid) {
+            pictureSaid = true;
+            toPage(ev("picture"));
+        }
+    }
+
+    @Override
+    public void onTrouble() {
+        Connection c = conn;
+        if (c != null) c.needKey();
+    }
+
+    @Override
+    public void onSlow() {
+        Connection c = conn;
+        if (c != null) c.decoderSlow();
+    }
+
+    /** Fit the picture on the screen, or fill it and crop the edges. */
+    private void placeVideo() {
+        int W = root.getWidth(), H = root.getHeight(), w = videoW, h = videoH;
+        if (W == 0 || H == 0) return;
+        if (w == 0 || h == 0) {
+            w = W;
+            h = H;
+        }
+        double scale = fill ? Math.max((double) W / w, (double) H / h) : Math.min((double) W / w, (double) H / h);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams((int) Math.round(w * scale), (int) Math.round(h * scale), Gravity.CENTER);
+        video.setLayoutParams(lp);
+    }
+
+    @Override
+    public void surfaceCreated(SurfaceHolder holder) {
+        decoder.setSurface(holder.getSurface());
+    }
+
+    @Override
+    public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+    }
+
+    @Override
+    public void surfaceDestroyed(SurfaceHolder holder) {
+        // The decoder must be done with the surface before this returns.
+        final CountDownLatch done = new CountDownLatch(1);
+        decoder.setSurface(null);
+        decoder.whenIdle(new Runnable() {
+            public void run() {
+                done.countDown();
+            }
+        });
+        try {
+            done.await(500, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The controller mark from the phone page (32 x 32), scaled into the icon's safe area. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="2.2" android:scaleY="2.2" android:translateX="18.8" android:translateY="17.7">
+        <path
+            android:pathData="M10.5,9H21.5A7.5,7.5 0,0 1,21.5 24H10.5A7.5,7.5 0,0 1,10.5 9Z"
+            android:fillColor="#00000000"
+            android:strokeColor="#ECEDF0"
+            android:strokeWidth="2.4" />
+        <path
+            android:pathData="M8.6,16.5a2.4,2.4 0,1 0,4.8 0a2.4,2.4 0,1 0,-4.8 0Z M18.6,16.5a2.4,2.4 0,1 0,4.8 0a2.4,2.4 0,1 0,-4.8 0Z"
+            android:fillColor="#ECEDF0" />
+    </group>
+</vector>

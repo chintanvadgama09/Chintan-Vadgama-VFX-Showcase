@@ -33,6 +33,7 @@ from urllib.parse import quote
 from aiohttp import ClientError, ClientSession, ClientTimeout, WSMsgType, web
 
 import fastvideo
+import native
 import pcinput
 
 try:
@@ -48,6 +49,7 @@ STATE_FILE = PRIVATE / "state.json"
 OLD_STATE_FILE = ROOT / ".couch_state.json"
 TURN_FILE = PRIVATE / "turn.json"
 CONFIG_FILE = ROOT / "config.json"
+APK = ROOT / "app" / "Couch.apk"   # the Android app; android/build.py makes it
 MAX_PLAYERS = 4
 SLOT_GRACE_SECONDS = 30        # a dropped player keeps their controller this long
 INPUT_STALE_SECONDS = 0.6      # release everything if a player goes quiet
@@ -149,6 +151,7 @@ class Slot:
         self.last_input = 0.0
         self.last_pc = 0.0      # keyboard, mouse and touch
         self.release_task: asyncio.Task | None = None
+        self.app = False        # held by the Android app, which doesn't go through the host page
 
 
 # ---------------------------------------------------------------------------
@@ -252,7 +255,9 @@ class Couch:
         self.next_conn = 1
         self.slots = [Slot(i) for i in range(1, MAX_PLAYERS + 1)]
         self.pc = pcinput.PcInput()
-        self.fast = fastvideo.FastVideo(self.video_to_host, self.to_host)
+        self.fast = fastvideo.FastVideo(self.video_out, self.fast_state)
+        self.host_fast = None   # what the host page asked fastvideo for
+        self.app = native.NativePlayers(self)
         self.loop: asyncio.AbstractEventLoop | None = None
 
     def _save_state(self):
@@ -383,6 +388,8 @@ class Couch:
             links.append({"kind": "net", "label": "Anywhere", "url": "", "missing": True})
         for ip in v4[:2]:
             links.append({"kind": "lan", "label": "Same Wi-Fi", "url": f"http://{ip}:{port}/phone/{frag}"})
+        if v4 and APK.is_file():
+            links.append({"kind": "app", "label": "Android app", "url": f"http://{v4[0]}:{port}/app"})
         return {
             "type": "hello",
             "hostName": self.host_name,
@@ -401,12 +408,28 @@ class Couch:
     async def to_host(self, msg):
         await send_json(self.host_ws, msg)
 
-    async def video_to_host(self, data):
-        if self.host_online:
+    async def video_out(self, data):
+        self.app.on_video(data)
+        if self.host_fast and self.host_online:
             try:
                 await self.host_ws.send_bytes(data)
             except (ConnectionError, RuntimeError):
                 pass
+
+    async def fast_state(self, msg):
+        self.app.video_state(msg)
+        await self.to_host(msg)
+
+    def update_video(self):
+        """One encoder for everyone: the host page's players and the app's. The lower settings win."""
+        host, app = self.host_fast, self.app.wants()
+        if host and app:
+            heights = [h for h in (host.get("height"), app["height"]) if isinstance(h, int) and h > 0]
+            pick = lambda k: min(x for x in (host.get(k), app[k]) if isinstance(x, (int, float)))
+            want = {**host, "height": min(heights) if heights else 0, "fps": pick("fps"), "kbps": pick("kbps")}
+        else:
+            want = host or app
+        self.fast.configure(want)
 
     # -- controller slots ---------------------------------------------------
     def claim(self, client_id):
@@ -449,11 +472,13 @@ class Couch:
         slot.pad = None
         slot.client_id = None
         slot.last_seq = None
+        slot.app = False
 
     def on_rumble(self, slot, large, small):
         if self.loop:
             self.loop.call_soon_threadsafe(lambda: asyncio.ensure_future(
                 self.to_host({"type": "rumble", "slot": slot, "large": large, "small": small})))
+            self.loop.call_soon_threadsafe(self.app.rumble, slot, large, small)
 
     # -- input ----------------------------------------------------------------
     def handle_input(self, data: bytes):
@@ -529,6 +554,17 @@ async def phone_local(request):
     return web.json_response({"local": True})
 
 
+async def get_app(request):
+    """The Android app, for phones on this network to install."""
+    if not APK.is_file():
+        raise web.HTTPNotFound(text="The Couch app isn't built on this PC. See android/build.py.")
+    return web.FileResponse(APK, headers={
+        "Content-Type": "application/vnd.android.package-archive",
+        "Content-Disposition": 'attachment; filename="Couch.apk"',
+        "Cache-Control": "no-cache",
+    })
+
+
 async def old_link(request):
     raise web.HTTPFound(f"/phone/#r={request.match_info['token']}")
 
@@ -564,12 +600,14 @@ async def host_ws(request):
         await send_json(old, {"type": "replaced"})
         await old.close()
 
-    couch.fast.configure(None)
+    couch.host_fast = None
+    couch.update_video()
 
     # The host page owns the player list. After a reload it has none, so every held
     # controller gets the grace period to be claimed again by a returning phone.
+    # App players are the exception: they never went through the host page.
     for s in couch.slots:
-        if s.client_id and not s.release_task:
+        if s.client_id and not s.release_task and not s.app:
             couch.release(s, grace=True)
 
     await send_json(ws, couch.info())
@@ -609,8 +647,14 @@ async def host_ws(request):
             elif t == "pc":
                 screen = m.get("screen")
                 couch.pc.configure(m.get("on") is True, m.get("touch") is True, screen if isinstance(screen, int) else None)
+                couch.app.pc_changed()
+                couch.update_video()      # app players see the screen the host page shares
             elif t == "fast":
-                couch.fast.configure(m if m.get("on") is True else None)
+                couch.host_fast = m if m.get("on") is True else None
+                couch.update_video()
+            elif t == "app-kick":
+                if isinstance(m.get("slot"), int):
+                    couch.app.kick(m["slot"])
             elif t == "fast-key":
                 couch.fast.fresh_picture()
             elif t == "text":
@@ -628,9 +672,11 @@ async def host_ws(request):
         if couch.host_ws is ws:
             couch.host_ws = None
             couch.pc.configure(False, False, None)
-            couch.fast.configure(None)
+            couch.app.pc_changed()
+            couch.host_fast = None
+            couch.update_video()
             for s in couch.slots:
-                if s.pad:
+                if s.pad and not s.app:
                     s.pad.neutral()
             for pws in couch.lan.values():
                 await send_json(pws, {"t": "offline"})
@@ -691,6 +737,7 @@ def main():
     app.router.add_get("/phone/", phone_page)
     app.router.add_get("/phone/local.json", phone_local)
     app.router.add_get("/p/{token}", old_link)
+    app.router.add_get("/app", get_app)
     app.router.add_get("/qr.svg", qr_svg)
     app.router.add_get("/ws/host", host_ws)
     app.router.add_get("/ws/play", play_ws)
@@ -712,6 +759,7 @@ def main():
                 await web.TCPSite(runner, "::", args.port).start()
             except OSError:
                 pass
+        await couch.app.start(args.port)          # the Android app: UDP, same number as the page
         watchdog = asyncio.ensure_future(couch.watchdog())
         turn_task = asyncio.ensure_future(couch.keep_turn_fresh())
         net_task = asyncio.ensure_future(couch.watch_network())
@@ -732,6 +780,7 @@ def main():
             watchdog.cancel()
             turn_task.cancel()
             net_task.cancel()
+            couch.app.stop()
             couch.fast.stop()
             for s in couch.slots:
                 if s.pad:
