@@ -61,6 +61,8 @@ import sys
 import threading
 import time
 
+import wlan
+
 log = logging.getLogger("couch")
 
 VERSION = 1
@@ -205,9 +207,16 @@ def kbps_for(height, fps):
     return int(height * height * 16 / 9 * fps * 0.2 / 1000)
 
 
-def height_for(kbps):
-    """Few bits spread over many pixels look worse than a smaller, clean picture."""
-    return 540 if kbps < 1800 else 720 if kbps < 4000 else 0
+def height_for(kbps, now=None):
+    """Few bits spread over many pixels look worse than a smaller, clean picture. A new size
+    restarts the phone's decoder, a visible hitch, so going back up waits until the bitrate is
+    well past the line instead of switching back and forth around it."""
+    rank = {540: 0, 720: 1, 0: 2}
+    down = 540 if kbps < 1800 else 720 if kbps < 4000 else 0
+    if now not in rank or rank[down] <= rank[now]:
+        return down
+    up = 540 if kbps < 2250 else 720 if kbps < 5000 else 0
+    return up if rank[up] > rank[now] else now
 
 
 class Player:
@@ -231,6 +240,7 @@ class Player:
         self.repair = 0.1 if self.lan else 0.12
         self.jam_kbps = None            # the rate where delay last built up, and until when to stay under it
         self.jam_until = 0.0
+        self.last_queue = 0             # the delay on the way, as last judged
         self.sound = True
         self.loss = 0.0
         self.got_kbps = None
@@ -360,6 +370,8 @@ class NativePlayers:
         self._key = (None, None)
         self.port = None
         self.app_mbps = float(couch.config.get("appMaxMbps") or 20)
+        self.quiet_wifi = wlan.QuietWifi()     # no Wi-Fi scans on this PC while anyone plays
+        self.size_h = None                     # the picture size the bitrate last called for
         self.sound_on = False                  # does the host page's shared screen have sound?
         self.sound_number = 0
         self.sound_before = b""
@@ -704,13 +716,21 @@ class NativePlayers:
                 return
 
     def _steer(self, p, loss, queue, now):
-        """Down at once when frames pile up on the way, up calmly when all is quiet."""
+        """Down soon when frames keep piling up on the way, up calmly when all is quiet.
+
+        Judged about every half second. Wi-Fi stops for a moment now and then (a phone or a router
+        looking around for networks): the delay jumps, and half a second later it's gone by itself,
+        because packets go out three times faster than the video needs. Reacting to that with a
+        lower bitrate or skipped frames only made a short blip into a second of stutter. So only
+        delay that's still there, or still growing, the next time counts."""
         before = p.kbps
         top = p.ceiling(self.app_mbps)
         room = p.got_kbps / (1 + p.repair) if p.got_kbps else p.kbps
-        if queue > 250 and now > p.skip_hold:
-            # Far behind. Let what's on its way arrive, then carry on from a fresh picture.
-            p.skip_until = now + min(0.6, queue / 1000)
+        last, p.last_queue = p.last_queue, queue
+        if queue > 250 and last > 250 and queue > last * 0.6 and now > p.skip_hold:
+            # Far behind, and not catching up. Let what's on its way arrive, then carry on from a
+            # fresh picture.
+            p.skip_until = now + min(0.4, queue / 1000)
             p.skip_hold = now + 5
             p.jam_kbps, p.jam_until = p.kbps, now + JAM_MEMORY
             p.kbps = max(MIN_KBPS, min(p.kbps * 0.6, room * 0.8))
@@ -719,7 +739,7 @@ class NativePlayers:
         elif queue > 60 or loss > 0.25:
             # Rising delay means a full link. Lost pieces alone don't: the repair pieces cover them.
             p.jams += 1
-            if (p.jams >= 2 or queue > 120) and now > p.hold_down:
+            if p.jams >= 2 and now > p.hold_down:
                 if queue > 60:
                     p.jam_kbps, p.jam_until = p.kbps, now + JAM_MEMORY
                 p.kbps = max(MIN_KBPS, min(p.kbps * 0.75, room * 0.9))
@@ -743,11 +763,13 @@ class NativePlayers:
         """What the app players need from fastvideo.py, or None."""
         live = [p for p in self.players.values() if p.active]
         if not live:
+            self.size_h = None
             return None
         kbps = max(500, int(min(p.kbps for p in live) // 250 * 250))
         caps = [QUALITY.get(p.quality, {}) for p in live]
         steps = [DECODE_STEPS[p.step] for p in live]
-        heights = [h for h in [height_for(kbps)] + [q.get("h", 0) for q in caps] + [s[0] for s in steps] if h]
+        self.size_h = height_for(kbps, self.size_h)
+        heights = [h for h in [self.size_h] + [q.get("h", 0) for q in caps] + [s[0] for s in steps] if h]
         fps = min([q.get("fps", 60) for q in caps] + [s[1] for s in steps])
         height = min(heights) if heights else 0
         if height:
@@ -856,5 +878,7 @@ class NativePlayers:
                         self._changed()
             if beat % (STUN_EVERY * 2) == 0:
                 asyncio.ensure_future(self._stun())
+            if beat % 4 == 0:
+                self.quiet_wifi.hold(any(s.client_id for s in self.couch.slots))
             if beat % 2 == 0 and (self.players or beat % 10 == 0):
                 await self.couch.to_host({"type": "app-players", "players": self.summary()})

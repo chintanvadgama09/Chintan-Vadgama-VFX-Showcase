@@ -186,6 +186,18 @@
 
   <div class="mode-note" id="modeNote" hidden></div>
 
+  <!-- Moving and resizing the controls -->
+  <div class="lay-shield" id="layShield" hidden></div>
+  <div class="lay-bar" id="layBar" hidden>
+    <span class="lay-hint" id="layHint"></span>
+    <div class="lay-row">
+      <input type="range" id="laySize" min="50" max="180" step="5" aria-label="Size of the chosen control">
+      <button class="btn quiet" type="button" id="layReset">Reset all</button>
+      <button class="btn quiet" type="button" id="layCancel">Cancel</button>
+      <button class="btn primary" type="button" id="layDone">Done</button>
+    </div>
+  </div>
+
   <!-- Settings sheet -->
   <div class="scrim" id="scrim" hidden></div>
   <aside class="sheet" id="sheet" hidden aria-label="Settings">
@@ -226,6 +238,10 @@
       <div class="row">
         <label for="size">Controls size</label>
         <input type="range" id="size" min="80" max="130" step="5">
+      </div>
+      <div class="row">
+        <span>Controls layout</span>
+        <button class="btn" type="button" id="layoutBtn">Move and resize</button>
       </div>
       <div class="row" id="vibrateRow">
         <label for="vibrate">Vibration</label>

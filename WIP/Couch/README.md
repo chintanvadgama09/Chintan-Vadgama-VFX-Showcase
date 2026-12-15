@@ -73,6 +73,11 @@ Switch with the four icons at the top of the phone's screen. The phone remembers
    two-finger drag to scroll. Double-tap Shift, Ctrl or Alt to keep it held. **Type** opens the
    phone's keyboard. A real keyboard and mouse connected to the phone or tablet work too.
 
+**Your own layout:** in the phone's settings sheet, **Move and resize** lets you drag each control of
+the mode you're in somewhere else, and make it bigger or smaller (pinch it, or use the slider).
+**Done** keeps it, **Cancel** puts back what you had, **Reset all** goes back to the start. Each mode
+keeps its own layout. **Controls size** still scales them all together.
+
 Modes 3 and 4 only work while **Touch, keyboard and mouse** is on in the host page. It's off at
 first, because anyone with your link could then control the whole PC. Windows doesn't let Couch
 control programs that run as administrator.
@@ -175,6 +180,17 @@ What it does about delay:
   and climbs back when all is calm, but for a minute and a half it stays below the rate where the
   delay started. Otherwise it keeps climbing into the same wall and the picture lags every few
   seconds.
+- A short Wi-Fi hiccup is let pass. Wi-Fi stops for a moment now and then, and the delay it leaves
+  is gone half a second later, so only delay that's still there then lowers the bitrate. Reacting
+  sooner turned a short blip into a second of stutter.
+- While anyone plays, a PC on Wi-Fi is asked not to look for other networks, which pauses its Wi-Fi
+  for a moment every minute or so. Windows switches that back when Couch stops or the Wi-Fi
+  disconnects. On Ethernet this does nothing.
+- The picture size changes only when the bitrate is well past the line, since each change restarts
+  the phone's decoder.
+- **Hitches** in the phone's stats counts the moments the picture came late or stood still, and
+  says where the time went: network, PC, phone, or a lost frame (the picture waits for a fresh
+  one).
 - On the same Wi-Fi, **Auto** stays under 12 Mbps: phone Wi-Fi often can't carry more without the
   router holding frames back. Pick **1080p** in the settings sheet to allow the full rate. The app
   also keeps the phone's Wi-Fi from napping while you play.

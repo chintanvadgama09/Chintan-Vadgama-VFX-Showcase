@@ -4,6 +4,7 @@ import { DrivePad, TiltSteering, TouchScreen, KeyMouse, bindTyping } from "./mod
 import { FastVideo, Clock, canFastVideo, canBoxVideo } from "./fast.js";
 import { Relay, canUseRelay, randomId } from "./signal.js";
 import { pairWithCode, readCode, canPair } from "./pair.js";
+import { nameControls, applyLayout, editLayout } from "./layout.js";
 
 // ---------------------------------------------------------------------------
 // Preferences (stay on this phone)
@@ -11,7 +12,7 @@ import { pairWithCode, readCode, canPair } from "./pair.js";
 
 const prefs = {
   name: "", quality: "auto", opacity: 70, size: 100, vibrate: true, hideControls: false, fill: false, sound: true,
-  stats: "short", mode: "pad", steer: 90, tilt: false, mouseSpeed: 160,
+  stats: "short", mode: "pad", steer: 90, tilt: false, mouseSpeed: 160, layout: {},
   ...JSON.parse(localStorage.getItem("couch.play") || "{}"),
 };
 const savePrefs = () => localStorage.setItem("couch.play", JSON.stringify(prefs));
@@ -789,6 +790,15 @@ setInterval(async () => {
 
 const ms = (n) => (n == null || !Number.isFinite(n) ? "– ms" : `${Math.round(n)} ms`);
 
+// Moments the picture came late or stood still since joining, by where the time went.
+const HITCH_NAMES = { network: "network", PC: "PC", phone: "phone", lost: "lost frame" };
+function hitchText() {
+  const parts = Object.entries(stats.hitches).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${HITCH_NAMES[k] || k}`);
+  if (!parts.length) return "none";
+  const [kind, size] = stats.lastHitch || [];
+  return parts.join(", ") + (kind ? `; last ${ms(size)}, ${HITCH_NAMES[kind] || kind}` : "");
+}
+
 function showStats() {
   const normal = stats.kind === "Standard";
   const delay = stats.delay == null ? "– ms" : normal ? `${Math.round(stats.delay)}+ ms` : ms(stats.delay);
@@ -801,6 +811,7 @@ function showStats() {
     ["Picture", stats.height ? `${stats.height}p` : "–"], ["Data", stats.mbps == null ? "–" : `${stats.mbps.toFixed(1)} Mbps`],
     ["Video", `${stats.kind || "–"}, ${stats.path.toLowerCase()}`],
   ];
+  if (stats.hitches) rows.push(["Hitches", hitchText()]);
   const html = rows.map(([k, x]) => `<div><dt>${k}</dt><dd>${x}</dd></div>`).join("");
   if (prefs.stats === "full") $("#hudFull").innerHTML = html;
   if ($("#sheet").hidden) return;
@@ -839,6 +850,34 @@ const applyLook = () => {
     p.style.setProperty("--scale", prefs.size / 100);
   }
   requestAnimationFrame(() => { for (const c of [pad, drive, keys]) c.layout(); });
+};
+
+// Your own layout for each mode's controls (see layout.js).
+const LAYOUT_MODES = ["pad", "drive", "keys"];
+for (const id of LAYOUT_MODES) {
+  nameControls($(`#${id}`));
+  applyLayout($(`#${id}`), prefs.layout?.[id]);
+}
+$("#layoutBtn").onclick = () => {
+  const id = prefs.mode;
+  const root = $(`#${id}`);
+  if (!LAYOUT_MODES.includes(id) || !root || root.hidden) {
+    toast(playing ? "Pick the controller, driving or keyboard mode first, then try again." : "Join a game first: the controls show up then.");
+    return;
+  }
+  closeSheet();
+  resetControls();
+  editLayout(root, prefs.layout?.[id], {
+    shield: $("#layShield"), bar: $("#layBar"), hint: $("#layHint"), size: $("#laySize"),
+    reset: $("#layReset"), cancel: $("#layCancel"), done: $("#layDone"), paint: paintRange,
+  }, (result) => {
+    if (result) {
+      prefs.layout = { ...prefs.layout, [id]: result };
+      savePrefs();
+      toast("Layout saved", 1500);
+    }
+    applyLook();          // the controls measure where they are again
+  });
 };
 for (const id of ["opacity", "size"]) {
   const el = $(`#${id}`);
@@ -1055,6 +1094,7 @@ function appStats(s) {
   Object.assign(stats, {
     kind: "App", path: appVia, delay: s.delay, pc: s.pc, travel: s.travel, phone: s.phone,
     fps: s.fps, height: s.height || null, mbps: s.mbps, controls: s.controls,
+    hitches: s.hitches || null, lastHitch: s.lastHitch ? [s.lastHitch, s.lastHitchMs] : null,
   });
   inputMs = s.controls;
   showStats();

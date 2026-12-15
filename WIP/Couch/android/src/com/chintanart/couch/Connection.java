@@ -124,6 +124,15 @@ final class Connection implements Runnable, Assembler.Sink {
     private long shownTotal;
     private int shownN;
     private double sumVideo, sumPc, sumTravel, sumPhone, lastVideo, lastPhone;
+    // Hitches: moments the picture came late or stood still, and where the time went.
+    private static final double HITCH_MS = 80, STILL_MS = 200;
+    private static final String[] HITCH = {"network", "PC", "phone", "lost"};
+    private final int[] hitches = new int[4];
+    private double baseVideo = Double.NaN, basePc, baseTravel, basePhone, lastShownAt = Double.NaN;
+    private boolean inHitch;
+    private long lostSeen;
+    private int lastHitch = -1;
+    private double lastHitchMs;
     private long statBytes, statMissing, statGot, statFixed, statLost;
     private volatile boolean decoderWantsKey;
 
@@ -736,13 +745,53 @@ final class Connection implements Runnable, Assembler.Sink {
     void shown(Assembler.Frame f, double at) {
         if (Double.isNaN(offset)) return;
         double captured = unwrap(f.captured, at) - offset;
+        double video = at - captured, travel = f.doneAt - (captured + f.pcMs), phone = at - f.doneAt;
         synchronized (shownLock) {
             shownTotal++;
             shownN++;
-            sumVideo += at - captured;
+            sumVideo += video;
             sumPc += f.pcMs;
-            sumTravel += f.doneAt - (captured + f.pcMs);
-            sumPhone += at - f.doneAt;
+            sumTravel += travel;
+            sumPhone += phone;
+            hitch(video, f.pcMs, travel, phone, at);
+        }
+    }
+
+    /** Notices hitches and what caused them, for the stats. Under shownLock. */
+    private void hitch(double video, double pc, double travel, double phone, double at) {
+        long lost = assembler.framesLost;
+        double gap = Double.isNaN(lastShownAt) ? 0 : at - lastShownAt;
+        lastShownAt = at;
+        if (Double.isNaN(baseVideo) || gap > 3000) {          // the start, or after a pause
+            baseVideo = video;
+            basePc = pc;
+            baseTravel = travel;
+            basePhone = phone;
+            lostSeen = lost;
+            return;
+        }
+        boolean late = video > baseVideo + HITCH_MS;
+        if (gap > STILL_MS || (late && !inHitch)) {
+            int cause;
+            if (lost != lostSeen) {
+                cause = 3;                // a frame didn't make it: the picture waited for a fresh one
+            } else {
+                double net = travel - baseTravel, pcx = pc - basePc, ph = phone - basePhone;
+                cause = net >= pcx && net >= ph ? 0 : pcx >= ph ? 1 : 2;
+            }
+            hitches[cause]++;
+            lastHitch = cause;
+            lastHitchMs = Math.max(video - baseVideo, gap);
+        } else if (late && video - baseVideo > lastHitchMs) {
+            lastHitchMs = video - baseVideo;
+        }
+        lostSeen = lost;
+        inHitch = late || (inHitch && video > baseVideo + HITCH_MS / 2);
+        if (!inHitch) {
+            baseVideo += (video - baseVideo) * 0.05;
+            basePc += (pc - basePc) * 0.05;
+            baseTravel += (travel - baseTravel) * 0.05;
+            basePhone += (phone - basePhone) * 0.05;
         }
     }
 
@@ -814,6 +863,15 @@ final class Connection implements Runnable, Assembler.Sink {
         num(s, "fixed", fixed);
         num(s, "lostFrames", lost);
         num(s, "queue", queue);
+        synchronized (shownLock) {
+            s.append("\"hitches\":{");
+            for (int i = 0; i < HITCH.length; i++) s.append(i > 0 ? "," : "").append('"').append(HITCH[i]).append("\":").append(hitches[i]);
+            s.append("},");
+            if (lastHitch >= 0) {
+                s.append("\"lastHitch\":\"").append(HITCH[lastHitch]).append("\",");
+                num(s, "lastHitchMs", lastHitchMs);
+            }
+        }
         s.setLength(s.length() - 1);
         listener.onStats(s.append('}').toString());
     }

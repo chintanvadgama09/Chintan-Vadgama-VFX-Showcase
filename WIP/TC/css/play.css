@@ -149,6 +149,22 @@ html.app :is(#video, #picture, #audio) { display: none; }
 .sh.on, .mb.on, .arm.on { background: var(--on); color: var(--ink); box-shadow: none; transform: scale(.96); }
 .fb.on { background: var(--c); color: var(--ink); box-shadow: none; transform: scale(.94); }
 
+/* Moving and resizing the controls ------------------------------------ */
+.pad.editing { opacity: 1; }
+.pad.editing > :not(.more) { outline: 1.5px dashed rgb(255 255 255 / .55); outline-offset: 3px; }
+.pad.editing > .lay-pick { outline: 2px solid var(--signal); }
+body.laying :is(.hud, .hud-full, .mode-note) { visibility: hidden; }
+.lay-shield { position: fixed; inset: 0; z-index: 20; touch-action: none; }
+.lay-bar {
+  position: fixed; z-index: 21; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 12px;
+  border-radius: 16px; border: 1px solid rgb(255 255 255 / .12); background: rgb(15 17 21 / .86);
+  color: rgb(236 237 240 / .95); font-size: 12.5px; max-width: calc(100vw - 16px);
+}
+.lay-row { display: flex; align-items: center; gap: 6px; }
+.lay-row input[type="range"] { width: 150px; }
+.lay-row input:disabled { opacity: .4; }
+
 /* Settings sheet ----------------------------------------------------- */
 .scrim { position: fixed; inset: 0; z-index: 30; background: rgb(0 0 0 / .35); }
 .sheet {
