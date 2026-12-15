@@ -3,6 +3,7 @@ import { TouchPad, readGamepad } from "./pad.js";
 import { DrivePad, TiltSteering, TouchScreen, KeyMouse, bindTyping } from "./modes.js";
 import { FastVideo, Clock, canFastVideo, canBoxVideo } from "./fast.js";
 import { Relay, canUseRelay, randomId } from "./signal.js";
+import { pairWithCode, readCode, canPair } from "./pair.js";
 
 // ---------------------------------------------------------------------------
 // Preferences (stay on this phone)
@@ -963,6 +964,11 @@ window.couchApp = {
       if (appState === "notfound") setStatus(...APP_STATES.notfound());
       return;
     }
+    if (e.t === "scan") {
+      $("#linkWait").textContent = "";
+      $("#linkError").textContent = e.error || "";
+      return;
+    }
     if (!playing) return;
     if (e.t === "state") {
       appState = e.state;
@@ -1034,25 +1040,75 @@ function askForLink() {
   $("#joinForm").hidden = true;
   $("#linkForm").hidden = false;
   $("#joinTitle").textContent = "Connect to your PC";
-  $("#linkHint").textContent = "On the PC, press Copy link on the Couch page and send it to this phone. You only need to do this once.";
+  $("#scanRow").hidden = !inApp;
+  $("#linkGo").classList.toggle("primary", !inApp);
+  $("#linkHint").textContent = inApp
+    ? "Scan the QR code on the Couch page on your PC, or type the 6-digit code under it. You only do this once."
+    : "Type the 6-digit code from the Couch page on your PC, or paste its link. You only do this once.";
 }
-$("#otherLink").onclick = () => { askForLink(); $("#linkField").focus(); };
+$("#otherLink").onclick = () => { askForLink(); if (!inApp) $("#linkField").focus(); };
+$("#scanBtn").onclick = () => { clearLinkNotes(); CouchApp.scan("camera"); };
+$("#photoBtn").onclick = () => { clearLinkNotes(); CouchApp.scan("photo"); };
+
+function clearLinkNotes() {
+  $("#linkError").textContent = "";
+  $("#linkWait").textContent = "";
+}
+
+function openLink(part) {
+  if (location.hash === `#${part}`) location.reload();
+  else location.hash = part;                 // reloads the page, see above
+}
 
 $("#linkForm").onsubmit = (e) => {
   e.preventDefault();
   const text = $("#linkField").value.trim();
   const part = readLink(text);
-  if (part) {
-    if (location.hash === `#${part}`) location.reload();
-    else location.hash = part;               // reloads the page, see above
+  if (part) { openLink(part); return; }
+  const code = readCode(text);
+  if (code) { joinWithCode(code); return; }
+  const digits = text.replace(/[\s-]/g, "");
+  $("#linkError").textContent = /^\d+$/.test(digits)
+    ? "The code has 6 digits. It's under the QR code on the Couch page on your PC."
+    : /^\w{4}$/.test(text) ? "That's the check code. Type the 6-digit code from the Couch page instead, or paste the link."
+    : /^https?:|\w\.\w+\//.test(text) ? "That link is missing its code at the end. Press Copy link on the PC to get all of it."
+    : "That isn't a Couch code or link. Look on the Couch page on your PC.";
+};
+$("#linkField").oninput = () => {
+  $("#linkError").textContent = "";
+  if (readCode($("#linkField").value)) $("#linkForm").requestSubmit();     // all 6 digits typed
+};
+
+let pairing = false;
+
+/** Asks the PC with this code for its link, through the relays. The code never leaves the phone. */
+async function joinWithCode(code) {
+  if (pairing) return;
+  clearLinkNotes();
+  if (!canPair()) {
+    $("#linkError").textContent = "Codes don't work on this page. Paste the link from the PC instead.";
     return;
   }
-  $("#linkError").textContent = /^\w{4}$/.test(text)
-    ? "That's only the check code. You need the whole link, or the long code after #r="
-    : /^https?:|\w\.\w+\//.test(text) ? "That link is missing its code at the end. Press Copy link on the PC to get all of it."
-    : "That isn't a Couch link. Press Copy link on the Couch page on your PC.";
-};
-$("#linkField").oninput = () => { $("#linkError").textContent = ""; };
+  pairing = true;
+  const parts = $("#linkForm").querySelectorAll("input, button");
+  parts.forEach((el) => { el.disabled = true; });
+  $("#linkWait").textContent = "Asking your PC";
+  try {
+    const frag = await pairWithCode(code);
+    $("#linkWait").textContent = "Found it. Connecting";
+    openLink(frag);
+  } catch (err) {
+    $("#linkWait").textContent = "";
+    $("#linkError").textContent = {
+      wrong: "That code didn't work. Check the 6 digits under the QR code on the PC.",
+      locked: "The PC stopped taking codes after too many wrong ones. On the PC, press New code.",
+      offline: "Can't reach the internet. Check this phone's connection and try again.",
+    }[err.message] || "No PC answered. Check that Couch is running on the PC with its page open.";
+  } finally {
+    pairing = false;
+    parts.forEach((el) => { el.disabled = false; });
+  }
+}
 $("#linkField").onpaste = () => setTimeout(() => { if (readLink($("#linkField").value)) $("#linkForm").requestSubmit(); });
 
 let tapHint = "";          // full screen and sound only start after a tap

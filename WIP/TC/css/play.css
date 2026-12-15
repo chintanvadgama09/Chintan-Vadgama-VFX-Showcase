@@ -31,7 +31,9 @@ html.app :is(#video, #picture, #audio) { display: none; }
 .card .btn.lg { width: 100%; height: 50px; border-radius: var(--r-md); }
 .hint { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
 #linkError { color: var(--warn); margin: 0; }
-#linkError:empty { display: none; }
+#linkError:empty, #linkWait:empty { display: none; }
+#linkWait { margin: 0; }
+.scan-row { display: flex; flex-direction: column; gap: 10px; margin-bottom: 8px; }
 
 @media (orientation: landscape) and (max-height: 500px) {
   .card { width: min(640px, 100%); display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; align-items: end; }
@@ -39,6 +41,8 @@ html.app :is(#video, #picture, #audio) { display: none; }
   .card form, .card > .hint { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
   .card > .hint { grid-row: 4; }
   .brand { margin-bottom: 6px; }
+  .scan-row { flex-direction: row; margin-bottom: 4px; }
+  .scan-row .btn.lg { flex: 1; width: auto; padding: 0 12px; }
 }
 
 /* Connection status --------------------------------------------------- */

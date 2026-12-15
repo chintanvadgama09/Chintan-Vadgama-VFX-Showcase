@@ -92,6 +92,13 @@ body { min-height: 100%; }
 .link-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .link-note { margin: 0; color: var(--muted); font-size: 12.5px; }
 .link-note:empty { display: none; }
+.pair-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 10px 10px 14px; border: 1px solid var(--line); border-radius: var(--r-md);
+}
+.pair-label { display: block; color: var(--muted); font-size: 12.5px; }
+.pair-code { display: block; font: 600 26px/1.25 var(--font-display); letter-spacing: .08em; user-select: all; }
+.pair-row.locked .pair-label { color: var(--warn); }
 
 /* Players --------------------------------------------------------------- */
 .players { padding: 4px 4px 0; }

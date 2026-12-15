@@ -37,9 +37,14 @@
         <button class="btn quiet" type="button" id="otherLink">Use another link</button>
       </form>
       <form id="linkForm" onsubmit="return false" hidden>
-        <label for="linkField" class="visually-hidden">Link or code from the PC</label>
-        <input class="field" id="linkField" placeholder="Paste the link or type its code" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-describedby="linkError">
-        <button class="btn primary lg" type="submit">Connect</button>
+        <div class="scan-row" id="scanRow" hidden>
+          <button class="btn primary lg" type="button" id="scanBtn"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M2.5 6.5v-4h4M13.5 2.5h4v4M17.5 13.5v4h-4M6.5 17.5h-4v-4"/><rect x="6.5" y="6.5" width="7" height="7" rx="1.2"/></svg>Scan QR code</button>
+          <button class="btn lg" type="button" id="photoBtn">From a photo</button>
+        </div>
+        <label for="linkField" class="visually-hidden">6-digit code or link from the PC</label>
+        <input class="field" id="linkField" placeholder="6-digit code, or paste the link" inputmode="numeric" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-describedby="linkError">
+        <button class="btn primary lg" type="submit" id="linkGo">Connect</button>
+        <p class="hint" id="linkWait" aria-live="polite"></p>
         <p class="hint" id="linkError" role="alert"></p>
       </form>
       <p class="hint" id="iosHint" hidden>For full screen on iPhone: tap Share, then Add to Home Screen, and open Couch from there.</p>

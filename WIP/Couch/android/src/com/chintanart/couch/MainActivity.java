@@ -205,9 +205,58 @@ public final class MainActivity extends Activity implements Connection.Listener,
         if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) text = intent.getData().toString();
         else if (Intent.ACTION_SEND.equals(intent.getAction())) text = intent.getStringExtra(Intent.EXTRA_TEXT);
         if (text == null) return "";
-        Matcher m = LINK.matcher(text);
-        if (m.find()) return "#" + m.group(1);
+        String hash = linkHash(text);
+        if (!hash.isEmpty()) return hash;
         return CODE.matcher(text.trim()).matches() ? "#r=" + text.trim() : "";
+    }
+
+    /** "#r=…" from text with a Couch link in it, or "" if there is none. */
+    static String linkHash(String text) {
+        Matcher m = LINK.matcher(text);
+        return m.find() ? "#" + m.group(1) : "";
+    }
+
+    // -- scanning the PC's QR code -------------------------------------------------------------
+
+    private static final int SCAN = 7;
+    /** After the photo picker was opened from the scanner, the page could stay black until touched. */
+    private boolean redrawPage;
+
+    @Override
+    public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus && redrawPage) {
+            redrawPage = false;
+            web.postDelayed(new Runnable() {
+                public void run() {
+                    // A change the eye can't see makes the page draw itself again.
+                    web.evaluateJavascript("document.documentElement.style.opacity='0.99';"
+                            + "requestAnimationFrame(()=>requestAnimationFrame(()=>document.documentElement.style.opacity=''))", null);
+                }
+            }, 300);
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void startScan(String mode) {
+        startActivityForResult(new Intent(this, ScanActivity.class).putExtra(ScanActivity.MODE, mode), SCAN);
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code != SCAN) return;
+        redrawPage = true;
+        String hash = result == RESULT_OK && data != null ? linkHash(String.valueOf(data.getStringExtra(ScanActivity.TEXT))) : "";
+        if (!hash.isEmpty()) {
+            Log.i(TAG, "scanned a Couch link");
+            stopConnection(true);
+            joinedWith = null;
+            web.loadUrl(ORIGIN + "index.html" + hash);
+        } else if (data != null && data.getStringExtra(ScanActivity.ERROR) != null) {
+            toPage(ev("scan", "error", data.getStringExtra(ScanActivity.ERROR)));
+        }
     }
 
     // -- the page -----------------------------------------------------------------------------
@@ -347,6 +396,16 @@ public final class MainActivity extends Activity implements Connection.Listener,
                 return;
             }
             c.addHints(more);
+        }
+
+        /** Opens the camera to scan the QR code on the PC ("camera"), or a photo of it ("photo"). */
+        @JavascriptInterface
+        public void scan(final String mode) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    startScan("photo".equals(mode) ? "photo" : "camera");
+                }
+            });
         }
 
         @JavascriptInterface

@@ -236,12 +236,26 @@ def new_token():
     return "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(16))
 
 
+PAIR_TRIES = 10     # wrong codes before the code stops working
+
+
+def new_pair_code():
+    """The 6-digit code a phone can type instead of the link. It is never sent anywhere: the host page
+    and the phone prove to each other that they know it (web/phone/js/pair.js)."""
+    return f"{secrets.randbelow(10 ** 6):06d}"
+
+
 class Couch:
     def __init__(self, args):
         self.args = args
         self.config = load_json(CONFIG_FILE, {})
         state = load_json(STATE_FILE, None) or load_json(OLD_STATE_FILE, {})
         self.token = state.get("token") or new_token()
+        pair = state.get("pair") or {}
+        code, fails = pair.get("code"), pair.get("fails")
+        if not (isinstance(code, str) and len(code) == 6 and code.isdigit()):
+            code, fails = new_pair_code(), 0
+        self.pair = {"code": code, "fails": fails if isinstance(fails, int) and fails >= 0 else 0}
         if self._save_state():
             OLD_STATE_FILE.unlink(missing_ok=True)
         self.turn = load_json(TURN_FILE, {})
@@ -263,7 +277,7 @@ class Couch:
     def _save_state(self):
         try:
             PRIVATE.mkdir(exist_ok=True)
-            STATE_FILE.write_text(json.dumps({"token": self.token}), "utf-8")
+            STATE_FILE.write_text(json.dumps({"token": self.token, "pair": self.pair}), "utf-8")
             return True
         except OSError as exc:
             log.warning("Could not save the link, it will change next time: %s", exc)
@@ -271,7 +285,34 @@ class Couch:
 
     def rotate_token(self):
         self.token = new_token()
+        self.pair = {"code": new_pair_code(), "fails": 0}      # the old code would lead to the new link
         self._save_state()
+
+    def new_pair_code(self):
+        self.pair = {"code": new_pair_code(), "fails": 0}
+        self._save_state()
+
+    def pair_try(self, ok):
+        if ok:
+            self.pair["fails"] = 0
+            log.info("A phone got the link with the 6-digit code")
+        else:
+            self.pair["fails"] += 1
+            log.info("Someone typed a wrong code (%d of %d)", self.pair["fails"], PAIR_TRIES)
+            if self.pair["fails"] == PAIR_TRIES:
+                log.warning("Too many wrong codes. The code is off until you press New code on the Couch page.")
+        self._save_state()
+
+    def frag(self):
+        """The part of the link after #: which PC, and its secret."""
+        frag = f"r={self.token}&n={quote(self.host_name)}"
+        brokers = self.config.get("brokers")
+        if brokers:
+            frag += "&b=" + quote(",".join(brokers), safe="")
+        return frag
+
+    def pair_state(self):
+        return {"code": self.pair["code"], "locked": self.pair["fails"] >= PAIR_TRIES, "frag": self.frag()}
 
     @property
     def host_name(self):
@@ -374,10 +415,8 @@ class Couch:
     def info(self):
         port = self.args.port
         v4, v6 = local_addresses()
-        frag = f"#r={self.token}&n={quote(self.host_name)}"
+        frag = "#" + self.frag()
         brokers = self.config.get("brokers")
-        if brokers:
-            frag += "&b=" + quote(",".join(brokers), safe="")
         links = []
         phone_url = (self.config.get("phoneUrl") or "").strip()
         if phone_url:
@@ -406,6 +445,7 @@ class Couch:
             **self.ice(),
             "brokers": brokers or [],
             "maxPlayers": MAX_PLAYERS,
+            "pair": self.pair_state(),
         }
 
     async def to_host(self, msg):
@@ -675,6 +715,13 @@ async def host_ws(request):
             elif t == "rotate":
                 couch.rotate_token()
                 await send_json(ws, couch.info())
+            elif t == "pair-try":
+                couch.pair_try(m.get("ok") is True)
+                await send_json(ws, {"type": "pair", "pair": couch.pair_state()})
+            elif t == "pair-new":
+                couch.new_pair_code()
+                log.info("New 6-digit code made; the old one no longer works")
+                await send_json(ws, {"type": "pair", "pair": couch.pair_state()})
             elif t == "info":
                 await send_json(ws, couch.info())
     finally:

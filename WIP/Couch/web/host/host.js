@@ -1,5 +1,6 @@
 import { $, toast, wsUrl, paintRange, segmented, PKT, linkCode, hasTurn } from "/phone/js/common.js";
 import { Relay, canUseRelay } from "/phone/js/signal.js";
+import { PairHost, MAX_TRIES, canPair } from "/phone/js/pair.js";
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -29,6 +30,7 @@ let replaced = false;
 let relay = null;
 let relaySecret = null;
 let relayUp = 0;
+let pairHost = null;              // answers phones that type this PC's 6-digit code
 let videoTrack = null;
 let audioTrack = null;
 let videoStream = null;
@@ -71,13 +73,26 @@ function onServer(m) {
       fast.sent = "";
       updateFast();
       startRelay(m.token);
+      if (!pairHost && canPair()) {
+        pairHost = new PairHost({
+          brokers: m.brokers,
+          state: () => info?.pair,
+          onTry: (ok) => send({ type: "pair-try", ok }),
+        }).start();
+      }
       // Controllers were reset on the server; players re-claim theirs.
       for (const p of peers.values()) send({ type: "claim", pid: p.pid, clientId: p.clientId, name: p.name, device: p.device });
       break;
     case "replaced":
       replaced = true;
       relay?.stop();
+      pairHost?.stop();
+      pairHost = null;
       toast("Couch was opened in another tab. This one is now inactive.", 6000);
+      break;
+    case "pair":
+      info.pair = m.pair;
+      renderPair();
       break;
     case "ice":
       onIce(m);
@@ -388,6 +403,7 @@ function renderLinks() {
   }
   const link = info.links.find((l) => l.kind === settings.linkKind);
   const missing = !link || link.missing;
+  renderPair();
   $("#rotateBtn").hidden = link?.kind === "app";
   $("#qr").hidden = missing;
   $("#qrEmpty").hidden = !missing || !link;
@@ -411,12 +427,12 @@ function renderLinks() {
   if (link.kind === "app") {
     $("#linkNote").textContent = link.url.startsWith("https:")
       ? "Installs Couch for Android: faster video than the browser, on any network. The download works "
-        + "anywhere, so send this link to a friend along with the play link. Android asks once to allow installs "
-        + "from the browser. Then open Couch and paste the play link, or share the link to Couch."
+        + "anywhere, so send this link to a friend. Android asks once to allow installs from the browser. Then open "
+        + "Couch and scan the QR code on the Anywhere tab, or type the code below."
       : "Installs Couch for Android: faster video than the browser, on any network. This download works on this "
         + "Wi-Fi only, and not if the router keeps devices apart: then send the phone the file Couch.apk from the "
         + "app folder next to Couch, for example on WhatsApp. Android asks once to allow installs. Then open Couch "
-        + "and paste the play link, or share the link to Couch.";
+        + "and scan the QR code on the Anywhere tab, or type the code below.";
     return;
   }
   if (link.kind === "net") {
@@ -432,6 +448,26 @@ function renderLinks() {
   }
   $("#linkNote").textContent += ` Check code ${linkCode(info.token)}: a phone with a different one has an old link.`;
 }
+
+/** The 6-digit code: phones type it instead of the link (in the app, or on the Anywhere page). */
+function renderPair() {
+  const p = info?.pair;
+  const link = info?.links.find((l) => l.kind === settings.linkKind);
+  const show = !!p && canPair() && !!link && !link.missing && (link.kind === "net" || link.kind === "app");
+  $("#pairRow").hidden = !show;
+  if (!show) return;
+  $("#pairRow").classList.toggle("locked", p.locked);
+  $("#pairLabel").textContent = p.locked
+    ? `Codes are off: a wrong one was typed ${MAX_TRIES} times. Make a new one.`
+    : link.kind === "app" ? "Then type this code in the app" : "Or type this code on the phone";
+  $("#pairCode").hidden = p.locked;
+  $("#pairCode").textContent = `${p.code.slice(0, 3)} ${p.code.slice(3)}`;
+}
+
+$("#pairNew").onclick = () => {
+  send({ type: "pair-new" });
+  toast("New code ready. The old one no longer works.");
+};
 
 $("#copyBtn").onclick = async () => {
   const link = info?.links.find((l) => l.kind === settings.linkKind);

@@ -47,7 +47,12 @@ Press **Copy link** on the host page and send it to your phone, or scan the QR c
 connects straight away. Tap once for full screen and sound. Bookmark it or add it to your home
 screen, and next time you just open that.
 
-- **No link at hand?** Open the phone page by itself and paste the link, or type the code after `#r=`.
+- **No link at hand?** Open the phone page by itself and type the **6-digit code** shown under the
+  QR code on the host page (on the Anywhere and Android app tabs). Pasting the link works too.
+- **How the 6-digit code stays safe:** the phone and the PC check the code with a password-style
+  exchange (SPAKE2) over the public relays. Someone watching the relays can't learn the code or the
+  link from it. After 10 wrong codes the PC stops taking codes; press **New code** on the host page.
+  **Make a new link** also makes a new code.
 - The link stays the same every time Couch starts. **Make a new link** cancels the old one, and the
   new code is easy to type. Each PC has its own link.
 - The code has to be in the link. The address without it is the same for everyone, so it can't know
@@ -139,8 +144,10 @@ same page you know, drawn on top of the video.
 or send that link to a friend: it downloads from the website (`TC/Couch.apk`), so it works on any
 network. Without a `phoneUrl` in the config, the link points at this PC instead and works on the
 same Wi-Fi only; then send the phone `app/Couch.apk` another way, for example on WhatsApp. Android
-asks once to allow installing. Open Couch and paste your play link, or share the link to Couch
-from any app.
+asks once to allow installing. Open Couch and press **Scan QR code** to scan the code on the PC
+(it reads QR codes itself, no other app needed), **From a photo** to pick a screenshot or photo of
+it, or type the 6-digit code. Sharing the link to Couch from any app works too. Android asks once
+for the camera the first time you scan; picking a photo needs no permission.
 
 **Where it plays:** anywhere the browser does. On the same Wi-Fi the app finds the PC by itself.
 Elsewhere the two swap addresses over the same encrypted relays the browser uses, then both send

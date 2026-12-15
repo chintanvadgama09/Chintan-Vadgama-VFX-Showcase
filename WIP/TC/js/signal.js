@@ -194,6 +194,63 @@ class Broker {
   }
 }
 
+/**
+ * Plain JSON messages on named topics, over all relays at once. For joining with a code (pair.js),
+ * whose messages are made to be public. Copies (one per relay) are dropped.
+ */
+export class Channel {
+  constructor(urls, onMessage) {
+    this.onMessage = onMessage;
+    this.seen = new Set();
+    this.seenOrder = [];
+    this.everConnected = false;
+    this.brokers = [];
+    for (const url of urls) {
+      try {
+        this.brokers.push(new Broker(url, {
+          onPublish: (topic, payload) => this.receive(topic, payload),
+          onState: () => { if (this.connected) this.everConnected = true; },
+        }));
+      } catch (err) {
+        console.warn("bad relay address", url, err);
+      }
+    }
+  }
+
+  get connected() {
+    return this.brokers.filter((b) => b.ready).length;
+  }
+
+  subscribe(topic) {
+    for (const b of this.brokers) b.subscribe(topic);
+  }
+
+  publish(topic, msg) {
+    const payload = te.encode(JSON.stringify({ ...msg, mid: randomId(8) }));
+    for (const b of this.brokers) b.publish(topic, payload);
+  }
+
+  receive(topic, payload) {
+    if (payload.length > 4096) return;
+    let msg;
+    try {
+      msg = JSON.parse(td.decode(payload));
+    } catch {
+      return;
+    }
+    if (!msg || typeof msg !== "object" || typeof msg.mid !== "string" || this.seen.has(msg.mid)) return;
+    this.seen.add(msg.mid);
+    this.seenOrder.push(msg.mid);
+    if (this.seenOrder.length > 500) this.seen.delete(this.seenOrder.shift());
+    this.onMessage(topic, msg);
+  }
+
+  stop() {
+    this.brokers.forEach((b) => b.stop());
+    this.brokers = [];
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Encrypted rooms
 // ---------------------------------------------------------------------------
