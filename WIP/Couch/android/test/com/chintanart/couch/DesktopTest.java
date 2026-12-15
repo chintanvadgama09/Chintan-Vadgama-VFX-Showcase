@@ -12,6 +12,7 @@ import java.util.List;
  * file, so FFmpeg can check every frame decodes, and prints what the app would show.
  *
  *   java DesktopTest <code from the link> <host:port> <seconds> <out.h264> [share of packets to drop]
+ *       [--turn host:port user password] [--only internet|turn]
  *
  * Sends only "nothing pressed" controller states.
  */
@@ -70,8 +71,21 @@ public final class DesktopTest {
             public void onStats(String json) {
                 System.out.printf("%6.0f ms  stats %s%n", Connection.now() - t0, json);
             }
+
+            public void onCands(String json) {
+                System.out.printf("%6.0f ms  cands %s%n", Connection.now() - t0, json);
+            }
         };
         conn[0] = new Connection(secret, "desktop-test", "Desktop test", "Test", hints, Integer.parseInt(hp[1]), l);
+        for (int i = 5; i < args.length; i++) {
+            if (args[i].equals("--turn")) {
+                String[] s = args[i + 1].split(":");
+                conn[0].setRelay(s[0], Integer.parseInt(s[1]), args[i + 2], args[i + 3]);
+                i += 3;
+            } else if (args[i].equals("--only")) {
+                conn[0].setOnly(args[++i]);
+            }
+        }
         conn[0].start();
         byte[] neutral = new byte[15];
         neutral[0] = 1;                      // a controller state with nothing pressed

@@ -388,7 +388,10 @@ class Couch:
             links.append({"kind": "net", "label": "Anywhere", "url": "", "missing": True})
         for ip in v4[:2]:
             links.append({"kind": "lan", "label": "Same Wi-Fi", "url": f"http://{ip}:{port}/phone/{frag}"})
-        if v4 and APK.is_file():
+        if phone_url and APK.is_file():
+            # The website has a copy (android/build.py puts it there): downloads from anywhere.
+            links.append({"kind": "app", "label": "Android app", "url": phone_url + "Couch.apk"})
+        elif v4 and APK.is_file():
             links.append({"kind": "app", "label": "Android app", "url": f"http://{v4[0]}:{port}/app"})
         return {
             "type": "hello",
@@ -655,6 +658,12 @@ async def host_ws(request):
             elif t == "app-kick":
                 if isinstance(m.get("slot"), int):
                     couch.app.kick(m["slot"])
+            elif t == "app-where":
+                # The Android app looks for this PC; its addresses came over the relays.
+                v4, v6 = await asyncio.to_thread(local_addresses)
+                cands = couch.app.where(m.get("cands"), m.get("nonce"), v4, v6)
+                await send_json(ws, {"type": "app-here", "pid": m.get("pid"), "cands": cands,
+                                     "hostName": couch.host_name, "iceServers": couch.ice()["iceServers"]})
             elif t == "fast-key":
                 couch.fast.fresh_picture()
             elif t == "text":

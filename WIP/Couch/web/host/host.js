@@ -36,6 +36,7 @@ let audioStream = null;
 const peers = new Map();          // pid -> player
 const pendingClaims = new Map();  // pid -> { m, route }
 let appPlayers = [];              // players in the Android app, which talk to Couch directly
+const appAsking = new Map();      // pid -> route: apps waiting for this PC's addresses
 
 // ---------------------------------------------------------------------------
 // Local server (controllers + same-Wi-Fi phones)
@@ -124,6 +125,12 @@ function onServer(m) {
     case "lan-close":
       for (const p of [...peers.values()]) if (p.route.kind === "lan" && p.route.conn === m.conn) lostPeer(p);
       break;
+    case "app-here": {
+      const r = appAsking.get(m.pid);
+      appAsking.delete(m.pid);
+      if (r) toPhone(r, m.pid, { t: "app-here", cands: m.cands, hostName: m.hostName, iceServers: m.iceServers });
+      break;
+    }
     case "app-players":
       if (JSON.stringify(m.players) !== JSON.stringify(appPlayers)) { appPlayers = m.players || []; renderPlayers(); }
       break;
@@ -231,9 +238,13 @@ function onPhone(m, route) {
       if (p) lostPeer(p);
       break;
     case "app-where":
-      // The Android app looks for this PC with a broadcast, which many routers drop. Tell it
-      // where to knock. Only phones with the link can ask: the relays carry it encrypted with it.
-      toPhone(route, m.pid, { t: "app-here", ips: info?.lanIps || [], port: info?.port, hostName: info?.hostName });
+      // The Android app looks for this PC. Couch knocks toward the app's addresses, which opens
+      // this PC's router to it, and answers with its own and the relay login. Only phones with the
+      // link can ask: the relays carry it encrypted with it.
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      appAsking.set(m.pid, route);
+      send({ type: "app-where", pid: m.pid, nonce: typeof m.nonce === "string" ? m.nonce : "",
+        cands: Array.isArray(m.cands) ? m.cands.filter((c) => typeof c === "string").slice(0, 16) : [] });
       break;
   }
 }
@@ -398,9 +409,14 @@ function renderLinks() {
   }
   $("#qr").src = `/qr.svg?u=${encodeURIComponent(link.url)}`;
   if (link.kind === "app") {
-    $("#linkNote").textContent = "Installs Couch for Android on a phone on this Wi-Fi: faster video than the browser. "
-      + "Android asks once to allow installs from the browser. Then open Couch and paste the play link, "
-      + "or share the link to Couch. For now the app plays on the same Wi-Fi only.";
+    $("#linkNote").textContent = link.url.startsWith("https:")
+      ? "Installs Couch for Android: faster video than the browser, on any network. The download works "
+        + "anywhere, so send this link to a friend along with the play link. Android asks once to allow installs "
+        + "from the browser. Then open Couch and paste the play link, or share the link to Couch."
+      : "Installs Couch for Android: faster video than the browser, on any network. This download works on this "
+        + "Wi-Fi only, and not if the router keeps devices apart: then send the phone the file Couch.apk from the "
+        + "app folder next to Couch, for example on WhatsApp. Android asks once to allow installs. Then open Couch "
+        + "and paste the play link, or share the link to Couch.";
     return;
   }
   if (link.kind === "net") {

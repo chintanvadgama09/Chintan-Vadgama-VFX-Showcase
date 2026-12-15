@@ -894,26 +894,37 @@ function startInApp() {
   findPcForApp();
 }
 
-// The app looks for the PC with a broadcast, which many routers drop. The PC's host page also
-// answers over the encrypted relays with its addresses on the network, and the app knocks there.
+// On the same Wi-Fi the app finds the PC by itself. Over the internet, or when the router keeps
+// devices apart, each side needs the other's addresses first: they go over the encrypted relays,
+// through the PC's host page. Then both knock at once, which opens both routers, and if that can't
+// work the app goes through the PC's TURN relay (Mobile data on the PC's Couch page).
 let pcFinder = null;
 let pcFinderTimer = null;
 let pcAddresses = [];
+let pcAnswered = false;
+let appCands = null;     // {nonce, cands, relay}: where the PC can reach the app
+let appVia = "Direct";
+
+function askWhere() {
+  pcFinder?.send({ t: "app-where", pid, nonce: appCands?.nonce, cands: appCands?.cands || [] });
+}
 
 function findPcForApp() {
   if (pcFinder || !canUseRelay()) return;
-  const ask = () => pcFinder?.send({ t: "app-where", pid });
   pcFinder = new NetRoute((m) => {
     if (m.pid && m.pid !== pid) return;
-    if (m.t === "route-up" || m.t === "host-up") ask();
+    if (m.t === "route-up" || m.t === "host-up") askWhere();
     if (m.t === "host-up" && m.hostName) hostName = m.hostName;
-    if (m.t === "app-here" && Array.isArray(m.ips) && Number.isInteger(m.port)) {
-      // IPv4 only for now: the app plays on the same network.
-      pcAddresses = m.ips.filter((ip) => /^[\d.]+$/.test(ip));
-      CouchApp.hint(JSON.stringify(pcAddresses.map((ip) => `${ip}:${m.port}`)));
+    if (m.t === "app-here") {
+      const cands = Array.isArray(m.cands) ? m.cands
+        : Array.isArray(m.ips) && Number.isInteger(m.port) ? m.ips.map((ip) => `${ip}:${m.port}`) : null;  // an older Couch
+      if (!cands) return;
+      pcAnswered = true;
+      pcAddresses = cands.filter((c) => typeof c === "string").slice(0, 16);
+      CouchApp.hint(JSON.stringify({ cands: pcAddresses, iceServers: Array.isArray(m.iceServers) ? m.iceServers : [] }));
     }
   });
-  pcFinderTimer = setInterval(ask, 3000);
+  pcFinderTimer = setInterval(askWhere, 3000);
 }
 
 function stopFindingPc() {
@@ -924,9 +935,13 @@ function stopFindingPc() {
 
 const APP_STATES = {
   looking: () => [`Looking for ${hostName}`, "pulse"],
-  notfound: () => pcAddresses.length
-    ? [`${hostName} is on this network at ${pcAddresses[0]} but doesn't answer the app. On the PC, restart Couch so it runs the newest version, and allow Python in Windows Firewall if it asks.`, "warn"]
-    : [`Can't find ${hostName}. For now the app plays on the same Wi-Fi as the PC, not on mobile data. Check that Couch is running there and shows check code ${linkCode(room.secret)}.`, "warn"],
+  notfound: () => {
+    if (!pcAnswered) return [`Can't reach ${hostName}. Check that Couch is running on the PC and shows check code ${linkCode(room.secret)}.`, "warn"];
+    const relay = appCands?.relay || "none";
+    if (relay === "none") return [`${hostName} answered, but the networks won't let the app through directly. On the PC's Couch page, open Mobile data and set up the free relay. Still trying.`, "warn"];
+    if (relay.startsWith("failed")) return [`${hostName} answered, but the app can't get through, and the relay won't work (${relay.slice(8)}). Check the relay under Mobile data on the PC's Couch page. Still trying.`, "warn"];
+    return [`${hostName} answered but doesn't let the app in yet. On the PC, restart Couch so it runs the newest version. Still trying.`, "warn"];
+  },
   lost: () => ["Reconnecting", "pulse"],
   paused: () => ["Paused", "warn"],
 };
@@ -935,6 +950,12 @@ const APP_STATES = {
 window.couchApp = {
   on(e) {
     if (e.t === "stats") { appStats(e.stats); return; }
+    if (e.t === "cands") {
+      const fresh = e.nonce !== appCands?.nonce || JSON.stringify(e.cands) !== JSON.stringify(appCands?.cands);
+      appCands = e;
+      if (fresh) askWhere();      // the PC knocks back at once
+      return;
+    }
     if (!playing) return;
     if (e.t === "state") {
       if (e.state === "live") {
@@ -954,6 +975,7 @@ window.couchApp = {
       }
     } else if (e.t === "welcome") {
       if (e.hostName) hostName = e.hostName;
+      appVia = e.via === "relay" ? "Relay" : "Direct";
       setStatus(`Connecting to ${hostName}`);
     } else if (e.t === "picture") {
       setStatus("");
@@ -989,7 +1011,7 @@ function onAppCtrl(m) {
 
 function appStats(s) {
   Object.assign(stats, {
-    kind: "App", path: "Direct", delay: s.delay, pc: s.pc, travel: s.travel, phone: s.phone,
+    kind: "App", path: appVia, delay: s.delay, pc: s.pc, travel: s.travel, phone: s.phone,
     fps: s.fps, height: s.height || null, mbps: s.mbps, controls: s.controls,
   });
   inputMs = s.controls;

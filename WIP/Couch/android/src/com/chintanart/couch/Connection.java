@@ -2,6 +2,7 @@ package com.chintanart.couch;
 
 import java.io.IOException;
 import java.net.Inet4Address;
+import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.InterfaceAddress;
@@ -17,7 +18,9 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import javax.crypto.Mac;
@@ -40,6 +43,10 @@ final class Connection implements Runnable, Assembler.Sink {
         void onFrame(Assembler.Frame f);
 
         void onStats(String json);
+
+        /** {"nonce", "cands": where the PC can reach this phone, "relay": how the relay is doing},
+         *  for the page to pass to the PC over the relays. When it changes. */
+        void onCands(String json);
     }
 
     /** Lets the Android side raise the network thread's priority. */
@@ -49,6 +56,9 @@ final class Connection implements Runnable, Assembler.Sink {
     private final java.util.Random dice = new java.util.Random();
 
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final String[][] STUN = {{"stun.l.google.com", "19302"}, {"stun.cloudflare.com", "3478"}};
+    /** How long to try reaching the PC directly before going through the relay too. */
+    private static final double RELAY_AFTER = 2000;
 
     private final String clientId, name, device;
     private final Mac linkMac;
@@ -58,6 +68,21 @@ final class Connection implements Runnable, Assembler.Sink {
     /** Every address on this Wi-Fi, for when the router drops broadcasts (many do). */
     private volatile List<InetSocketAddress> sweep = Collections.emptyList();
     private volatile boolean helloSoon, broadcast = true;
+    /** Tests: "internet" knocks on internet addresses only ("internet4": IPv4 ones), "turn" only
+     *  through the relay. */
+    private volatile String only = "";
+
+    // Over the internet.
+    private volatile List<InetSocketAddress> stunServers = Collections.emptyList();
+    private final Map<ByteBuffer, Boolean> stunAsked = new HashMap<>();
+    private InetSocketAddress publicV4;
+    private volatile Turn turn, turnNext;
+    private volatile String turnWanted = "", turnTrouble;
+    /** Where the PC's knocks came from: its router lets us through there. */
+    private final List<SocketAddress> opened = new ArrayList<>();
+    private double nextStun, nextCands, nextTurnTick;
+    private String candsSaid = "";
+    private int port4, port6;
     private final int port;
     private final Listener listener;
     final Assembler assembler = new Assembler(this);
@@ -71,7 +96,6 @@ final class Connection implements Runnable, Assembler.Sink {
     private volatile int sid;
     private volatile Mac sessionMac;
     private volatile SocketAddress pcAddr;
-    private volatile DatagramChannel pcChannel;
     private int counterOut;
     private long counterIn;
     private byte[] nonce;
@@ -161,6 +185,49 @@ final class Connection implements Runnable, Assembler.Sink {
         broadcast = on;
     }
 
+    /** Tests only: "internet" or "turn" (see the field). */
+    void setOnly(String s) {
+        only = s == null ? "" : s;
+    }
+
+    /** A TURN relay to fall back on, from any thread. Its name is looked up on a thread of its own. */
+    void setRelay(final String host, final int port, final String user, final String pass) {
+        final String id = host + ":" + port + " " + user + " " + pass.hashCode();
+        if (id.equals(turnWanted)) return;
+        turnWanted = id;
+        turnTrouble = null;
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    InetSocketAddress a = Turn.resolve(host, port);
+                    if (id.equals(turnWanted)) turnNext = new Turn(a, user, pass);
+                } catch (IOException e) {
+                    turnTrouble = "can't find " + host;
+                }
+            }
+        }, "couch-relay-lookup");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void lookUpStun() {
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                List<InetSocketAddress> out = new ArrayList<>();
+                for (String[] s : STUN) {
+                    try {
+                        out.add(Turn.resolve(s[0], Integer.parseInt(s[1])));
+                    } catch (IOException ignored) {
+                        // no internet, or no name lookups: the other one may work
+                    }
+                }
+                stunServers = out;
+            }
+        }, "couch-stun-lookup");
+        t.setDaemon(true);
+        t.start();
+    }
+
     static double now() {
         return System.nanoTime() / 1e6;
     }
@@ -196,19 +263,42 @@ final class Connection implements Runnable, Assembler.Sink {
     private synchronized void sendSigned(int type, byte[] body, int len) {
         Mac m = sessionMac;
         SocketAddress to = pcAddr;
-        DatagramChannel ch = pcChannel;
-        if (sid == 0 || m == null || to == null || ch == null) return;
+        if (sid == 0 || m == null || to == null) return;
         byte[] p = new byte[Proto.SIGNED + len + Proto.MAC];
         p[0] = (byte) type;
         Proto.put32(p, 1, sid);
         Proto.put32(p, 5, ++counterOut);
         System.arraycopy(body, 0, p, Proto.SIGNED, len);
         Proto.signInto(m, p, Proto.SIGNED + len, Proto.MAC);
+        sendTo(p, to);
+    }
+
+    /** Straight there, or through the relay. Any thread. */
+    private void sendTo(byte[] p, SocketAddress to) {
         try {
-            ch.send(ByteBuffer.wrap(p), to);
+            if (to instanceof Turn.Via) {
+                Turn t = turn;
+                DatagramChannel ch = v4;
+                if (t != null && ch != null) t.send(ch, ((Turn.Via) to).peer, p, 0, p.length);
+                return;
+            }
+            DatagramChannel ch = ((InetSocketAddress) to).getAddress() instanceof Inet4Address ? v4 : v6;
+            if (ch != null) ch.send(ByteBuffer.wrap(p), to);
         } catch (IOException ignored) {
-            // no network right now; the next one may get through
+            // no network right now, or not that kind: the next one may get through
         }
+    }
+
+    /** Tests: which ways of reaching the PC count. */
+    private boolean allowed(SocketAddress a) {
+        String o = only;
+        if (o.isEmpty()) return true;
+        if (a instanceof Turn.Via) return true;
+        if ("turn".equals(o)) return false;
+        InetAddress ip = ((InetSocketAddress) a).getAddress();
+        if ("internet4".equals(o) && !(ip instanceof Inet4Address)) return false;
+        return !(ip.isSiteLocalAddress() || ip.isLoopbackAddress() || ip.isLinkLocalAddress()
+                || (ip instanceof Inet6Address && (ip.getAddress()[0] & 0xfe) == 0xfc));
     }
 
     private void sendHello() {
@@ -224,17 +314,11 @@ final class Connection implements Runnable, Assembler.Sink {
             at += f.length;
         }
         Proto.signInto(linkMac, p, at, Proto.LONG_MAC);
-        List<InetSocketAddress> to2 = targets();
+        List<SocketAddress> to2 = targets(now());
         // Knock on every address now and then too: soon after starting, then every third round.
         if (helloCount == 2 || (helloCount > 2 && helloCount % 3 == 0)) to2.addAll(sweep);
-        for (InetSocketAddress to : to2) {
-            DatagramChannel ch = to.getAddress() instanceof Inet4Address ? v4 : v6;
-            if (ch == null) continue;
-            try {
-                ch.send(ByteBuffer.wrap(p), to);
-            } catch (IOException ignored) {
-                // that network isn't reachable from here
-            }
+        for (SocketAddress to : to2) {
+            if (allowed(to)) sendTo(p, to);
         }
     }
 
@@ -243,12 +327,30 @@ final class Connection implements Runnable, Assembler.Sink {
         return b.length <= 64 ? b : Arrays.copyOf(b, 64);
     }
 
-    /** Where to look for the PC: where it was last time, then everyone on this network. */
-    private List<InetSocketAddress> targets() {
-        List<InetSocketAddress> out = new ArrayList<>(hints);
+    /** Where to look for the PC: where its knocks came from, where it was last time, what its host
+     *  page said; through the relay after a while; then everyone on this network. */
+    private List<SocketAddress> targets(double now) {
+        List<SocketAddress> out = new ArrayList<>(opened);
         SocketAddress last = pcAddr;
-        if (last instanceof InetSocketAddress && !out.contains(last)) out.add(0, (InetSocketAddress) last);
-        if (!broadcast) return out;
+        if (last != null && !out.contains(last)) out.add(0, last);
+        for (InetSocketAddress h : hints) {
+            if (!out.contains(h)) out.add(h);
+        }
+        Turn t = turn;
+        if (t != null && t.relayed != null) {
+            boolean go = "turn".equals(only) || now - lookingSince > RELAY_AFTER;
+            for (InetSocketAddress h : hints) {
+                if (!(h.getAddress() instanceof Inet4Address)) continue;
+                t.permit(h.getAddress());
+                if (go && !out.contains(t.via(h))) out.add(t.via(h));
+            }
+            if (!go) {
+                for (int i = out.size() - 1; i >= 0; i--) {
+                    if (out.get(i) instanceof Turn.Via && !out.get(i).equals(last)) out.remove(i);
+                }
+            }
+        }
+        if (!broadcast || !only.isEmpty()) return out;
         try {
             out.add(new InetSocketAddress(InetAddress.getByName("255.255.255.255"), port));
             for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
@@ -277,17 +379,20 @@ final class Connection implements Runnable, Assembler.Sink {
             v4.setOption(StandardSocketOptions.SO_RCVBUF, 4 << 20);
             // On Android "any address" is the IPv6 one, which an IPv4 socket refuses: name each.
             v4.bind(new InetSocketAddress(InetAddress.getByName("0.0.0.0"), 0));
+            port4 = ((InetSocketAddress) v4.getLocalAddress()).getPort();
             v4.configureBlocking(false);
             v4.register(selector, SelectionKey.OP_READ);
             try {
                 v6 = DatagramChannel.open(StandardProtocolFamily.INET6);
                 v6.setOption(StandardSocketOptions.SO_RCVBUF, 4 << 20);
                 v6.bind(new InetSocketAddress(InetAddress.getByName("::"), 0));
+                port6 = ((InetSocketAddress) v6.getLocalAddress()).getPort();
                 v6.configureBlocking(false);
                 v6.register(selector, SelectionKey.OP_READ);
             } catch (IOException | UnsupportedOperationException e) {
                 v6 = null;
             }
+            lookUpStun();
             beginLooking(now());
             ByteBuffer buf = ByteBuffer.allocate(2048);
             byte[] a = buf.array();
@@ -298,7 +403,17 @@ final class Connection implements Runnable, Assembler.Sink {
                     if (ch == null) continue;
                     SocketAddress from;
                     while ((from = ch.receive(buf)) != null) {
-                        handle(a, buf.position(), from, ch, now());
+                        int n = buf.position();
+                        double t = now();
+                        Turn tr = turn;
+                        if (ch == v4 && tr != null && from.equals(tr.server)) {
+                            n = tr.receive(v4, a, n, t);            // the relay's own, or the PC's through it
+                            if (n >= 0) handle(a, n, tr.lastFrom, t);
+                        } else if (ch == v4 && stunServers.contains(from)) {
+                            stunAnswer(a, n);
+                        } else {
+                            handle(a, n, from, t);
+                        }
                         buf.clear();
                     }
                 }
@@ -308,6 +423,8 @@ final class Connection implements Runnable, Assembler.Sink {
             listener.onState("closed");
         } finally {
             if (sayBye) sendSigned(Proto.BYE, new byte[0], 0);    // so the PC frees the controller at once
+            Turn t = turn;
+            if (t != null && v4 != null) t.close(v4);
             close(v4);
             close(v6);
             try {
@@ -334,6 +451,8 @@ final class Connection implements Runnable, Assembler.Sink {
         assembler.reset();
         lookingSince = now;
         nextHello = now;
+        nextStun = now;
+        nextCands = now;
         helloCount = 0;
         saidNotFound = false;
         setState("looking");
@@ -345,8 +464,8 @@ final class Connection implements Runnable, Assembler.Sink {
         listener.onState(s);
     }
 
-    private void handle(byte[] b, int len, SocketAddress from, DatagramChannel ch, double now) {
-        if (len < 1) return;
+    private void handle(byte[] b, int len, SocketAddress from, double now) {
+        if (len < 1 || !allowed(from)) return;
         int type = b[0] & 0xff;
         if (type == Proto.VIDEO) {
             if (sid != 0 && from.equals(pcAddr)) {
@@ -357,7 +476,21 @@ final class Connection implements Runnable, Assembler.Sink {
             return;
         }
         if (type == Proto.WELCOME) {
-            welcome(b, len, from, ch, now);
+            welcome(b, len, from, now);
+            return;
+        }
+        if (type == Proto.PUNCH) {
+            // The PC opened its router toward us: knock back from where it came.
+            if (sid == 0 && len == 10 + Proto.LONG_MAC && b[1] == Proto.VERSION
+                    && Arrays.equals(Arrays.copyOfRange(b, 2, 10), nonce) && Proto.signedBy(linkMac, b, len, Proto.LONG_MAC)) {
+                if (!opened.contains(from)) {
+                    if (opened.size() >= 8) opened.remove(0);
+                    opened.add(from);
+                    helloSoon = true;
+                }
+                Turn t = turn;
+                if (from instanceof Turn.Via && t != null) t.bind(((Turn.Via) from).peer);
+            }
             return;
         }
         if (type == Proto.REFUSED) {
@@ -374,7 +507,6 @@ final class Connection implements Runnable, Assembler.Sink {
         counterIn = counter;
         lastHeard = now;
         pcAddr = from;          // the PC may answer from another address after a network change
-        pcChannel = ch;
         int bodyLen = len - Proto.SIGNED - Proto.MAC;
         if (type == Proto.PONG && bodyLen >= 16) {
             double sent = Proto.f64(b, Proto.SIGNED), pcTime = Proto.f64(b, Proto.SIGNED + 8);
@@ -391,7 +523,7 @@ final class Connection implements Runnable, Assembler.Sink {
         }
     }
 
-    private void welcome(byte[] b, int len, SocketAddress from, DatagramChannel ch, double now) {
+    private void welcome(byte[] b, int len, SocketAddress from, double now) {
         if (sid != 0 || len < 40 || b[1] != Proto.VERSION) return;
         if (!Arrays.equals(Arrays.copyOfRange(b, 7, 15), nonce) || !Proto.signedBy(linkMac, b, len, Proto.LONG_MAC)) return;
         int nameLen = b[23] & 0xff;
@@ -403,7 +535,8 @@ final class Connection implements Runnable, Assembler.Sink {
         }
         counterIn = 0;
         pcAddr = from;
-        pcChannel = ch;
+        Turn tr = turn;
+        if (from instanceof Turn.Via && tr != null) tr.bind(((Turn.Via) from).peer);
         sid = Proto.i32(b, 2);
         lastHeard = now;
         pings = 0;
@@ -412,13 +545,19 @@ final class Connection implements Runnable, Assembler.Sink {
         nextStats = now + 1000;
         transitMin = Double.NaN;
         String host = new String(b, 24, nameLen, java.nio.charset.StandardCharsets.UTF_8);
-        String where = from instanceof InetSocketAddress ? ((InetSocketAddress) from).getAddress().getHostAddress()
-                + ":" + ((InetSocketAddress) from).getPort() : String.valueOf(from);
+        String where = from instanceof InetSocketAddress ? Turn.describe(Collections.singletonList((InetSocketAddress) from)).get(0)
+                : String.valueOf(from);
         listener.onWelcome(b[6] & 0xff, host, where);
     }
 
     private void upkeep(double now) {
+        relayUpkeep(now);
         if (sid == 0) {
+            if (v4 != null && now >= nextStun && !stunServers.isEmpty()) askStun(now);
+            if (now >= nextCands) {
+                nextCands = now + 500;
+                sayCands();
+            }
             if (helloSoon) {
                 helloSoon = false;
                 nextHello = now;
@@ -428,7 +567,7 @@ final class Connection implements Runnable, Assembler.Sink {
                 helloCount++;
                 nextHello = now + (helloCount < 8 ? 250 : 1000);
             }
-            if (!saidNotFound && now - lookingSince > 5000) {
+            if (!saidNotFound && now - lookingSince > 8000) {
                 saidNotFound = true;
                 setState("notfound");
             }
@@ -453,6 +592,99 @@ final class Connection implements Runnable, Assembler.Sink {
         if (now >= nextStats) {
             stats(now);
             nextStats = now + 1000;
+        }
+    }
+
+    // -- over the internet ---------------------------------------------------------------
+
+    private void relayUpkeep(double now) {
+        Turn next = turnNext;
+        // A new relay login (they change now and then) waits while the old relay carries the game.
+        if (next != null && v4 != null && !(sid != 0 && pcAddr instanceof Turn.Via)) {
+            turnNext = null;
+            Turn old = turn;
+            if (old != null) old.close(v4);
+            turn = next;
+            next.start(v4, now);
+        }
+        Turn t = turn;
+        if (t != null && v4 != null && now >= nextTurnTick) {
+            nextTurnTick = now + 50;
+            boolean had = t.relayed != null;
+            int granted = t.granted;
+            if (had && sid == 0) {
+                for (InetSocketAddress h : hints) t.permit(h.getAddress());    // before the first knock
+            }
+            t.tick(v4, now);
+            if (sid == 0 && (!had && t.relayed != null || t.granted != granted)) helloSoon = true;
+        }
+    }
+
+    /** Asks public STUN servers which address this phone has on the internet. */
+    private void askStun(double now) {
+        if (stunAsked.size() > 20) stunAsked.clear();
+        for (InetSocketAddress s : stunServers) {
+            byte[] tid = Turn.tid();
+            stunAsked.put(ByteBuffer.wrap(tid), Boolean.TRUE);
+            try {
+                v4.send(ByteBuffer.wrap(Turn.binding(tid)), s);
+            } catch (IOException ignored) {
+                // asked again soon
+            }
+        }
+        nextStun = now + (publicV4 == null ? 1000 : 20000);
+    }
+
+    private void stunAnswer(byte[] b, int len) {
+        if (Turn.type(b, len) != (Turn.BINDING | Turn.SUCCESS)) return;
+        if (stunAsked.remove(ByteBuffer.wrap(b, 8, 12).slice()) == null) return;
+        InetSocketAddress m = Turn.address(b, len, Turn.A_MAPPED);
+        if (m != null) publicV4 = m;
+    }
+
+    /** Where the PC can reach this phone, for the page to pass on. */
+    private void sayCands() {
+        List<InetSocketAddress> v4s = new ArrayList<>(), v6s = new ArrayList<>();
+        try {
+            for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!ni.isUp() || ni.isLoopback()) continue;
+                for (InetAddress ip : Collections.list(ni.getInetAddresses())) {
+                    if (ip.isLoopbackAddress() || ip.isLinkLocalAddress() || ip.isAnyLocalAddress()) continue;
+                    if (ip instanceof Inet4Address && port4 > 0) v4s.add(new InetSocketAddress(ip, port4));
+                    else if (ip instanceof Inet6Address && port6 > 0 && !ip.isSiteLocalAddress() && (ip.getAddress()[0] & 0xfe) != 0xfc && v6s.size() < 4) {
+                        v6s.add(new InetSocketAddress(InetAddress.getByAddress(ip.getAddress()), port6));
+                    }
+                }
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // no networks to list
+        }
+        Turn t = turn;
+        List<InetSocketAddress> all = new ArrayList<>();
+        if (publicV4 != null) all.add(publicV4);
+        else if (t != null && t.mapped != null) all.add(t.mapped);
+        all.addAll(v6s);
+        if (t != null && t.relayed != null) all.add(t.relayed);
+        for (InetSocketAddress a : v4s) {
+            if (!all.contains(a) && all.size() < 12) all.add(a);
+        }
+        String relay = t == null ? (turnTrouble != null ? "failed: " + turnTrouble : turnWanted.isEmpty() ? "none" : "starting")
+                : t.failed != null ? "failed: " + t.failed : t.relayed != null ? "ready" : "starting";
+        StringBuilder s = new StringBuilder("{\"nonce\":\"");
+        for (byte x : nonce) s.append(String.format("%02x", x & 0xff));
+        s.append("\",\"relay\":\"").append(relay.replace("\\", "").replace("\"", "")).append("\",\"cands\":[");
+        List<String> text = Turn.describe(all);
+        for (int i = 0; i < text.size(); i++) s.append(i > 0 ? "," : "").append('"').append(text.get(i)).append('"');
+        s.append("],\"heard\":[");      // where the PC's knocks came from
+        for (int i = 0; i < opened.size(); i++) {
+            SocketAddress o = opened.get(i);
+            s.append(i > 0 ? "," : "").append('"').append(o instanceof InetSocketAddress
+                    ? Turn.describe(Collections.singletonList((InetSocketAddress) o)).get(0) : String.valueOf(o)).append('"');
+        }
+        String json = s.append("]}").toString();
+        if (!json.equals(candsSaid)) {
+            candsSaid = json;
+            listener.onCands(json);
         }
     }
 

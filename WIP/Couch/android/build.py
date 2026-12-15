@@ -23,6 +23,7 @@ HERE = Path(__file__).resolve().parent
 COUCH = HERE.parent
 OUT = HERE / "build"
 APK = COUCH / "app" / "Couch.apk"
+SITE_APK = COUCH.parent / "TC" / "Couch.apk"     # the website copy: phones anywhere download it there
 PRIVATE = COUCH / "private"
 KEYSTORE = PRIVATE / "android.keystore"
 KEY_PASS = PRIVATE / "android-keystore-password.txt"
@@ -126,6 +127,9 @@ def main():
          "--ks-pass", "env:COUCH_KEY_PASS", "--key-pass", "env:COUCH_KEY_PASS", "--out", APK, OUT / "aligned.apk"], env)
     run([tools / f"apksigner{BAT}", "verify", APK], env)
     APK.with_suffix(".apk.idsig").unlink(missing_ok=True)
+    if SITE_APK.parent.is_dir():
+        shutil.copyfile(APK, SITE_APK)
+        print(f"Copied to {SITE_APK} for the website (public once pushed)")
     print(f"Done: {APK} ({APK.stat().st_size // 1024} KB)")
 
 

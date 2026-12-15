@@ -20,6 +20,7 @@ Protocol version 1. Every packet starts with its type; numbers are little-endian
   PC -> phone
     WELCOME  2   version, session u32, slot, phone nonce[8], PC nonce[8], PC name, mac[16]
     REFUSED  3   reason, phone nonce[8], mac[16]
+    PUNCH    4   version, phone nonce[8], mac[16]: opens this PC's router toward the phone
     VIDEO   32   HEAD, then a piece of the frame, or a repair piece
     PONG    33   session, counter, phone time f64, PC time f64 (ms on the clock of VIDEO's "captured"), mac[8]
     CTRL    34   session, counter, JSON, mac[8]
@@ -32,6 +33,13 @@ coef(j, i) = 1 / ((64 + j) XOR i), a Cauchy matrix; shorter pieces count as padd
 
 A key frame starts with the decoder setup: u16 length, then fastvideo's AVC configuration record.
 The rest is H.264 with 4-byte lengths before each NAL unit.
+
+Over the internet both sides are behind routers that drop packets nobody asked for. The phone
+sends its public addresses (from STUN, its IPv6 ones, and a TURN relay's) to the host page over
+the encrypted MQTT relays; the host page passes them here (where()), and we answer with ours. Then
+both send at once: our PUNCH packets open this PC's router toward the phone while the phone's
+HELLO opens its own (UDP hole punching). If the networks won't allow that, the phone goes through
+the TURN relay, which this side doesn't even notice: it's just another address.
 """
 
 import asyncio
@@ -51,7 +59,7 @@ import time
 log = logging.getLogger("couch")
 
 VERSION = 1
-HELLO, WELCOME, REFUSED = 1, 2, 3
+HELLO, WELCOME, REFUSED, PUNCH = 1, 2, 3, 4
 INPUT, CTRL, PING, REPORT, BYE = 16, 17, 18, 19, 20
 VIDEO, PONG, CTRL_OUT = 32, 33, 34
 FULL = 1                               # REFUSED reason
@@ -70,6 +78,10 @@ GONE_AFTER = 4.0                       # seconds of silence before a phone count
 PENDING_FOR = 15.0
 KEY_GAP = 2.0                          # fresh pictures at most this often; the encoder restarts for one
 MIN_KBPS = 1000
+STUN_SERVERS = (("stun.l.google.com", 19302), ("stun.cloudflare.com", 3478))
+STUN_COOKIE = 0x2112A442
+STUN_EVERY = 20                        # seconds; also keeps this PC's router mapping open
+PUNCHES = 12                           # packets toward each phone address, 150 ms apart
 QUALITY = {                            # what the phone's Quality setting may ask for (as on the host page)
     "auto": {}, "high": {"h": 1080, "fps": 60, "mbps": 20},
     "medium": {"h": 720, "fps": 60, "mbps": 8}, "low": {"h": 540, "fps": 30, "mbps": 3},
@@ -87,6 +99,38 @@ def is_lan(host):
         return False
     ip = getattr(ip, "ipv4_mapped", None) or ip
     return ip.is_private or ip.is_link_local or ip.is_loopback
+
+
+def stun_mapped(data):
+    """(ip, port) from a STUN Binding success response, or None."""
+    if len(data) < 20:
+        return None
+    kind, length, cookie = struct.unpack_from("!HHI", data)
+    if kind != 0x0101 or cookie != STUN_COOKIE:
+        return None
+    at, end = 20, min(len(data), 20 + length)
+    while at + 4 <= end:
+        attr, size = struct.unpack_from("!HH", data, at)
+        value = data[at + 4:at + 4 + size]
+        if attr == 0x0020 and len(value) >= 8 and value[1] == 1:       # XOR-MAPPED-ADDRESS, IPv4
+            port = struct.unpack_from("!H", value, 2)[0] ^ (STUN_COOKIE >> 16)
+            ip = struct.unpack_from("!I", value, 4)[0] ^ STUN_COOKIE
+            return str(ipaddress.IPv4Address(ip)), port
+        at += 4 + ((size + 3) & ~3)
+    return None
+
+
+def parse_addr(text):
+    """("ip", port, family) from "1.2.3.4:5" or "[2001:db8::1]:5"; addresses only, never names."""
+    host, _, port = text.rpartition(":")
+    try:
+        ip = ipaddress.ip_address(host.strip("[]"))
+        port = int(port)
+    except ValueError:
+        return None
+    if not 0 < port < 65536 or ip.is_multicast or ip.is_unspecified or str(ip) == "255.255.255.255":
+        return None
+    return str(ip), port, socket.AF_INET6 if ip.version == 6 else socket.AF_INET
 
 
 def read_texts(data, at, count, end):
@@ -291,6 +335,9 @@ class NativePlayers:
         self.last_key_seen = 0.0
         self.last_key_asked = 0.0
         self.stream_h = None
+        self.public_v4 = None                  # (ip, port) this PC's router shows the internet
+        self.stun_asked = {}                   # transaction id -> STUN server
+        self.punched = {}                      # phone nonce -> when
         self.pacer = None
         self.steps = {}                        # client id -> (DECODE_STEPS index, when): phones come back
         self.raw = {}                          # transport -> its socket, for the pacer
@@ -325,6 +372,7 @@ class NativePlayers:
             self.port = port
             self.pacer = Pacer()
             self.task = asyncio.ensure_future(self._tick())
+            asyncio.ensure_future(self._stun())
 
     def stop(self):
         for p in list(self.players.values()):
@@ -350,6 +398,9 @@ class NativePlayers:
     def received(self, data, addr, sock):
         if not data:
             return
+        if len(data) >= 20 and bytes(data[8:20]) in self.stun_asked:
+            self._stun_answer(data, addr)
+            return
         kind = data[0]
         if kind == HELLO:
             self._hello(data, addr, sock)
@@ -364,7 +415,8 @@ class NativePlayers:
             return                       # late, or sent again by someone else
         p.counter_in = counter
         p.heard = time.monotonic()
-        p.addr, p.sock = addr, sock      # follows the phone onto another network
+        if addr != p.addr:               # follows the phone onto another network
+            p.addr, p.sock, p.lan = addr, sock, is_lan(addr[0])
         if not p.active:
             self._activate(p)
         body = data[SIGNED.size:-MAC]
@@ -419,6 +471,85 @@ class NativePlayers:
             p.step, p.slow_at = step, time.monotonic()     # what this phone managed last time
         self.players[sid] = p
         self._welcome(p)
+
+    # -- over the internet --------------------------------------------------------
+    def _v4(self):
+        return next((t for t in self.transports if self.raw[t].family == socket.AF_INET), None)
+
+    async def _stun(self):
+        """Ask public STUN servers which address our UDP port has on the internet."""
+        transport = self._v4()
+        if not transport:
+            return
+        loop = asyncio.get_running_loop()
+        for host, port in STUN_SERVERS:
+            try:
+                infos = await loop.getaddrinfo(host, port, family=socket.AF_INET, type=socket.SOCK_DGRAM)
+            except OSError:
+                continue
+            if not infos:
+                continue
+            tid = os.urandom(12)
+            self.stun_asked[tid] = time.monotonic()
+            try:
+                transport.sendto(struct.pack("!HHI", 1, 0, STUN_COOKIE) + tid, infos[0][4][:2])
+            except OSError:
+                pass
+        for tid, at in list(self.stun_asked.items()):
+            if time.monotonic() - at > 60:
+                del self.stun_asked[tid]
+
+    def _stun_answer(self, data, addr):
+        self.stun_asked.pop(bytes(data[8:20]), None)
+        mapped = stun_mapped(data)
+        if mapped and mapped != self.public_v4:
+            if self.public_v4 is None:
+                log.info("App connection: this PC is %s:%s on the internet", *mapped)
+            self.public_v4 = mapped
+
+    def where(self, cands, nonce, lan_v4, v6):
+        """A phone looks for this PC over the internet: its addresses came through the relays.
+        Opens the way toward them, and returns where the phone can find us."""
+        if isinstance(cands, list) and isinstance(nonce, str):
+            self._punch([c for c in cands if isinstance(c, str)][:16], nonce)
+        port = self.port
+        out = [f"{ip}:{port}" for ip in lan_v4]
+        if self.public_v4:
+            out.append("%s:%s" % self.public_v4)
+        out += [f"[{ip}]:{port}" for ip in v6]
+        return out
+
+    def _punch(self, cands, nonce_hex):
+        try:
+            nonce = bytes.fromhex(nonce_hex)
+        except ValueError:
+            return
+        now = time.monotonic()
+        if len(nonce) != 8 or now - self.punched.get(nonce, 0) < 1:
+            return
+        self.punched = {n: t for n, t in self.punched.items() if now - t < 60}
+        self.punched[nonce] = now
+        msg = bytes([PUNCH, VERSION]) + nonce
+        packet = msg + sign(self.link_key(), msg, LONG_MAC)
+        by_family = {self.raw[t].family: t for t in self.transports}
+        targets = []
+        for c in cands:
+            a = parse_addr(c)
+            if a and a[2] in by_family:
+                targets.append((by_family[a[2]], a[:2]))
+        loop = asyncio.get_running_loop()
+
+        def fire(left):
+            for transport, a in targets:
+                try:
+                    transport.sendto(packet, a)
+                except OSError:
+                    pass
+            if left > 1:
+                loop.call_later(0.15, fire, left - 1)
+
+        if targets:
+            fire(PUNCHES)
 
     def _welcome(self, p):
         reply = (bytes([WELCOME, VERSION]) + struct.pack("<IB", p.sid, p.slot.index) + p.nonce + p.pc_nonce
@@ -661,5 +792,7 @@ class NativePlayers:
                         p.step -= 1                          # the phone may have cooled down
                         p.slow_at = now
                         self._changed()
+            if beat % (STUN_EVERY * 2) == 0:
+                asyncio.ensure_future(self._stun())
             if beat % 2 == 0 and (self.players or beat % 10 == 0):
                 await self.couch.to_host({"type": "app-players", "players": self.summary()})

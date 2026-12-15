@@ -37,10 +37,12 @@ import android.widget.FrameLayout;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.Inet4Address;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -70,7 +72,7 @@ public final class MainActivity extends Activity implements Connection.Listener,
     private SharedPreferences prefs;
     private String debugHint;
     private int debugPort = Proto.PORT;      // tests use another Couch than the real one
-    private String debugLook = "all";        // tests: "relay" or "sweep" alone
+    private String debugLook = "all";        // tests: "relay", "sweep", "internet" or "turn" alone
     private String linkKeyId;
     private volatile int videoW, videoH;
     private volatile boolean fill, pictureSaid;
@@ -322,15 +324,17 @@ public final class MainActivity extends Activity implements Connection.Listener,
             }
         }
 
-        /** Addresses ["ip:port", ...] the PC's host page sent over the relays. */
+        /** What the PC's host page sent over the relays: {cands: ["ip:port", ...], iceServers}. */
         @JavascriptInterface
         public void hint(String json) {
             Connection c = conn;
             if (c == null) return;
             List<InetSocketAddress> more = new ArrayList<>();
             try {
-                JSONArray a = new JSONArray(json);
-                for (int i = 0; i < a.length() && i < 8; i++) addHint(more, a.optString(i));
+                Object v = new JSONTokener(json).nextValue();
+                JSONArray a = v instanceof JSONArray ? (JSONArray) v : v instanceof JSONObject ? ((JSONObject) v).optJSONArray("cands") : null;
+                for (int i = 0; a != null && i < a.length() && i < 16; i++) addHint(more, a.optString(i));
+                if (v instanceof JSONObject) useRelay(c, ((JSONObject) v).optJSONArray("iceServers"));
             } catch (JSONException e) {
                 return;
             }
@@ -385,8 +389,9 @@ public final class MainActivity extends Activity implements Connection.Listener,
         pictureSaid = false;
         holdWifi(true);
         conn = new Connection(secret, j.optString("clientId"), j.optString("name"), j.optString("device"), hints, debugPort, this);
-        if (!"relay".equals(debugLook)) conn.setSweep(wifiRanges());
+        if ("all".equals(debugLook) || "sweep".equals(debugLook)) conn.setSweep(wifiRanges());
         conn.setBroadcast("all".equals(debugLook));
+        conn.setOnly(debugLook.startsWith("internet") || "turn".equals(debugLook) ? debugLook : "");
         conn.start();
     }
 
@@ -415,6 +420,38 @@ public final class MainActivity extends Activity implements Connection.Listener,
             }
         }
         return out;
+    }
+
+    private static final Pattern TURN_URL = Pattern.compile("^turn:([^:?\\[\\]]+|\\[[0-9a-fA-F:.]+\\]):(\\d{1,5})(\\?transport=udp)?$");
+
+    /** The first TURN relay over UDP among the PC's iceServers. */
+    private static void useRelay(Connection c, JSONArray servers) {
+        for (int i = 0; servers != null && i < servers.length(); i++) {
+            JSONObject s = servers.optJSONObject(i);
+            if (s == null || s.optString("username").isEmpty() || s.optString("credential").isEmpty()) continue;
+            Object urls = s.opt("urls");
+            JSONArray list = urls instanceof JSONArray ? (JSONArray) urls : new JSONArray().put(String.valueOf(urls));
+            for (int k = 0; k < list.length(); k++) {
+                Matcher m = TURN_URL.matcher(list.optString(k));
+                if (!m.matches()) continue;
+                int port = Integer.parseInt(m.group(2));
+                if (port < 1 || port > 65535) continue;
+                c.setRelay(m.group(1).replace("[", "").replace("]", ""), port, s.optString("username"), s.optString("credential"));
+                return;
+            }
+        }
+    }
+
+    /** "relay", "lan" or "internet": how the app reached the PC. */
+    private static String via(String address) {
+        if (address.endsWith("(relay)")) return "relay";
+        try {
+            String host = address.substring(0, address.lastIndexOf(':')).replace("[", "").replace("]", "");
+            InetAddress ip = InetAddress.getByName(host);       // a literal: no lookup
+            return ip.isSiteLocalAddress() || ip.isLinkLocalAddress() || ip.isLoopbackAddress() ? "lan" : "internet";
+        } catch (IOException | RuntimeException e) {
+            return "internet";
+        }
     }
 
     private static void addHint(List<InetSocketAddress> out, String hostPort) {
@@ -455,9 +492,21 @@ public final class MainActivity extends Activity implements Connection.Listener,
 
     @Override
     public void onWelcome(int slot, String hostName, String pcAddress) {
-        Log.i(TAG, "found the PC at " + pcAddress);
-        if (linkKeyId != null) prefs.edit().putString(linkKeyId, pcAddress).apply();
-        toPage(ev("welcome", "slot", slot, "hostName", hostName));
+        String how = via(pcAddress);
+        Log.i(TAG, "found the PC at " + pcAddress + ("relay".equals(how) ? "" : " (" + how + ")"));
+        if (linkKeyId != null && !"relay".equals(how)) prefs.edit().putString(linkKeyId, pcAddress).apply();
+        toPage(ev("welcome", "slot", slot, "hostName", hostName, "via", how));
+    }
+
+    @Override
+    public void onCands(String json) {
+        try {
+            JSONObject o = new JSONObject(json).put("t", "cands");
+            Log.d(TAG, "cands " + o.optJSONArray("cands") + " relay " + o.optString("relay") + " heard " + o.optJSONArray("heard"));
+            toPage(o);
+        } catch (JSONException e) {
+            Log.w(TAG, "cands", e);
+        }
     }
 
     @Override
