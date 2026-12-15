@@ -72,6 +72,8 @@ function onServer(m) {
       showFast();
       fast.sent = "";
       updateFast();
+      appSound.said = null;
+      updateAppSound();
       startRelay(m.token);
       if (!pairHost && canPair()) {
         pairHost = new PairHost({
@@ -148,6 +150,7 @@ function onServer(m) {
     }
     case "app-players":
       if (JSON.stringify(m.players) !== JSON.stringify(appPlayers)) { appPlayers = m.players || []; renderPlayers(); }
+      updateAppSound();
       break;
     case "rumble":
       for (const p of peers.values()) {
@@ -537,6 +540,7 @@ async function startCapture() {
   sendPcControl();
   for (const p of peers.values()) startPeer(p);
   updateFast();
+  updateAppSound();
 }
 
 function stopCapture(notify) {
@@ -553,8 +557,87 @@ function stopCapture(notify) {
     if (notify) signal(p, { type: "status", state: "waiting" });
   }
   updateFast();
+  updateAppSound();
   updateLive();
   renderPlayers();
+}
+
+// ---------------------------------------------------------------------------
+// Game sound for the Android app. Browser players get it over WebRTC. The app gets it from Couch:
+// Chrome encodes the shared screen's sound to Opus here, 10 ms a piece, and Couch sends it on.
+// Only while an app player has sound on.
+// ---------------------------------------------------------------------------
+
+const appSound = { run: null, said: null };
+const canEncodeSound = () => typeof AudioEncoder === "function" && typeof MediaStreamTrackProcessor === "function";
+
+function updateAppSound() {
+  const has = !!audioTrack && canEncodeSound();
+  if (has !== appSound.said && ws?.readyState === WebSocket.OPEN) {
+    appSound.said = has;
+    send({ type: "app-sound", on: has });
+  }
+  const want = has && appPlayers.some((a) => a.sound !== false);
+  if (!want) stopAppSound();
+  else if (appSound.run?.track !== audioTrack) startAppSound(audioTrack);
+}
+
+function stopAppSound() {
+  const run = appSound.run;
+  if (!run) return;
+  appSound.run = null;
+  run.reader.cancel().catch(() => {});
+  run.copy.stop();
+  if (run.encoder.state !== "closed") run.encoder.close();
+}
+
+function startAppSound(track) {
+  stopAppSound();
+  const copy = track.clone();          // the browser players' WebRTC keeps the original
+  const run = { track, copy, reader: new MediaStreamTrackProcessor({ track: copy }).readable.getReader(), channels: 2 };
+  appSound.run = run;
+  run.encoder = new AudioEncoder({
+    output: (chunk) => {
+      if (appSound.run !== run || ws?.readyState !== WebSocket.OPEN || ws.bufferedAmount > 32768) return;
+      const out = new Uint8Array(4 + chunk.byteLength);
+      out.set([0xff, 1, run.channels, 0]);
+      chunk.copyTo(out.subarray(4));
+      ws.send(out);
+    },
+    error: (err) => {
+      console.warn("App sound stopped:", err);
+      if (appSound.run === run) stopAppSound();
+    },
+  });
+  (async () => {
+    try {
+      for (;;) {
+        const { value, done } = await run.reader.read();
+        if (done || appSound.run !== run) { value?.close(); return; }
+        if (run.encoder.state === "unconfigured") {
+          run.channels = Math.min(2, value.numberOfChannels);
+          run.encoder.configure({
+            codec: "opus", sampleRate: value.sampleRate, numberOfChannels: run.channels, bitrate: 128000,
+            opus: { frameDuration: 10000, complexity: 5 },
+          });
+        }
+        // More than 2 channels: Opus here takes stereo, so keep the first two.
+        const data = value.numberOfChannels > 2 ? firstChannels(value, 2) : value;
+        if (run.encoder.encodeQueueSize < 8) run.encoder.encode(data);    // never queue stale sound
+        if (data !== value) data.close();
+        value.close();
+      }
+    } catch (err) {
+      if (appSound.run === run) { console.warn("App sound stopped:", err); stopAppSound(); }
+    }
+  })();
+}
+
+function firstChannels(a, n) {
+  const frames = a.numberOfFrames;
+  const buf = new Float32Array(frames * n);
+  for (let c = 0; c < n; c++) a.copyTo(buf.subarray(c * frames, (c + 1) * frames), { planeIndex: c, format: "f32-planar" });
+  return new AudioData({ format: "f32-planar", sampleRate: a.sampleRate, numberOfFrames: frames, numberOfChannels: n, timestamp: a.timestamp, data: buf });
 }
 
 $("#startBtn").onclick = startCapture;

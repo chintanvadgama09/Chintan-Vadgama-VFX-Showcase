@@ -10,11 +10,11 @@ import javax.crypto.spec.SecretKeySpec;
 final class Proto {
     private Proto() {}
 
-    static final String APP_VERSION = "0.2";
+    static final String APP_VERSION = "0.3";
     static final int VERSION = 1;
     static final int HELLO = 1, WELCOME = 2, REFUSED = 3, PUNCH = 4;
     static final int INPUT = 16, CTRL = 17, PING = 18, REPORT = 19, BYE = 20;
-    static final int VIDEO = 32, PONG = 33, CTRL_OUT = 34;
+    static final int VIDEO = 32, PONG = 33, CTRL_OUT = 34, SOUND = 35;
     static final int REFUSED_FULL = 1;
 
     static final int PACKET = 1200;

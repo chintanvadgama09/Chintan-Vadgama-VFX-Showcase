@@ -645,6 +645,7 @@ async def host_ws(request):
 
     couch.host_fast = None
     couch.update_video()
+    couch.app.sound_state(False)          # until this page shares a screen with sound
 
     # The host page owns the player list. After a reload it has none, so every held
     # controller gets the grace period to be claimed again by a returning phone.
@@ -660,7 +661,10 @@ async def host_ws(request):
     try:
         async for msg in ws:
             if msg.type == WSMsgType.BINARY:
-                couch.handle_input(msg.data)
+                if msg.data[:1] == b"\xff":
+                    couch.app.on_sound(msg.data)      # game sound for the app, from the shared screen
+                else:
+                    couch.handle_input(msg.data)
                 continue
             if msg.type != WSMsgType.TEXT:
                 continue
@@ -695,6 +699,8 @@ async def host_ws(request):
             elif t == "fast":
                 couch.host_fast = m if m.get("on") is True else None
                 couch.update_video()
+            elif t == "app-sound":
+                couch.app.sound_state(m.get("on") is True)
             elif t == "app-kick":
                 if isinstance(m.get("slot"), int):
                     couch.app.kick(m["slot"])

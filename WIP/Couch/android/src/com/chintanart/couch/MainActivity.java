@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.media.AudioManager;
 import android.net.ConnectivityManager;
 import android.net.LinkAddress;
 import android.net.LinkProperties;
@@ -68,7 +69,8 @@ public final class MainActivity extends Activity implements Connection.Listener,
     private Decoder decoder;
     private volatile Connection conn;
     private JSONObject joinedWith;           // to reconnect after the app was in the background
-    private WifiManager.WifiLock wifi;
+    private WifiManager.WifiLock wifi, wifiFast;
+    private Sound sound;
     private SharedPreferences prefs;
     private String debugHint;
     private int debugPort = Proto.PORT;      // tests use another Couch than the real one
@@ -106,6 +108,8 @@ public final class MainActivity extends Activity implements Connection.Listener,
         });
         setContentView(root);
         decoder = new Decoder(this);
+        sound = new Sound();
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);      // the volume keys change the game's sound
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, new android.window.OnBackInvokedCallback() {
                 public void onBackInvoked() {
@@ -152,6 +156,7 @@ public final class MainActivity extends Activity implements Connection.Listener,
     protected void onDestroy() {
         stopConnection(true);
         decoder.release();
+        sound.release();
         web.destroy();
         super.onDestroy();
     }
@@ -430,6 +435,14 @@ public final class MainActivity extends Activity implements Connection.Listener,
             if (c != null) c.sendCtrl(json);
         }
 
+        /** Game sound on or off. The PC stops sending it while it's off. */
+        @JavascriptInterface
+        public void sound(boolean on) {
+            sound.setOn(on);
+            Connection c = conn;
+            if (c != null) c.sendCtrl("{\"type\":\"sound\",\"on\":" + on + "}");
+        }
+
         @JavascriptInterface
         public void setFill(final boolean on) {
             runOnUiThread(new Runnable() {
@@ -466,6 +479,7 @@ public final class MainActivity extends Activity implements Connection.Listener,
         Connection c = conn;
         conn = null;
         if (c != null) c.stop(bye);
+        sound.reset();
         holdWifi(false);
     }
 
@@ -536,19 +550,26 @@ public final class MainActivity extends Activity implements Connection.Listener,
         }
     }
 
-    /** Wi-Fi saves power by waking up only now and then, which adds delay. Not while playing. */
+    /** Wi-Fi saves power by waking up only now and then, which adds delay. Not while playing.
+     *  Both kinds of lock: some phones honour only the older one, some only the newer. */
     @SuppressWarnings("deprecation")
     private void holdWifi(boolean on) {
         if (on && wifi == null) {
             WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
             if (wm == null) return;
-            int mode = Build.VERSION.SDK_INT >= 29 ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY : WifiManager.WIFI_MODE_FULL_HIGH_PERF;
-            wifi = wm.createWifiLock(mode, "couch");
+            wifi = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "couch");
             wifi.setReferenceCounted(false);
             wifi.acquire();
+            if (Build.VERSION.SDK_INT >= 29) {
+                wifiFast = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "couch-fast");
+                wifiFast.setReferenceCounted(false);
+                wifiFast.acquire();
+            }
         } else if (!on && wifi != null) {
             wifi.release();
             wifi = null;
+            if (wifiFast != null) wifiFast.release();
+            wifiFast = null;
         }
     }
 
@@ -588,6 +609,11 @@ public final class MainActivity extends Activity implements Connection.Listener,
     @Override
     public void onFrame(Assembler.Frame f) {
         decoder.frame(f);
+    }
+
+    @Override
+    public void onSound(byte[] b, int len) {
+        sound.packet(b, len);
     }
 
     @Override

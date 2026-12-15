@@ -24,6 +24,11 @@ Protocol version 1. Every packet starts with its type; numbers are little-endian
     VIDEO   32   HEAD, then a piece of the frame, or a repair piece
     PONG    33   session, counter, phone time f64, PC time f64 (ms on the clock of VIDEO's "captured"), mac[8]
     CTRL    34   session, counter, JSON, mac[8]
+    SOUND   35   channels, number u32, u16 size + 10 ms of Opus, then u16 size + the one before again
+
+Game sound comes from the host page, which has it from the shared screen: Chrome encodes it to
+Opus, 10 ms a piece. Each piece travels twice, the second time with the next one, so one lost
+packet costs nothing. A phone turns it off and on with CTRL {"type": "sound", "on": ...}.
 
 A frame is cut into pieces of PIECE bytes, in blocks of up to 64. Each block of k pieces gets
 m = max(1, ceil(k * rate / 64)) Reed-Solomon repair pieces, numbered after all the frame's pieces,
@@ -61,8 +66,9 @@ log = logging.getLogger("couch")
 VERSION = 1
 HELLO, WELCOME, REFUSED, PUNCH = 1, 2, 3, 4
 INPUT, CTRL, PING, REPORT, BYE = 16, 17, 18, 19, 20
-VIDEO, PONG, CTRL_OUT = 32, 33, 34
+VIDEO, PONG, CTRL_OUT, SOUND = 32, 33, 34, 35
 FULL = 1                               # REFUSED reason
+SOUND_HEAD = struct.Struct("<BBIH")    # type, channels, number, size
 
 PACKET = 1200                          # fits every path, IPv6 and VPNs included
 HEAD = struct.Struct("<BBIHHBBIIH")    # type, flags, frame, index, pieces, repair rate, 0, size, captured, PC ms
@@ -78,6 +84,10 @@ GONE_AFTER = 4.0                       # seconds of silence before a phone count
 PENDING_FOR = 15.0
 KEY_GAP = 2.0                          # fresh pictures at most this often; the encoder restarts for one
 MIN_KBPS = 1000
+# Phone Wi-Fi is often slower than its label, and a router holds what doesn't fit, which shows as
+# delay. On Auto, Wi-Fi stays under this (High still allows the full rate).
+WIFI_AUTO_MBPS = 12
+JAM_MEMORY = 90.0                      # seconds to stay under the rate where delay last built up
 STUN_SERVERS = (("stun.l.google.com", 19302), ("stun.cloudflare.com", 3478))
 STUN_COOKIE = 0x2112A442
 STUN_EVERY = 20                        # seconds; also keeps this PC's router mapping open
@@ -216,8 +226,12 @@ class Player:
         self.waiting_key = True
         self.lan = is_lan(addr[0])
         self.quality = "auto"
-        self.kbps = 12000 if self.lan else 4000      # a first guess; reports steer it from here
-        self.repair = 0.06 if self.lan else 0.12     # spare pieces per piece; follows the loss
+        self.kbps = 8000 if self.lan else 4000       # a first guess; reports steer it from here
+        # Spare pieces per piece; follows the loss. Wi-Fi loses packets in bursts, so not too few.
+        self.repair = 0.1 if self.lan else 0.12
+        self.jam_kbps = None            # the rate where delay last built up, and until when to stay under it
+        self.jam_until = 0.0
+        self.sound = True
         self.loss = 0.0
         self.got_kbps = None
         self.jams = 0
@@ -230,7 +244,8 @@ class Player:
 
     def ceiling(self, app_mbps):
         q = QUALITY.get(self.quality, {})
-        return min(app_mbps, q.get("mbps", app_mbps)) * 1000
+        auto = WIFI_AUTO_MBPS if self.lan else app_mbps
+        return min(app_mbps, q.get("mbps", auto)) * 1000
 
     def rate(self, key):
         """Repair pieces per 64 pieces. A lost key picture costs a long wait, so it gets more."""
@@ -345,6 +360,9 @@ class NativePlayers:
         self._key = (None, None)
         self.port = None
         self.app_mbps = float(couch.config.get("appMaxMbps") or 20)
+        self.sound_on = False                  # does the host page's shared screen have sound?
+        self.sound_number = 0
+        self.sound_before = b""
 
     # -- setup ----------------------------------------------------------------
     async def start(self, port):
@@ -589,6 +607,8 @@ class NativePlayers:
             self._changed()
         elif t == "text":
             self.couch.pc.on_text(str(m.get("text", ""))[:500])
+        elif t == "sound":
+            p.sound = m.get("on") is not False
 
     # -- video ------------------------------------------------------------------
     def on_video(self, data):
@@ -692,23 +712,30 @@ class NativePlayers:
             # Far behind. Let what's on its way arrive, then carry on from a fresh picture.
             p.skip_until = now + min(0.6, queue / 1000)
             p.skip_hold = now + 5
+            p.jam_kbps, p.jam_until = p.kbps, now + JAM_MEMORY
             p.kbps = max(MIN_KBPS, min(p.kbps * 0.6, room * 0.8))
             p.hold_up = now + 5
             self._want_key(p)
         elif queue > 60 or loss > 0.25:
             # Rising delay means a full link. Lost pieces alone don't: the repair pieces cover them.
             p.jams += 1
-            if p.jams >= 2 and now > p.hold_down:
+            if (p.jams >= 2 or queue > 120) and now > p.hold_down:
+                if queue > 60:
+                    p.jam_kbps, p.jam_until = p.kbps, now + JAM_MEMORY
                 p.kbps = max(MIN_KBPS, min(p.kbps * 0.75, room * 0.9))
                 p.hold_down, p.hold_up, p.jams = now + 1.0, now + 4.0, 0
         else:
             p.jams = 0
+            # Climbing back to where delay built up last time only builds it up again: stay under
+            # that for a while. Without this the picture got laggy every few seconds, then fine.
+            if p.jam_kbps and now < p.jam_until:
+                top = min(top, max(MIN_KBPS, p.jam_kbps * 0.85))
             if queue < 25 and loss < 0.1 and now > p.hold_up and p.kbps < top:
                 # Each change restarts the encoder: no small last steps.
                 p.kbps = top if p.kbps * 1.4 >= top else p.kbps * 1.25
                 p.hold_up = now + 3.0
         p.kbps = min(p.kbps, top)
-        p.repair = min(0.6, max(0.06 if p.lan else 0.1, p.loss * 2.5 + 0.04))
+        p.repair = min(0.6, max(0.1, p.loss * 2.5 + 0.04))
         if p.kbps != before:
             self._changed()
 
@@ -737,7 +764,32 @@ class NativePlayers:
         self._send(p, CTRL_OUT, json.dumps(msg).encode())
 
     def _pc_state(self):
-        return {"type": "pc", "on": self.couch.pc.enabled, "touch": self.couch.pc.touch_enabled}
+        return {"type": "pc", "on": self.couch.pc.enabled, "touch": self.couch.pc.touch_enabled, "sound": self.sound_on}
+
+    # -- sound --------------------------------------------------------------------
+    def sound_state(self, on):
+        """The host page started or stopped sending the shared screen's sound."""
+        if on != self.sound_on:
+            self.sound_on = on
+            self.sound_before = b""
+            self.pc_changed()
+
+    def on_sound(self, data):
+        """10 ms of game sound from the host page: 0xFF, version, channels, 0, then Opus."""
+        if len(data) < 5 or data[1] != 1 or not 1 <= data[2] <= 2 or len(data) > 1404:
+            return
+        piece = bytes(data[4:])
+        self.sound_number = (self.sound_number + 1) & 0xFFFFFFFF
+        before, self.sound_before = self.sound_before, piece
+        packet = SOUND_HEAD.pack(SOUND, data[2], self.sound_number, len(piece)) + piece
+        if before:
+            packet += struct.pack("<H", len(before)) + before
+        for p in self.players.values():
+            if p.active and p.sound:
+                try:
+                    p.sock.sendto(packet, p.addr)
+                except OSError:
+                    pass
 
     def video_state(self, msg):
         """fastvideo.py started, or gave up on every encoder."""
@@ -781,7 +833,7 @@ class NativePlayers:
         for p in self.players.values():
             if p.active:
                 out.append({"slot": p.slot.index, "name": p.name, "device": p.device,
-                            "lan": p.lan, "kbps": round(p.kbps), **p.stats})
+                            "lan": p.lan, "kbps": round(p.kbps), "sound": p.sound, **p.stats})
         return out
 
     async def _tick(self):

@@ -49,6 +49,9 @@ final class Connection implements Runnable, Assembler.Sink {
         /** {"nonce", "cands": where the PC can reach this phone, "relay": how the relay is doing},
          *  for the page to pass to the PC over the relays. When it changes. */
         void onCands(String json);
+
+        /** A SOUND packet from the PC: b[0..len). On the network thread; b is reused afterwards. */
+        void onSound(byte[] b, int len);
     }
 
     /** Lets the Android side raise the network thread's priority. */
@@ -498,6 +501,10 @@ final class Connection implements Runnable, Assembler.Sink {
                 if (testDrop > 0 && dice.nextDouble() < testDrop) return;
                 assembler.add(b, len, now);
             }
+            return;
+        }
+        if (type == Proto.SOUND) {
+            if (sid != 0 && from.equals(pcAddr)) listener.onSound(b, len);
             return;
         }
         if (type == Proto.WELCOME) {

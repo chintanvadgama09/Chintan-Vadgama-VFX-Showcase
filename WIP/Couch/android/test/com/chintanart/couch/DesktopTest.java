@@ -75,6 +75,10 @@ public final class DesktopTest {
             public void onCands(String json) {
                 System.out.printf("%6.0f ms  cands %s%n", Connection.now() - t0, json);
             }
+
+            public void onSound(byte[] b, int len) {
+                // not played here
+            }
         };
         conn[0] = new Connection(secret, "desktop-test", "Desktop test", "Test", hints, Integer.parseInt(hp[1]), l);
         for (int i = 5; i < args.length; i++) {

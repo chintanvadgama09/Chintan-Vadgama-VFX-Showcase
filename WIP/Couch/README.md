@@ -43,9 +43,10 @@ On the PC (or ask whoever is at home):
 2. Click **Share screen**, choose **Entire screen**, turn on **Also share system audio**, and click Share.
 3. Start the game. Keep the Couch tab open; it can sit behind the game.
 
-Press **Copy link** on the host page and send it to your phone, or scan the QR code. Opening it
-connects straight away. Tap once for full screen and sound. Bookmark it or add it to your home
-screen, and next time you just open that.
+Press **Copy link** on the host page and send it to your phone, or scan the QR code. The first time,
+type your name and press **Join**; after that, opening a link connects straight away (tap once for
+full screen and sound). Bookmark it or add it to your home screen, and next time you just open that.
+The speaker button at the top of the phone's screen turns game sound off and on.
 
 - **No link at hand?** Open the phone page by itself and type the **6-digit code** shown under the
   QR code on the host page (on the Anywhere and Android app tabs). Pasting the link works too.
@@ -147,7 +148,8 @@ same Wi-Fi only; then send the phone `app/Couch.apk` another way, for example on
 asks once to allow installing. Open Couch and press **Scan QR code** to scan the code on the PC
 (it reads QR codes itself, no other app needed), **From a photo** to pick a screenshot or photo of
 it, or type the 6-digit code. Sharing the link to Couch from any app works too. Android asks once
-for the camera the first time you scan; picking a photo needs no permission.
+for the camera the first time you scan; picking a photo needs no permission. Then check your name
+and press **Join**.
 
 **Where it plays:** anywhere the browser does. On the same Wi-Fi the app finds the PC by itself.
 Elsewhere the two swap addresses over the same encrypted relays the browser uses, then both send
@@ -156,8 +158,13 @@ won't allow that, the video goes through the relay you set up under **Mobile dat
 free server is far from India: measured from here it adds about 150 ms to the video and twice that
 to the controls, so it's a fallback. The phone's stats say **Relay** then.
 
-**For now:** no game sound, and the video isn't encrypted yet. Only a phone with your link can
-join or press anything: every packet is signed with a key made from the link.
+**Game sound:** the host page encodes the shared screen's sound (Opus, 10 ms pieces) and Couch
+sends it to app players along with the video. It only works when the screen was shared with **Also
+share system audio** on; otherwise the app says so once. The speaker button at the top turns it off,
+and then the PC stops sending it. The phone's volume keys set how loud it is.
+
+**For now:** the video and sound aren't encrypted yet. Only a phone with your link can join or
+press anything: every packet is signed with a key made from the link.
 
 What it does about delay:
 - Every frame travels with spare repair pieces. A lost packet costs nothing; the phone rebuilds it
@@ -165,7 +172,12 @@ What it does about delay:
 - Packets are spread over a few milliseconds instead of sent in one burst, which phones and Wi-Fi
   routers would partly drop.
 - The phone reports ten times a second. The bitrate drops the moment delay builds up on the way,
-  and climbs back when all is calm.
+  and climbs back when all is calm, but for a minute and a half it stays below the rate where the
+  delay started. Otherwise it keeps climbing into the same wall and the picture lags every few
+  seconds.
+- On the same Wi-Fi, **Auto** stays under 12 Mbps: phone Wi-Fi often can't carry more without the
+  router holding frames back. Pick **1080p** in the settings sheet to allow the full rate. The app
+  also keeps the phone's Wi-Fi from napping while you play.
 - If the phone's decoder can't keep up, the PC sends a smaller picture (1080p, 720p, 540p, then
   30 fps) instead of letting frames pile up, and remembers it for that phone.
 - The host page's player list shows each app player's delay, frame rate and bitrate.
@@ -201,7 +213,7 @@ start.bat --verbose        log every controller input (for testing)
 ```
 
 `config.json` keys: `phoneUrl`, `name` (shown to players), `iceServers`, `brokers`, `appMaxMbps`
-(the Android app's top bitrate, 20 by default).
+(the Android app's top bitrate, 20 by default; on the same Wi-Fi, Auto stays under 12).
 
 ## Good to know
 

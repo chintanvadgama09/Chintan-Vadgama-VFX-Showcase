@@ -10,7 +10,7 @@ import { pairWithCode, readCode, canPair } from "./pair.js";
 // ---------------------------------------------------------------------------
 
 const prefs = {
-  name: "", quality: "auto", opacity: 70, size: 100, vibrate: true, hideControls: false, fill: false,
+  name: "", quality: "auto", opacity: 70, size: 100, vibrate: true, hideControls: false, fill: false, sound: true,
   stats: "short", mode: "pad", steer: 90, tilt: false, mouseSpeed: 160,
   ...JSON.parse(localStorage.getItem("couch.play") || "{}"),
 };
@@ -113,9 +113,29 @@ async function enterFullscreen() {
 function unlockAudio() {
   if (inApp) return;
   const a = $("#audio");
-  a.muted = false;
+  a.muted = !prefs.sound;
   a.play().catch(() => {});
 }
+
+// Game sound on and off. In the app the PC then stops sending it; in a browser it's only muted.
+function applySound() {
+  $("#soundBtn").setAttribute("aria-pressed", String(prefs.sound));
+  $("#soundBtn").setAttribute("aria-label", prefs.sound ? "Game sound on" : "Game sound off");
+  if (inApp) {
+    if (typeof CouchApp.sound === "function") CouchApp.sound(prefs.sound);
+  } else {
+    const a = $("#audio");
+    a.muted = !prefs.sound;
+    if (prefs.sound && a.srcObject && a.paused) a.play().catch(() => {});
+  }
+}
+$("#soundBtn").onclick = () => {
+  prefs.sound = !prefs.sound;
+  savePrefs();
+  applySound();
+  toast(prefs.sound ? "Sound on" : "Sound off", 1500);
+};
+$("#soundBtn").setAttribute("aria-pressed", String(prefs.sound));
 
 let wakeLock = null;
 async function keepAwake() {
@@ -393,7 +413,8 @@ function createPc(boxMid) {
       try { e.receiver.jitterBufferTarget = 20; } catch {}
       const a = $("#audio");
       a.srcObject = stream;
-      a.play().catch(() => toast("Tap anywhere to turn on sound"));
+      a.muted = !prefs.sound;
+      if (prefs.sound) a.play().catch(() => toast("Tap anywhere to turn on sound"));
     }
   };
 
@@ -456,6 +477,8 @@ function closePc() {
   clock.reset();
 }
 
+let soundHintSaid = false;
+
 function onCtrl(m) {
   if (m.type === "player") {
     if (m.hostName) hostName = m.hostName;
@@ -463,6 +486,10 @@ function onCtrl(m) {
   } else if (m.type === "pc") {
     pcAllowed = { on: m.on === true, touch: m.touch === true };
     showMode();
+    if (inApp && m.sound === false && prefs.sound && !soundHintSaid) {
+      soundHintSaid = true;
+      toast(`No game sound from ${hostName}. On the PC, share the screen again with system audio turned on.`, 6000);
+    }
   } else if (m.type === "fast" && m.on === false) {
     fast.pause();
   } else if (m.type === "path") {
@@ -979,6 +1006,7 @@ window.couchApp = {
         $("#hudDot").className = "dot live";
         sendState();
         sendQuality();
+        applySound();             // tells the PC whether to send sound
       } else if (e.state === "full") {
         showMessage(...ERRORS.full());
       } else if (APP_STATES[e.state]) {
@@ -1141,5 +1169,8 @@ if (!room?.secret) {
   $("#joinTitle").textContent = room.name ? `Play on ${room.name}` : "Play on your PC";
   $("#linkHint").textContent = `Check code ${linkCode(room.secret)}. The PC shows the same one.`;
   if (isIOS && !standalone) $("#iosHint").hidden = false;
-  if (linked) joinFromLink();
+  // A new link joins at once in a browser you've played in before. In the app (a scan, a code or
+  // a link), and the first time anywhere, there's the name to fill in first: Join starts it.
+  if (linked && !inApp && prefs.name) joinFromLink();
+  else if (linked && !prefs.name) $("#name").focus();
 }
