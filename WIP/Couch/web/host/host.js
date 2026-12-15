@@ -230,6 +230,11 @@ function onPhone(m, route) {
     case "leave":
       if (p) lostPeer(p);
       break;
+    case "app-where":
+      // The Android app looks for this PC with a broadcast, which many routers drop. Tell it
+      // where to knock. Only phones with the link can ask: the relays carry it encrypted with it.
+      toPhone(route, m.pid, { t: "app-here", ips: info?.lanIps || [], port: info?.port, hostName: info?.hostName });
+      break;
   }
 }
 

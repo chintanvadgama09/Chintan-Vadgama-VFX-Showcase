@@ -5,6 +5,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.net.ConnectivityManager;
+import android.net.LinkAddress;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.net.wifi.WifiManager;
 import android.os.Build;
@@ -35,6 +40,7 @@ import org.json.JSONObject;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.Inet4Address;
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -63,6 +69,8 @@ public final class MainActivity extends Activity implements Connection.Listener,
     private WifiManager.WifiLock wifi;
     private SharedPreferences prefs;
     private String debugHint;
+    private int debugPort = Proto.PORT;      // tests use another Couch than the real one
+    private String debugLook = "all";        // tests: "relay" or "sweep" alone
     private String linkKeyId;
     private volatile int videoW, videoH;
     private volatile boolean fill, pictureSaid;
@@ -185,7 +193,12 @@ public final class MainActivity extends Activity implements Connection.Listener,
     /** "#r=…" from a link this app was opened with or shared to, or "" for none. */
     private String hashFrom(Intent intent, boolean first) {
         if (intent == null) return "";
-        if (first) debugHint = intent.getStringExtra("hint");
+        if (first) {
+            debugHint = intent.getStringExtra("hint");
+            debugPort = intent.getIntExtra("port", Proto.PORT);
+            String look = intent.getStringExtra("look");
+            if (look != null) debugLook = look;
+        }
         String text = null;
         if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) text = intent.getData().toString();
         else if (Intent.ACTION_SEND.equals(intent.getAction())) text = intent.getStringExtra(Intent.EXTRA_TEXT);
@@ -309,6 +322,21 @@ public final class MainActivity extends Activity implements Connection.Listener,
             }
         }
 
+        /** Addresses ["ip:port", ...] the PC's host page sent over the relays. */
+        @JavascriptInterface
+        public void hint(String json) {
+            Connection c = conn;
+            if (c == null) return;
+            List<InetSocketAddress> more = new ArrayList<>();
+            try {
+                JSONArray a = new JSONArray(json);
+                for (int i = 0; i < a.length() && i < 8; i++) addHint(more, a.optString(i));
+            } catch (JSONException e) {
+                return;
+            }
+            c.addHints(more);
+        }
+
         @JavascriptInterface
         public void leave() {
             runOnUiThread(new Runnable() {
@@ -356,7 +384,9 @@ public final class MainActivity extends Activity implements Connection.Listener,
         for (int i = 0; more != null && i < more.length(); i++) addHint(hints, more.optString(i));
         pictureSaid = false;
         holdWifi(true);
-        conn = new Connection(secret, j.optString("clientId"), j.optString("name"), j.optString("device"), hints, Proto.PORT, this);
+        conn = new Connection(secret, j.optString("clientId"), j.optString("name"), j.optString("device"), hints, debugPort, this);
+        if (!"relay".equals(debugLook)) conn.setSweep(wifiRanges());
+        conn.setBroadcast("all".equals(debugLook));
         conn.start();
     }
 
@@ -365,6 +395,26 @@ public final class MainActivity extends Activity implements Connection.Listener,
         conn = null;
         if (c != null) c.stop(bye);
         holdWifi(false);
+    }
+
+    /** This phone's IPv4 Wi-Fi and Ethernet networks, as "address/prefix". Never mobile data. */
+    @SuppressWarnings("deprecation")
+    private List<String> wifiRanges() {
+        List<String> out = new ArrayList<>();
+        ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (cm == null) return out;
+        for (Network n : cm.getAllNetworks()) {
+            NetworkCapabilities caps = cm.getNetworkCapabilities(n);
+            LinkProperties lp = cm.getLinkProperties(n);
+            if (caps == null || lp == null) continue;
+            if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) continue;
+            for (LinkAddress la : lp.getLinkAddresses()) {
+                if (la.getAddress() instanceof Inet4Address && la.getAddress().isSiteLocalAddress()) {
+                    out.add(la.getAddress().getHostAddress() + "/" + la.getPrefixLength());
+                }
+            }
+        }
+        return out;
     }
 
     private static void addHint(List<InetSocketAddress> out, String hostPort) {
@@ -405,6 +455,7 @@ public final class MainActivity extends Activity implements Connection.Listener,
 
     @Override
     public void onWelcome(int slot, String hostName, String pcAddress) {
+        Log.i(TAG, "found the PC at " + pcAddress);
         if (linkKeyId != null) prefs.edit().putString(linkKeyId, pcAddress).apply();
         toPage(ev("welcome", "slot", slot, "hostName", hostName));
     }

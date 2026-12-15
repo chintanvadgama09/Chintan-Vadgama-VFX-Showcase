@@ -222,7 +222,7 @@ async function startGame() {
 
 function leaveGame() {
   if (playing) send({ t: "leave" });
-  if (playing && inApp) CouchApp.leave();
+  if (playing && inApp) { CouchApp.leave(); stopFindingPc(); }
   playing = false;
   clearInterval(joinTimer);
   clearTimeout(connectTimer);
@@ -891,11 +891,42 @@ const appCtrl = { readyState: "open", send: (text) => CouchApp.ctrl(text) };
 function startInApp() {
   CouchApp.setFill(!!prefs.fill);
   CouchApp.connect(JSON.stringify({ secret: room.secret, name: prefs.name, clientId, device: deviceName() }));
+  findPcForApp();
+}
+
+// The app looks for the PC with a broadcast, which many routers drop. The PC's host page also
+// answers over the encrypted relays with its addresses on the network, and the app knocks there.
+let pcFinder = null;
+let pcFinderTimer = null;
+let pcAddresses = [];
+
+function findPcForApp() {
+  if (pcFinder || !canUseRelay()) return;
+  const ask = () => pcFinder?.send({ t: "app-where", pid });
+  pcFinder = new NetRoute((m) => {
+    if (m.pid && m.pid !== pid) return;
+    if (m.t === "route-up" || m.t === "host-up") ask();
+    if (m.t === "host-up" && m.hostName) hostName = m.hostName;
+    if (m.t === "app-here" && Array.isArray(m.ips) && Number.isInteger(m.port)) {
+      // IPv4 only for now: the app plays on the same network.
+      pcAddresses = m.ips.filter((ip) => /^[\d.]+$/.test(ip));
+      CouchApp.hint(JSON.stringify(pcAddresses.map((ip) => `${ip}:${m.port}`)));
+    }
+  });
+  pcFinderTimer = setInterval(ask, 3000);
+}
+
+function stopFindingPc() {
+  clearInterval(pcFinderTimer);
+  pcFinder?.close();
+  pcFinder = null;
 }
 
 const APP_STATES = {
   looking: () => [`Looking for ${hostName}`, "pulse"],
-  notfound: () => [`Can't find ${hostName} on this network. For now the app needs the same Wi-Fi as the PC. Check that Couch is running there and shows check code ${linkCode(room.secret)}.`, "warn"],
+  notfound: () => pcAddresses.length
+    ? [`${hostName} is on this network at ${pcAddresses[0]} but doesn't answer the app. On the PC, restart Couch so it runs the newest version, and allow Python in Windows Firewall if it asks.`, "warn"]
+    : [`Can't find ${hostName}. For now the app plays on the same Wi-Fi as the PC, not on mobile data. Check that Couch is running there and shows check code ${linkCode(room.secret)}.`, "warn"],
   lost: () => ["Reconnecting", "pulse"],
   paused: () => ["Paused", "warn"],
 };
@@ -907,6 +938,7 @@ window.couchApp = {
     if (!playing) return;
     if (e.t === "state") {
       if (e.state === "live") {
+        stopFindingPc();
         input = appInput;
         ctrl = appCtrl;
         $("#hudDot").className = "dot live";
@@ -915,6 +947,7 @@ window.couchApp = {
       } else if (e.state === "full") {
         showMessage(...ERRORS.full());
       } else if (APP_STATES[e.state]) {
+        if (e.state === "paused") stopFindingPc(); else findPcForApp();
         input = ctrl = null;
         $("#hudDot").className = "dot warn";
         setStatus(...APP_STATES[e.state]());

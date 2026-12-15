@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import javax.crypto.Mac;
 
@@ -52,7 +53,11 @@ final class Connection implements Runnable, Assembler.Sink {
     private final String clientId, name, device;
     private final Mac linkMac;
     private final byte[] linkKey;
+    /** Where the PC may be: where it was last time, or what its host page said over the relays. */
     private final List<InetSocketAddress> hints;
+    /** Every address on this Wi-Fi, for when the router drops broadcasts (many do). */
+    private volatile List<InetSocketAddress> sweep = Collections.emptyList();
+    private volatile boolean helloSoon, broadcast = true;
     private final int port;
     private final Listener listener;
     final Assembler assembler = new Assembler(this);
@@ -96,7 +101,8 @@ final class Connection implements Runnable, Assembler.Sink {
         this.clientId = clientId;
         this.name = name;
         this.device = device;
-        this.hints = hints == null ? Collections.<InetSocketAddress>emptyList() : new ArrayList<>(hints);
+        this.hints = new CopyOnWriteArrayList<>();
+        if (hints != null) this.hints.addAll(hints);
         this.port = port;
         this.listener = listener;
     }
@@ -114,6 +120,45 @@ final class Connection implements Runnable, Assembler.Sink {
         running = false;
         Selector s = selector;
         if (s != null) s.wakeup();
+    }
+
+    /** More places to look, from any thread. Looks there at once. */
+    void addHints(List<InetSocketAddress> more) {
+        boolean added = false;
+        for (InetSocketAddress a : more) {
+            if (!hints.contains(a)) {
+                hints.add(a);
+                added = true;
+            }
+        }
+        if (added) helloSoon = true;
+    }
+
+    /** This phone's Wi-Fi networks as "address/prefix" (IPv4). Each one's addresses get a hello
+     *  of their own, at most 254 of them: the PC answers only one that carries the link's key. */
+    void setSweep(List<String> ranges) {
+        List<InetSocketAddress> out = new ArrayList<>();
+        for (String r : ranges) {
+            try {
+                int slash = r.indexOf('/');
+                byte[] own = InetAddress.getByName(r.substring(0, slash)).getAddress();     // a literal: no lookup
+                if (own.length != 4) continue;
+                int bits = Math.max(24, Math.min(30, Integer.parseInt(r.substring(slash + 1))));
+                int ip = ByteBuffer.wrap(own).getInt(), size = 1 << (32 - bits), base = ip & -size;
+                for (int i = 1; i < size - 1; i++) {
+                    int x = base | i;
+                    if (x != ip) out.add(new InetSocketAddress(InetAddress.getByAddress(ByteBuffer.allocate(4).putInt(x).array()), port));
+                }
+            } catch (IOException | RuntimeException ignored) {
+                // not a range
+            }
+        }
+        sweep = out;
+    }
+
+    /** Tests only: no broadcasts, to check the other ways of finding the PC. */
+    void setBroadcast(boolean on) {
+        broadcast = on;
     }
 
     static double now() {
@@ -179,7 +224,10 @@ final class Connection implements Runnable, Assembler.Sink {
             at += f.length;
         }
         Proto.signInto(linkMac, p, at, Proto.LONG_MAC);
-        for (InetSocketAddress to : targets()) {
+        List<InetSocketAddress> to2 = targets();
+        // Knock on every address now and then too: soon after starting, then every third round.
+        if (helloCount == 2 || (helloCount > 2 && helloCount % 3 == 0)) to2.addAll(sweep);
+        for (InetSocketAddress to : to2) {
             DatagramChannel ch = to.getAddress() instanceof Inet4Address ? v4 : v6;
             if (ch == null) continue;
             try {
@@ -200,6 +248,7 @@ final class Connection implements Runnable, Assembler.Sink {
         List<InetSocketAddress> out = new ArrayList<>(hints);
         SocketAddress last = pcAddr;
         if (last instanceof InetSocketAddress && !out.contains(last)) out.add(0, (InetSocketAddress) last);
+        if (!broadcast) return out;
         try {
             out.add(new InetSocketAddress(InetAddress.getByName("255.255.255.255"), port));
             for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
@@ -370,6 +419,10 @@ final class Connection implements Runnable, Assembler.Sink {
 
     private void upkeep(double now) {
         if (sid == 0) {
+            if (helloSoon) {
+                helloSoon = false;
+                nextHello = now;
+            }
             if (now >= nextHello) {
                 sendHello();
                 helloCount++;
