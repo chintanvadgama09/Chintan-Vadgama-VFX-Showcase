@@ -145,8 +145,9 @@ from any app.
 **Where it plays:** anywhere the browser does. On the same Wi-Fi the app finds the PC by itself.
 Elsewhere the two swap addresses over the same encrypted relays the browser uses, then both send
 at once, which opens both routers (UDP hole punching), over IPv6 when both have it. If the routers
-won't allow that, the video goes through the relay you set up under **Mobile data**, which adds
-some delay. The phone's stats say **Relay** then.
+won't allow that, the video goes through the relay you set up under **Mobile data**. ExpressTURN's
+free server is far from India: measured from here it adds about 150 ms to the video and twice that
+to the controls, so it's a fallback. The phone's stats say **Relay** then.
 
 **For now:** no game sound, and the video isn't encrypted yet. Only a phone with your link can
 join or press anything: every packet is signed with a key made from the link.

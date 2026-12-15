@@ -661,8 +661,8 @@ async def host_ws(request):
             elif t == "app-where":
                 # The Android app looks for this PC; its addresses came over the relays.
                 v4, v6 = await asyncio.to_thread(local_addresses)
-                cands = couch.app.where(m.get("cands"), m.get("nonce"), v4, v6)
-                await send_json(ws, {"type": "app-here", "pid": m.get("pid"), "cands": cands,
+                cands, knocked = couch.app.where(m.get("cands"), m.get("nonce"), v4, v6)
+                await send_json(ws, {"type": "app-here", "pid": m.get("pid"), "cands": cands, "knocked": knocked,
                                      "hostName": couch.host_name, "iceServers": couch.ice()["iceServers"]})
             elif t == "fast-key":
                 couch.fast.fresh_picture()

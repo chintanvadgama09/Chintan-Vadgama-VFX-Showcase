@@ -19,8 +19,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import javax.crypto.Mac;
@@ -78,6 +80,10 @@ final class Connection implements Runnable, Assembler.Sink {
     private InetSocketAddress publicV4;
     private volatile Turn turn, turnNext;
     private volatile String turnWanted = "", turnTrouble;
+    /** Our addresses the PC knocked toward lately, as its host page said. Until it has, nothing
+     *  goes to its IPv4 internet address: some routers, hit from outside first, then refuse to let
+     *  the PC's own knock out that way (measured on a Xiaomi router). */
+    private volatile Set<String> knocked = Collections.emptySet();
     /** Where the PC's knocks came from: its router lets us through there. */
     private final List<SocketAddress> opened = new ArrayList<>();
     private double nextStun, nextCands, nextTurnTick;
@@ -185,6 +191,12 @@ final class Connection implements Runnable, Assembler.Sink {
         broadcast = on;
     }
 
+    /** Which of our addresses the PC has knocked toward ("ip:port"), from any thread. */
+    void pcKnocked(List<String> ours) {
+        knocked = new HashSet<>(ours);
+        helloSoon = true;
+    }
+
     /** Tests only: "internet" or "turn" (see the field). */
     void setOnly(String s) {
         only = s == null ? "" : s;
@@ -289,6 +301,15 @@ final class Connection implements Runnable, Assembler.Sink {
         }
     }
 
+    private static String text(InetSocketAddress a) {
+        return Turn.describe(Collections.singletonList(a)).get(0);
+    }
+
+    /** An IPv4 address out on the internet: not this network's. */
+    private static boolean isInternet4(InetAddress ip) {
+        return ip instanceof Inet4Address && !(ip.isSiteLocalAddress() || ip.isLoopbackAddress() || ip.isLinkLocalAddress());
+    }
+
     /** Tests: which ways of reaching the PC count. */
     private boolean allowed(SocketAddress a) {
         String o = only;
@@ -330,25 +351,28 @@ final class Connection implements Runnable, Assembler.Sink {
     /** Where to look for the PC: where its knocks came from, where it was last time, what its host
      *  page said; through the relay after a while; then everyone on this network. */
     private List<SocketAddress> targets(double now) {
-        List<SocketAddress> out = new ArrayList<>(opened);
-        SocketAddress last = pcAddr;
-        if (last != null && !out.contains(last)) out.add(0, last);
-        for (InetSocketAddress h : hints) {
-            if (!out.contains(h)) out.add(h);
-        }
         Turn t = turn;
-        if (t != null && t.relayed != null) {
-            boolean go = "turn".equals(only) || now - lookingSince > RELAY_AFTER;
+        boolean go = "turn".equals(only) || now - lookingSince > RELAY_AFTER;
+        Set<String> k = knocked;
+        boolean direct4 = publicV4 != null && k.contains(text(publicV4)) || t != null && t.mapped != null && k.contains(text(t.mapped));
+        InetSocketAddress relayed = t == null ? null : t.relayed;
+        boolean relay = go && relayed != null && k.contains(text(relayed));
+        List<SocketAddress> out = new ArrayList<>();
+        for (SocketAddress a : opened) {              // proven: the PC's knock came from there
+            if (go || !(a instanceof Turn.Via)) out.add(a);
+        }
+        List<SocketAddress> maybe = new ArrayList<>();
+        if (pcAddr != null) maybe.add(pcAddr);
+        maybe.addAll(hints);
+        if (relayed != null) {
             for (InetSocketAddress h : hints) {
                 if (!(h.getAddress() instanceof Inet4Address)) continue;
-                t.permit(h.getAddress());
-                if (go && !out.contains(t.via(h))) out.add(t.via(h));
+                t.permit(h.getAddress());                 // so the PC's knock can reach us there
+                maybe.add(t.via(h));
             }
-            if (!go) {
-                for (int i = out.size() - 1; i >= 0; i--) {
-                    if (out.get(i) instanceof Turn.Via && !out.get(i).equals(last)) out.remove(i);
-                }
-            }
+        }
+        for (SocketAddress a : maybe) {
+            if (!out.contains(a) && (a instanceof Turn.Via ? relay : direct4 || !isInternet4(((InetSocketAddress) a).getAddress()))) out.add(a);
         }
         if (!broadcast || !only.isEmpty()) return out;
         try {
@@ -450,6 +474,7 @@ final class Connection implements Runnable, Assembler.Sink {
         RANDOM.nextBytes(nonce);
         assembler.reset();
         lookingSince = now;
+        knocked = Collections.emptySet();       // the PC knocks again for the new attempt
         nextHello = now;
         nextStun = now;
         nextCands = now;

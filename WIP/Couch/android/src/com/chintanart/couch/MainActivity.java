@@ -324,7 +324,8 @@ public final class MainActivity extends Activity implements Connection.Listener,
             }
         }
 
-        /** What the PC's host page sent over the relays: {cands: ["ip:port", ...], iceServers}. */
+        /** What the PC's host page sent over the relays: {cands: ["ip:port", ...], iceServers,
+         *  knocked: which of ours the PC knocked toward}. */
         @JavascriptInterface
         public void hint(String json) {
             Connection c = conn;
@@ -334,7 +335,14 @@ public final class MainActivity extends Activity implements Connection.Listener,
                 Object v = new JSONTokener(json).nextValue();
                 JSONArray a = v instanceof JSONArray ? (JSONArray) v : v instanceof JSONObject ? ((JSONObject) v).optJSONArray("cands") : null;
                 for (int i = 0; a != null && i < a.length() && i < 16; i++) addHint(more, a.optString(i));
-                if (v instanceof JSONObject) useRelay(c, ((JSONObject) v).optJSONArray("iceServers"));
+                if (v instanceof JSONObject) {
+                    useRelay(c, ((JSONObject) v).optJSONArray("iceServers"));
+                    JSONArray k = ((JSONObject) v).optJSONArray("knocked");
+                    List<String> ours = new ArrayList<>();
+                    for (int i = 0; k != null && i < k.length() && i < 16; i++) ours.add(k.optString(i));
+                    if (!ours.isEmpty()) c.pcKnocked(ours);
+                    Log.d(TAG, "the PC knocked toward " + ours.size() + " of our addresses");
+                }
             } catch (JSONException e) {
                 return;
             }

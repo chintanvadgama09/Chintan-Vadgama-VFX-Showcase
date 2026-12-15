@@ -128,7 +128,7 @@ function onServer(m) {
     case "app-here": {
       const r = appAsking.get(m.pid);
       appAsking.delete(m.pid);
-      if (r) toPhone(r, m.pid, { t: "app-here", cands: m.cands, hostName: m.hostName, iceServers: m.iceServers });
+      if (r) toPhone(r, m.pid, { t: "app-here", cands: m.cands, knocked: m.knocked, hostName: m.hostName, iceServers: m.iceServers });
       break;
     }
     case "app-players":

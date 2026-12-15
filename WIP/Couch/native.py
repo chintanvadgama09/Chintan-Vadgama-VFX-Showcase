@@ -509,33 +509,42 @@ class NativePlayers:
 
     def where(self, cands, nonce, lan_v4, v6):
         """A phone looks for this PC over the internet: its addresses came through the relays.
-        Opens the way toward them, and returns where the phone can find us."""
+        Opens the way toward them. Returns where the phone can find us, and which of its
+        addresses we knocked toward: the phone waits for that before it sends to our IPv4 internet
+        address, because some routers (a Xiaomi one, measured) hit from outside first then refuse
+        to let our own knock out that way."""
+        knocked = []
         if isinstance(cands, list) and isinstance(nonce, str):
-            self._punch([c for c in cands if isinstance(c, str)][:16], nonce)
+            knocked = self._punch([c for c in cands if isinstance(c, str)][:16], nonce)
         port = self.port
         out = [f"{ip}:{port}" for ip in lan_v4]
         if self.public_v4:
             out.append("%s:%s" % self.public_v4)
         out += [f"[{ip}]:{port}" for ip in v6]
-        return out
+        return out, knocked
 
     def _punch(self, cands, nonce_hex):
+        """Knocks toward each address, at most once a second each. Returns the ones knocked."""
         try:
             nonce = bytes.fromhex(nonce_hex)
         except ValueError:
-            return
+            return []
+        if len(nonce) != 8:
+            return []
         now = time.monotonic()
-        if len(nonce) != 8 or now - self.punched.get(nonce, 0) < 1:
-            return
-        self.punched = {n: t for n, t in self.punched.items() if now - t < 60}
-        self.punched[nonce] = now
+        self.punched = {n: d for n, d in self.punched.items() if now - max(d.values(), default=0) < 60}
+        done = self.punched.setdefault(nonce, {})
         msg = bytes([PUNCH, VERSION]) + nonce
         packet = msg + sign(self.link_key(), msg, LONG_MAC)
         by_family = {self.raw[t].family: t for t in self.transports}
-        targets = []
+        targets, knocked = [], []
         for c in cands:
             a = parse_addr(c)
-            if a and a[2] in by_family:
+            if not a or a[2] not in by_family:
+                continue
+            knocked.append(c)
+            if now - done.get(c, -9) >= 1:
+                done[c] = now
                 targets.append((by_family[a[2]], a[:2]))
         loop = asyncio.get_running_loop()
 
@@ -550,6 +559,7 @@ class NativePlayers:
 
         if targets:
             fire(PUNCHES)
+        return knocked
 
     def _welcome(self, p):
         reply = (bytes([WELCOME, VERSION]) + struct.pack("<IB", p.sid, p.slot.index) + p.nonce + p.pc_nonce

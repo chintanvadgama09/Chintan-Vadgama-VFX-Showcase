@@ -38,7 +38,18 @@ final class Turn {
     private static final int LIFETIME = 600;                 // seconds; refreshed a minute early
     private static final double PERMISSION_EVERY = 240e3;    // permissions last 5 minutes
     private static final double CHANNEL_EVERY = 300e3;       // channels last 10
+    /** Some routers close a path a few seconds after the last packet came back on it, even while
+     *  packets go out (measured: open after 6 s, closed after 10). Then the PC's knock, which comes
+     *  late, can't reach us. So when the relay has been quiet this long, ask it something. */
+    private static final double KEEP_OPEN = 2000;
     private static final SecureRandom RANDOM = new SecureRandom();
+    /** Tests: where to describe what the relay does, or null. */
+    static volatile java.io.PrintStream debug;
+
+    private static void say(String s) {
+        java.io.PrintStream d = debug;
+        if (d != null) d.println("turn: " + s);
+    }
 
     /** The PC, reached through the relay. Equal for the same PC address, so it can stand where an
      *  address does: the connection compares where packets came from. */
@@ -99,6 +110,7 @@ final class Turn {
     int granted;
 
     private double nextRefresh = Double.MAX_VALUE;
+    private double lastIn, nextKeepOpen;
     private final Map<ByteBuffer, Req> waiting = new HashMap<>();
     private final Set<InetAddress> wantPermission = new LinkedHashSet<>();
     private final Map<InetAddress, Double> permissionAt = new HashMap<>();
@@ -163,6 +175,10 @@ final class Turn {
             sendRaw(ch, build(r));
         }
         if (relayed == null) return;
+        if (now - lastIn > KEEP_OPEN && now >= nextKeepOpen) {
+            nextKeepOpen = now + KEEP_OPEN;
+            sendRaw(ch, binding(tid()));       // the answer counts as a packet coming back
+        }
         if (now >= nextRefresh) {
             nextRefresh = now + 30e3;          // until the answer sets it
             request(ch, new Req(REFRESH, null, 0, LIFETIME), now);
@@ -220,6 +236,7 @@ final class Turn {
      * returns its length, with lastFrom saying who sent it. Otherwise -1.
      */
     int receive(DatagramChannel ch, byte[] b, int len, double now) {
+        lastIn = now;
         if (len >= 4 && (b[0] & 0xC0) == 0x40) {               // channel data
             int n = u16(b, 2);
             Via v = viaChannel.get(u16(b, 0));
@@ -229,6 +246,7 @@ final class Turn {
             return n;
         }
         int type = type(b, len);
+        say("got " + Integer.toHexString(type) + " (" + len + " bytes)");
         if (type < 0) return -1;
         if (type == DATA) {
             InetSocketAddress peer = address(b, len, A_PEER);
@@ -247,6 +265,7 @@ final class Turn {
             int[] size = new int[1];
             int at = find(b, len, A_ERROR, size);
             int code = at < 0 || size[0] < 4 ? 0 : (b[at + 2] & 7) * 100 + (b[at + 3] & 0xff);
+            say("error " + code + " to " + Integer.toHexString(r.type));
             String rlm = text(b, len, A_REALM);
             byte[] nnc = bytes(b, len, A_NONCE);
             if ((code == 401 && !r.signed || code == 438) && nnc != null) {
@@ -289,6 +308,7 @@ final class Turn {
         r.signed = key != null;
         r.sentAt = now;
         r.tries = 1;
+        say("asks " + Integer.toHexString(r.type) + (r.peer != null ? " for " + r.peer : ""));
         waiting.put(ByteBuffer.wrap(r.tid), r);
         sendRaw(ch, build(r));
     }

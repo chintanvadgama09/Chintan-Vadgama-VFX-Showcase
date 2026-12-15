@@ -86,6 +86,7 @@ public final class DesktopTest {
                 conn[0].setOnly(args[++i]);
             }
         }
+        Turn.debug = System.out;
         conn[0].start();
         byte[] neutral = new byte[15];
         neutral[0] = 1;                      // a controller state with nothing pressed

@@ -904,6 +904,7 @@ let pcAddresses = [];
 let pcAnswered = false;
 let appCands = null;     // {nonce, cands, relay}: where the PC can reach the app
 let appVia = "Direct";
+let appState = "";
 
 function askWhere() {
   pcFinder?.send({ t: "app-where", pid, nonce: appCands?.nonce, cands: appCands?.cands || [] });
@@ -921,7 +922,11 @@ function findPcForApp() {
       if (!cands) return;
       pcAnswered = true;
       pcAddresses = cands.filter((c) => typeof c === "string").slice(0, 16);
-      CouchApp.hint(JSON.stringify({ cands: pcAddresses, iceServers: Array.isArray(m.iceServers) ? m.iceServers : [] }));
+      CouchApp.hint(JSON.stringify({
+        cands: pcAddresses,
+        iceServers: Array.isArray(m.iceServers) ? m.iceServers : [],
+        knocked: Array.isArray(m.knocked) ? m.knocked.filter((c) => typeof c === "string").slice(0, 16) : [],
+      }));
     }
   });
   pcFinderTimer = setInterval(askWhere, 3000);
@@ -940,7 +945,8 @@ const APP_STATES = {
     const relay = appCands?.relay || "none";
     if (relay === "none") return [`${hostName} answered, but the networks won't let the app through directly. On the PC's Couch page, open Mobile data and set up the free relay. Still trying.`, "warn"];
     if (relay.startsWith("failed")) return [`${hostName} answered, but the app can't get through, and the relay won't work (${relay.slice(8)}). Check the relay under Mobile data on the PC's Couch page. Still trying.`, "warn"];
-    return [`${hostName} answered but doesn't let the app in yet. On the PC, restart Couch so it runs the newest version. Still trying.`, "warn"];
+    if (relay === "starting") return [`Reaching ${hostName} over the internet`, "pulse"];
+    return [`${hostName} answered, but the app can't get through yet, not even through the relay. Still trying.`, "warn"];
   },
   lost: () => ["Reconnecting", "pulse"],
   paused: () => ["Paused", "warn"],
@@ -954,10 +960,12 @@ window.couchApp = {
       const fresh = e.nonce !== appCands?.nonce || JSON.stringify(e.cands) !== JSON.stringify(appCands?.cands);
       appCands = e;
       if (fresh) askWhere();      // the PC knocks back at once
+      if (appState === "notfound") setStatus(...APP_STATES.notfound());
       return;
     }
     if (!playing) return;
     if (e.t === "state") {
+      appState = e.state;
       if (e.state === "live") {
         stopFindingPc();
         input = appInput;
