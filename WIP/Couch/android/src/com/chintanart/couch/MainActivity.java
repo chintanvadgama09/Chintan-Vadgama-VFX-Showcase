@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.hardware.input.InputManager;
 import android.media.AudioManager;
 import android.net.ConnectivityManager;
 import android.net.LinkAddress;
@@ -16,9 +17,14 @@ import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Process;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.util.Base64;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
@@ -71,6 +77,9 @@ public final class MainActivity extends Activity implements Connection.Listener,
     private JSONObject joinedWith;           // to reconnect after the app was in the background
     private WifiManager.WifiLock wifi, wifiFast;
     private Sound sound;
+    private final Controller pad = new Controller();
+    private volatile String padName = "";
+    private volatile InputDevice padDevice;
     private SharedPreferences prefs;
     private String debugHint;
     private int debugPort = Proto.PORT;      // tests use another Couch than the real one
@@ -110,6 +119,23 @@ public final class MainActivity extends Activity implements Connection.Listener,
         decoder = new Decoder(this);
         sound = new Sound();
         setVolumeControlStream(AudioManager.STREAM_MUSIC);      // the volume keys change the game's sound
+        InputManager input = (InputManager) getSystemService(Context.INPUT_SERVICE);
+        if (input != null) {
+            input.registerInputDeviceListener(new InputManager.InputDeviceListener() {
+                public void onInputDeviceAdded(int id) {
+                    findController();
+                }
+
+                public void onInputDeviceRemoved(int id) {
+                    findController();
+                }
+
+                public void onInputDeviceChanged(int id) {
+                    findController();
+                }
+            }, null);
+        }
+        findController();
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, new android.window.OnBackInvokedCallback() {
                 public void onBackInvoked() {
@@ -150,6 +176,80 @@ public final class MainActivity extends Activity implements Connection.Listener,
             stopConnection(true);              // the PC keeps the controller for half a minute
             toPage(ev("state", "state", "paused"));
         }
+    }
+
+    // -- a game controller on the phone ----------------------------------------------------------
+
+    /** Looks for a controller. When one comes or goes, the page shows or hides its own controls. */
+    private void findController() {
+        InputDevice found = null;
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice d = InputDevice.getDevice(id);
+            if (Controller.isController(d)) {
+                found = d;
+                break;
+            }
+        }
+        String name = found == null ? "" : found.getName();
+        padDevice = found;
+        if (name.equals(padName)) return;
+        padName = name;
+        if (found == null) {
+            pad.reset();
+            sendPad();
+        }
+        Log.i(TAG, found == null ? "controller gone" : "controller: " + name);
+        toPage(ev("controller", "name", name));
+    }
+
+    /** The controller's own changes go to the PC at once. */
+    private void sendPad() {
+        Connection c = conn;
+        byte[] b = pad.changed();
+        if (c != null && b != null) c.sendInput(b);
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        if (conn != null && Controller.isController(e.getDevice()) && pad.key(e)) {
+            if (e.getRepeatCount() == 0) sendPad();
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        if (conn != null && (e.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+                && e.getAction() == MotionEvent.ACTION_MOVE) {
+            pad.motion(e);
+            sendPad();
+            return true;
+        }
+        return super.dispatchGenericMotionEvent(e);
+    }
+
+    /** Rumble from the game, on the controller's motors if it has any. */
+    @SuppressWarnings("deprecation")
+    private void rumblePad(double large, double small) {
+        InputDevice d = padDevice;
+        if (d == null) return;
+        Vibrator v = null;
+        if (Build.VERSION.SDK_INT >= 31) {
+            int[] ids = d.getVibratorManager().getVibratorIds();
+            if (ids.length > 0) v = d.getVibratorManager().getVibrator(ids[0]);
+        } else {
+            v = d.getVibrator();
+        }
+        if (v == null || !v.hasVibrator()) return;
+        double strength = Math.max(large, small * 0.7);
+        if (strength < 0.05) {
+            v.cancel();
+            return;
+        }
+        int amp = (int) Math.max(1, Math.min(255, Math.round(strength * 255)));
+        // A second at most: the game keeps sending rumble while it lasts.
+        v.vibrate(VibrationEffect.createOneShot(1000, v.hasAmplitudeControl() ? amp : VibrationEffect.DEFAULT_AMPLITUDE));
     }
 
     @Override
@@ -426,7 +526,23 @@ public final class MainActivity extends Activity implements Connection.Listener,
         @JavascriptInterface
         public void input(String b64) {
             Connection c = conn;
-            if (c != null) c.sendInput(Base64.decode(b64, Base64.NO_WRAP));
+            if (c != null) c.sendInput(pad.fromPage(Base64.decode(b64, Base64.NO_WRAP)));
+        }
+
+        /** The name of the game controller connected to the phone, or "". */
+        @JavascriptInterface
+        public String controller() {
+            return padName;
+        }
+
+        /** Rumble on the phone's controller: strengths from 0 to 1. */
+        @JavascriptInterface
+        public void rumble(final double large, final double small) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    rumblePad(large, small);
+                }
+            });
         }
 
         @JavascriptInterface
@@ -479,6 +595,7 @@ public final class MainActivity extends Activity implements Connection.Listener,
         Connection c = conn;
         conn = null;
         if (c != null) c.stop(bye);
+        pad.reset();                           // a button let go meanwhile shouldn't stay held
         sound.reset();
         holdWifi(false);
     }

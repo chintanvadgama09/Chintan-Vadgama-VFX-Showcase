@@ -7,6 +7,12 @@ them to phones over the same encrypted connection as the controls. Without FFmpe
 anything here fails, players simply keep the browser's video.
 
 It only runs while the host page asks for it, which it does only while a whole screen is shared.
+
+Two ways to grab the screen. Desktop Duplication ("dda", the usual) hands over a picture at a
+steady rate, repeating the last one when nothing changed. Games with frame generation (DLSS, FSR,
+Lossless Scaling) can come out at their base rate that way. Windows Graphics Capture ("wgc", the
+host page's frame generation mode) takes what Windows puts on the screen instead, and only when
+it changes, so the phone's frame count shows what really arrives. Needs FFmpeg 8 or newer.
 """
 
 import asyncio
@@ -29,6 +35,7 @@ WINDOWS = sys.platform == "win32"
 CONFIG, KEY, DELTA = 0, 1, 2
 PACKET = "<Bdd"                # kind, captured at, encoded at (unix milliseconds)
 START_TIMEOUT = 8              # a sleeping laptop GPU needs up to 3 seconds to wake
+STILL_TIMEOUT = 30             # "wgc" sends nothing while the screen stands still
 MAX_QUEUE = 12                 # frames waiting for the host page before we skip ahead
 SLOW_MS = 35                   # an encoder that takes longer than this is fighting the game
 SLOW_FRAMES = 90
@@ -73,13 +80,22 @@ def _call(obj, index, *args):
     return fn(obj, *args)
 
 
+def has_filter(ffmpeg, name):
+    try:
+        out = subprocess.run([ffmpeg, "-hide_banner", "-filters"], capture_output=True, timeout=10,
+                             creationflags=0x08000000).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return any(line.split()[1:2] == [name.encode()] for line in out.splitlines())
+
+
 def find_output(rect):
-    """(adapter, output) for the monitor at this position, or (0, 0)."""
+    """(adapter, output, monitor handle) for the monitor at this position, or (0, 0, 0)."""
     factory = ctypes.c_void_p()
     iid = (ctypes.c_ubyte * 16).from_buffer_copy(bytes.fromhex("78ae0a77" "6ff2" "ba4d" "a829253c83d1b387"))
     try:
         if ctypes.windll.dxgi.CreateDXGIFactory1(ctypes.byref(iid), ctypes.byref(factory)) < 0:
-            return 0, 0
+            return 0, 0, 0
         for a in range(16):
             adapter = ctypes.c_void_p()
             if _call(factory, 7, a, ctypes.byref(adapter)) < 0:
@@ -94,12 +110,12 @@ def find_output(rect):
                 if ok and d.attached and (d.left, d.top) == tuple(rect[:2]):
                     _call(adapter, 2)
                     _call(factory, 2)
-                    return a, o
+                    return a, o, d.monitor or 0
             _call(adapter, 2)
         _call(factory, 2)
     except (OSError, ValueError) as exc:
         log.debug("monitor lookup: %s", exc)
-    return 0, 0
+    return 0, 0, 0
 
 
 def jump_the_queue(pid):
@@ -131,12 +147,17 @@ def fit(width, height, limit):
     return round(width * h / height / 2) * 2, h // 2 * 2
 
 
-def command(ffmpeg, encoder, cfg, rect, where, base):
+def command(ffmpeg, encoder, cfg, rect, where, base, capture="dda"):
     w, h = fit(rect[2], rect[3], cfg["height"])
     pixels = "yuv420p" if encoder == "libx264" else "nv12"
-    adapter, output = where
+    adapter, output, monitor = where
+    if capture == "wgc":
+        source = (f"gfxcapture=hmonitor={monitor}" if monitor else f"gfxcapture=monitor_idx={output}") + \
+                 f":max_framerate={cfg['fps']}:capture_cursor=1"
+    else:
+        source = f"ddagrab=output_idx={output}:framerate={cfg['fps']}:draw_mouse=1"
     # The frame's time is the PC's clock at the moment of capture, so delay can be measured.
-    chain = (f"ddagrab=output_idx={output}:framerate={cfg['fps']}:draw_mouse=1,"
+    chain = (f"{source},"
              f"setpts=(RTCTIME/1000-{base})/1000/TB,"
              f"hwdownload,format=bgra,scale={w}:{h}:flags=fast_bilinear,format={pixels}")
     rate = cfg["kbps"]
@@ -150,7 +171,8 @@ def command(ffmpeg, encoder, cfg, rect, where, base):
         "-c:v", encoder, *ENCODERS[encoder].split(),
         "-b:v", f"{rate}k", "-maxrate", f"{rate}k",
         "-bufsize", f"{max(200, rate * 2 // cfg['fps'])}k",      # two frames: no big spikes to wait for
-        "-g", str(cfg["fps"] * 2), "-bf", "0",
+        # A fresh picture every two seconds of time, however many frames that is.
+        "-g", str(cfg["fps"] * 2), "-force_key_frames", "expr:gte(t,n_forced*2)", "-bf", "0",
         "-flush_packets", "1", "-f", "flv", "pipe:1",
     ]
 
@@ -158,8 +180,8 @@ def command(ffmpeg, encoder, cfg, rect, where, base):
 class Stream:
     """One running FFmpeg."""
 
-    def __init__(self, cfg, encoder):
-        self.cfg, self.encoder = cfg, encoder
+    def __init__(self, cfg, encoder, capture="dda"):
+        self.cfg, self.encoder, self.capture = cfg, encoder, capture
         self.proc = None
         self.stopped = False
         self.frames = 0
@@ -179,7 +201,7 @@ class Stream:
         rect = pcinput.monitor_rect(self.cfg["screen"])
         base = int(time.time() * 1000)
         self.proc = await asyncio.create_subprocess_exec(
-            *command(ffmpeg, self.encoder, self.cfg, rect, find_output(rect), base),
+            *command(ffmpeg, self.encoder, self.cfg, rect, find_output(rect), base, self.capture),
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, limit=1 << 22,
             creationflags=0x08000000 | 0x80)     # no console window, high priority
         errors = asyncio.ensure_future(self.proc.stderr.read())
@@ -190,8 +212,9 @@ class Stream:
             await asyncio.wait_for(out.readexactly(13), START_TIMEOUT)
             if self.encoder != "h264_nvenc":
                 self.ahead = jump_the_queue(self.proc.pid)       # only works once it's using the GPU
+            wait = STILL_TIMEOUT if self.capture == "wgc" else START_TIMEOUT
             while True:
-                head = await asyncio.wait_for(out.readexactly(11), START_TIMEOUT)
+                head = await asyncio.wait_for(out.readexactly(11), wait)
                 size = int.from_bytes(head[1:4], "big")
                 stamp = int.from_bytes(head[4:7], "big") | head[7] << 24
                 body = await out.readexactly(size)
@@ -226,10 +249,24 @@ class FastVideo:
         self.queue = asyncio.Queue()
         self.skipping = False
         self.sender = None
+        self.capture = "dda"
+        self.can_wgc = bool(self.ffmpeg) and has_filter(self.ffmpeg, "gfxcapture")
 
     @property
     def available(self):
         return self.ffmpeg is not None
+
+    def set_capture(self, method):
+        """"dda" or "wgc" (see the top of this file). Switches without a gap."""
+        if method == "wgc" and not self.can_wgc:
+            method = "dda"
+        if method not in ("dda", "wgc") or method == self.capture:
+            return
+        self.capture = method
+        self.speeds.clear()               # the other capture may suit the encoders differently
+        log.info("Fast video: capturing with %s", "Windows Graphics Capture" if method == "wgc" else "Desktop Duplication")
+        if self.cfg:
+            self._start(dict(self.cfg))
 
     @staticmethod
     def clean(m):
@@ -276,7 +313,7 @@ class FastVideo:
         tries = 0
         error = ""
         while names and self.cfg is cfg:
-            s = Stream(cfg, names[0])
+            s = Stream(cfg, names[0], self.capture)
             self.streams.add(s)
             began = time.monotonic()
             try:
@@ -287,6 +324,12 @@ class FastVideo:
                 self.streams.discard(s)
             if self.cfg is not cfg:
                 return
+            if s.frames == 0 and s.capture == "wgc":
+                # Windows Graphics Capture didn't start here. That's no fault of the encoder.
+                log.info("Fast video: Windows Graphics Capture didn't start (%s), back to Desktop Duplication",
+                         error or "no details")
+                self.capture, self.can_wgc = "dda", False
+                continue
             # A game changing the screen mode ends the capture. Start again right away.
             tries = 0 if time.monotonic() - began > 10 else tries + 1
             log.info("Fast video stopped (%s), %s", names[0], error or "no details")
@@ -318,9 +361,11 @@ class FastVideo:
             self.skipping = False
             self.queue.put_nowait(struct.pack(PACKET, CONFIG, 0, 0) + stream.config)
             w, h = fit(*pcinput.monitor_rect(stream.cfg["screen"])[2:], stream.cfg["height"])
-            log.info("Fast video: %sx%s at %s fps, %s kbps, %s%s", w, h, stream.cfg["fps"], stream.cfg["kbps"],
-                     stream.encoder, ", ahead of the game" if stream.ahead else "")
+            log.info("Fast video: %sx%s at %s fps, %s kbps, %s%s%s", w, h, stream.cfg["fps"], stream.cfg["kbps"],
+                     stream.encoder, ", ahead of the game" if stream.ahead else "",
+                     ", frame generation mode" if stream.capture == "wgc" else "")
             asyncio.ensure_future(self.send_state({"type": "fast-state", "ok": True, "encoder": stream.encoder,
+                                                   "capture": stream.capture, "wgcOk": self.can_wgc,
                                                    "width": w, "height": h, **{k: stream.cfg[k] for k in ("fps", "kbps")}}))
         captured, encoded = struct.unpack_from("<dd", data, 1)
         self.lags.append(encoded - captured)

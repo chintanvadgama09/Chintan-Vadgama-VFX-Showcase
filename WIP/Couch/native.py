@@ -61,6 +61,7 @@ import sys
 import threading
 import time
 
+import pcsound
 import wlan
 
 log = logging.getLogger("couch")
@@ -373,6 +374,7 @@ class NativePlayers:
         self.quiet_wifi = wlan.QuietWifi()     # no Wi-Fi scans on this PC while anyone plays
         self.size_h = None                     # the picture size the bitrate last called for
         self.sound_on = False                  # does the host page's shared screen have sound?
+        self.pc_sound = None                   # this PC's own sound (pcsound.py), made when first wanted
         self.sound_number = 0
         self.sound_before = b""
 
@@ -786,9 +788,36 @@ class NativePlayers:
         self._send(p, CTRL_OUT, json.dumps(msg).encode())
 
     def _pc_state(self):
-        return {"type": "pc", "on": self.couch.pc.enabled, "touch": self.couch.pc.touch_enabled, "sound": self.sound_on}
+        return {"type": "pc", "on": self.couch.pc.enabled, "touch": self.couch.pc.touch_enabled, "sound": self._has_sound()}
 
     # -- sound --------------------------------------------------------------------
+    # Two places it can come from: this PC's speakers, captured here (pcsound.py), or the host
+    # page's shared screen. The first needs no screen sharing; the second is there if it can't work.
+    def _has_sound(self):
+        s = self.pc_sound
+        return self.sound_on or (s is not None and s.ffmpeg is not None and time.monotonic() - s.failed_at > 30)
+
+    def _sound_wanted(self):
+        """Run the PC's sound capture while an app player wants sound."""
+        if self.pc_sound is None:
+            self.pc_sound = pcsound.PcSound(self.couch.fast.ffmpeg, self._pc_piece) if sys.platform == "win32" else None
+            if self.pc_sound is None:
+                return
+        before = self._has_sound(), self.pc_sound.working
+        if any(p.active and p.sound for p in self.players.values()):
+            self.pc_sound.start()
+        else:
+            self.pc_sound.stop()
+        if (self._has_sound(), self.pc_sound.working) != before:
+            self.sound_before = b""
+            self.pc_changed()
+
+    def _pc_piece(self, channels, piece):
+        """From pcsound.py's thread."""
+        loop = self.couch.loop
+        if loop is not None and len(piece) <= 1400:
+            loop.call_soon_threadsafe(self._send_sound, channels, piece)
+
     def sound_state(self, on):
         """The host page started or stopped sending the shared screen's sound."""
         if on != self.sound_on:
@@ -800,10 +829,14 @@ class NativePlayers:
         """10 ms of game sound from the host page: 0xFF, version, channels, 0, then Opus."""
         if len(data) < 5 or data[1] != 1 or not 1 <= data[2] <= 2 or len(data) > 1404:
             return
-        piece = bytes(data[4:])
+        if self.pc_sound is not None and self.pc_sound.working:
+            return                        # the PC's own sound is already on its way
+        self._send_sound(data[2], bytes(data[4:]))
+
+    def _send_sound(self, channels, piece):
         self.sound_number = (self.sound_number + 1) & 0xFFFFFFFF
         before, self.sound_before = self.sound_before, piece
-        packet = SOUND_HEAD.pack(SOUND, data[2], self.sound_number, len(piece)) + piece
+        packet = SOUND_HEAD.pack(SOUND, channels, self.sound_number, len(piece)) + piece
         if before:
             packet += struct.pack("<H", len(before)) + before
         for p in self.players.values():
@@ -855,7 +888,9 @@ class NativePlayers:
         for p in self.players.values():
             if p.active:
                 out.append({"slot": p.slot.index, "name": p.name, "device": p.device,
-                            "lan": p.lan, "kbps": round(p.kbps), "sound": p.sound, **p.stats})
+                            "lan": p.lan, "kbps": round(p.kbps), **p.stats,
+                            # Whether the host page should send its shared screen's sound for them.
+                            "sound": p.sound and not (self.pc_sound is not None and self.pc_sound.working)})
         return out
 
     async def _tick(self):
@@ -878,6 +913,7 @@ class NativePlayers:
                         self._changed()
             if beat % (STUN_EVERY * 2) == 0:
                 asyncio.ensure_future(self._stun())
+            self._sound_wanted()
             if beat % 4 == 0:
                 self.quiet_wifi.hold(any(s.client_id for s in self.couch.slots))
             if beat % 2 == 0 and (self.players or beat % 10 == 0):

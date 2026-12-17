@@ -73,10 +73,18 @@ Switch with the four icons at the top of the phone's screen. The phone remembers
    two-finger drag to scroll. Double-tap Shift, Ctrl or Alt to keep it held. **Type** opens the
    phone's keyboard. A real keyboard and mouse connected to the phone or tablet work too.
 
-**Your own layout:** in the phone's settings sheet, **Move and resize** lets you drag each control of
-the mode you're in somewhere else, and make it bigger or smaller (pinch it, or use the slider).
-**Done** keeps it, **Cancel** puts back what you had, **Reset all** goes back to the start. Each mode
-keeps its own layout. **Controls size** still scales them all together.
+**Your own layout:** the four-arrow button at the top of the game screen (or **Move and resize** in
+the settings sheet) lets you drag each on-screen control somewhere else, and make it bigger or
+smaller (pinch it, or use the slider). Controller, Driving and Keyboard at the top of the editor
+switch between the three modes' layouts, whichever mode you're playing in. **Done** keeps them
+all, **Cancel** puts back what you had, **Reset** puts the mode on screen back to the start.
+**Controls size** still scales them all together.
+
+**A real controller:** connect a game controller to the phone (USB or Bluetooth). The on-screen
+controls hide, and the controller plays as the PC's Xbox controller; unplug it and they come back.
+In the app it works at once, its rumble included, and its input goes straight to the PC without a
+trip through the page. In a browser, press any button once first: browsers don't tell a page about
+a controller before that.
 
 Modes 3 and 4 only work while **Touch, keyboard and mouse** is on in the host page. It's off at
 first, because anyone with your link could then control the whole PC. Windows doesn't let Couch
@@ -119,8 +127,14 @@ At 15 Mbps an hour of play uses about 7 GB. Couch only uses the relay when there
   When the signal drops, the picture gets softer before it gets late. Both browsers need to be up
   to date for this (Chromium 141 or newer).
 - **Look at the game's own frame rate.** Couch can't show more real frames than the game draws, and
-  frame generation adds delay. Keep a laptop plugged in, lower the graphics settings, and turn frame
-  generation off for remote play.
+  frame generation adds delay. Keep a laptop plugged in and lower the graphics settings.
+- **Frame generation.** With DLSS, FSR or Lossless Scaling frame generation, the PC may show 60 to
+  90 fps while the phone gets only the game's base rate, around 30. Turn on **Frame generation
+  mode** on the host page. It captures the screen through Windows Graphics Capture instead of
+  Desktop Duplication, and sends only frames that changed. The phone's frame count then shows what
+  really arrives: if it's still the base rate, those frames don't reach any screen capture, and
+  turning frame generation off in the game gives the same picture with less delay. Needs FFmpeg 8
+  or newer (`winget upgrade Gyan.FFmpeg`).
 - **See the delay.** The bar at the top of the phone shows the controls delay and the video delay.
   In its settings, **Stats on screen** switches between Off, Short and Full. Full splits the video
   delay into the PC, the network (Travel) and the phone. A "+" means standard video, where the real
@@ -163,10 +177,13 @@ won't allow that, the video goes through the relay you set up under **Mobile dat
 free server is far from India: measured from here it adds about 150 ms to the video and twice that
 to the controls, so it's a fallback. The phone's stats say **Relay** then.
 
-**Game sound:** the host page encodes the shared screen's sound (Opus, 10 ms pieces) and Couch
-sends it to app players along with the video. It only works when the screen was shared with **Also
-share system audio** on; otherwise the app says so once. The speaker button at the top turns it off,
-and then the PC stops sending it. The phone's volume keys set how loud it is.
+**Game sound:** Couch hears what the PC plays on its default speakers (Windows' own loopback
+capture), FFmpeg turns it into Opus in 10 ms pieces, and it goes to app players along with the
+video. No screen sharing needed, and it follows you when Windows switches speakers, for example to
+headphones. If that can't work on a PC, the host page's shared screen is used instead, when it was
+shared with **Also share system audio** on; the app says so once if neither has sound. The
+speaker button at the top turns it off, and then the PC stops sending it. The phone's volume keys
+set how loud it is. Turning the PC's own volume all the way down may quiet the phone too.
 
 **For now:** the video and sound aren't encrypted yet. Only a phone with your link can join or
 press anything: every packet is signed with a key made from the link.
@@ -242,7 +259,7 @@ start.bat --verbose        log every controller input (for testing)
 - Up to 4 players, each on their own controller. A phone that drops and comes back within
   30 seconds keeps its controller.
 - Phone controls: double-tap and hold a stick to click it (L3/R3). Fingers can slide between
-  buttons. A Bluetooth controller paired with the phone works too, and its rumble works.
+  buttons. A controller connected to the phone works too, and its rumble works.
 - Vibration works on Android. iPhones don't let websites vibrate.
 - On iPhone, tap Share, then Add to Home Screen, to get full screen.
 - The PC browser should be Chrome or Edge.

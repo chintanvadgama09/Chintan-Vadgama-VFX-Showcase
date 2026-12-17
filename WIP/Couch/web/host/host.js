@@ -6,7 +6,7 @@ import { PairHost, MAX_TRIES, canPair } from "/phone/js/pair.js";
 // Settings
 // ---------------------------------------------------------------------------
 
-const DEFAULTS = { res: 1080, fps: 60, bitrate: 15, codec: "auto", audio: true, smooth: true, linkKind: "net", pc: false, fast: true };
+const DEFAULTS = { res: 1080, fps: 60, bitrate: 15, codec: "auto", audio: true, smooth: true, linkKind: "net", pc: false, fast: true, frameGen: false };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem("couch.host") || "{}") };
 const save = () => localStorage.setItem("couch.host", JSON.stringify(settings));
 
@@ -859,6 +859,9 @@ function sendPieces(p, data) {
 
 function onFastState(m) {
   fast.state = m;
+  if (m.ok && m.wgcOk === false && settings.frameGen && info?.frameGen) {
+    $("#frameGenHint").textContent = "Windows Graphics Capture didn't start on this PC, so the usual capture is in use.";
+  }
   if (m.ok) return;
   console.warn("fast video", m.error);
   fast.broken = true;
@@ -954,8 +957,19 @@ function showFast() {
   $("#fast").disabled = !info.fast;
   $("#fast").checked = settings.fast && info.fast;
   if (!info.fast) $("#fastHint").textContent = "Needs FFmpeg. Run this once, then restart Couch: winget install Gyan.FFmpeg";
+  $("#frameGen").disabled = !info.frameGen;
+  $("#frameGen").checked = settings.frameGen && !!info.frameGen;
+  if (info.fast && !info.frameGen) {
+    $("#frameGenHint").textContent = "Needs FFmpeg 8 or newer. Run this once, then restart Couch: winget upgrade Gyan.FFmpeg";
+  }
+  send({ type: "capture", frameGen: settings.frameGen && !!info.frameGen });
 }
 $("#fast").onchange = () => { settings.fast = $("#fast").checked; fast.broken = false; save(); updateFast(); };
+$("#frameGen").onchange = () => {
+  settings.frameGen = $("#frameGen").checked;
+  save();
+  send({ type: "capture", frameGen: settings.frameGen });
+};
 
 // ---------------------------------------------------------------------------
 // WebRTC

@@ -70,6 +70,7 @@
       <button data-value="touch" aria-label="Touchscreen" title="Touchscreen"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M8 11.5V5.2a1.4 1.4 0 0 1 2.8 0v4.3l3.9.9a1.8 1.8 0 0 1 1.4 2l-.5 3.1a2.4 2.4 0 0 1-2.4 2H10a2.4 2.4 0 0 1-2-1.1l-3-4.6a1.3 1.3 0 0 1 2-1.6z"/><path d="M5.6 6.4a4 4 0 0 1 7.6-1.8"/></svg></button>
       <button data-value="keys" aria-label="Keyboard and mouse" title="Keyboard and mouse"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="1.5" y="4.5" width="17" height="11" rx="2.2"/><path d="M5 8h.01M8.3 8h.01M11.7 8h.01M15 8h.01M6.5 12h7"/></svg></button>
     </div>
+    <button class="hud-sound" id="layoutHud" aria-label="Move and resize the controls" title="Move and resize the controls"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M10 2.5v15M2.5 10h15M7.8 4.7 10 2.5l2.2 2.2M7.8 15.3l2.2 2.2 2.2-2.2M4.7 7.8 2.5 10l2.2 2.2M15.3 7.8l2.2 2.2-2.2 2.2"/></svg></button>
     <button class="hud-sound" id="soundBtn" aria-label="Game sound" aria-pressed="true" title="Game sound"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M3 7.5h3l4-3.5v12l-4-3.5H3z"/><path class="on" d="M13 7.2a4 4 0 0 1 0 5.6M15.4 5a7 7 0 0 1 0 10"/><path class="off" d="M13.5 7.5l5 5M18.5 7.5l-5 5"/></svg></button>
     <button class="hud-pill" id="hudPill" aria-label="Open settings">
       <span class="dot" id="hudDot"></span>
@@ -189,10 +190,15 @@
   <!-- Moving and resizing the controls -->
   <div class="lay-shield" id="layShield" hidden></div>
   <div class="lay-bar" id="layBar" hidden>
+    <div class="lay-modes" id="layModes" role="group" aria-label="Layout of">
+      <button type="button" data-value="pad">Controller</button>
+      <button type="button" data-value="drive">Driving</button>
+      <button type="button" data-value="keys">Keyboard</button>
+    </div>
     <span class="lay-hint" id="layHint"></span>
     <div class="lay-row">
       <input type="range" id="laySize" min="50" max="180" step="5" aria-label="Size of the chosen control">
-      <button class="btn quiet" type="button" id="layReset">Reset all</button>
+      <button class="btn quiet" type="button" id="layReset" title="Puts this mode's controls back where they came">Reset</button>
       <button class="btn quiet" type="button" id="layCancel">Cancel</button>
       <button class="btn primary" type="button" id="layDone">Done</button>
     </div>

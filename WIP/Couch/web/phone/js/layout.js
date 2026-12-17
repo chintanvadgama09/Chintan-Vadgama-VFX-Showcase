@@ -27,19 +27,35 @@ export function applyLayout(root, saved) {
 }
 
 /**
- * Edits the layout of `root` on screen. `ui` has the page's parts: shield (catches every touch, so
- * nothing reaches the PC meanwhile), bar, hint, size (a range input, in percent), reset, cancel,
- * done, and paint (redraws a range input).
- * Calls onEnd(layout) with the new layout, or onEnd(null) when cancelled.
+ * Edits the layouts of every mode on screen, one mode at a time. `roots` is {mode: element},
+ * `saved` is {mode: layout}, `first` the mode to start with. `ui` has the page's parts: shield
+ * (catches every touch, so nothing reaches the PC meanwhile), bar, modes (buttons with
+ * data-value = a mode), hint, size (a range input, in percent), reset, cancel, done, paint
+ * (redraws a range input) and show(mode) (puts that mode's controls on screen).
+ * Calls onEnd({mode: layout}) with the new layouts, or onEnd(null) when cancelled.
  */
-export function editLayout(root, saved, ui, onEnd) {
-  const layout = structuredClone(saved || {});
+export function editLayout(roots, saved, first, ui, onEnd) {
+  const layouts = structuredClone(saved || {});
   const fingers = new Map();
+  let root = null, layout = null;
   let picked = null;
   let grab = null;                // what one finger, or two for resizing, started from
 
   const valueOf = (el) => (layout[el.dataset.lay] ||= { x: 0, y: 0, s: 1 });
   const show = () => applyLayout(root, layout);
+
+  function use(mode) {
+    if (!roots[mode]) return;
+    pick(null);
+    fingers.clear();
+    grab = null;
+    root?.classList.remove("editing");
+    root = roots[mode];
+    layout = layouts[mode] ||= {};
+    ui.show(mode);
+    root.classList.add("editing");
+    for (const b of ui.modes.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.value === mode));
+  }
 
   function pick(el) {
     picked?.classList.remove("lay-pick");
@@ -123,31 +139,39 @@ export function editLayout(root, saved, ui, onEnd) {
     valueOf(picked).s = Math.min(MAX, Math.max(MIN, ui.size.value / 100));
     show();
   };
-  ui.reset.onclick = () => {
+  ui.reset.onclick = () => {      // the mode on screen back to how it comes
     for (const k of Object.keys(layout)) delete layout[k];
     show();
     pick(picked);
   };
+  const modeButtons = [...ui.modes.querySelectorAll("button")];
+  for (const b of modeButtons) b.onclick = () => use(b.dataset.value);
   const end = (result) => {
     shield.onpointerdown = shield.onpointermove = shield.onpointerup = shield.onpointercancel = null;
     ui.size.oninput = ui.reset.onclick = ui.cancel.onclick = ui.done.onclick = null;
+    for (const b of modeButtons) b.onclick = null;
     picked?.classList.remove("lay-pick");
     root.classList.remove("editing");
     shield.hidden = ui.bar.hidden = true;
     document.body.classList.remove("laying");
     if (result) {
       // Leave out what's back where it started, so the saved layout stays small.
-      for (const [k, v] of Object.entries(result)) {
-        if (Math.abs(v.x) < 0.002 && Math.abs(v.y) < 0.002 && v.s === 1) delete result[k];
+      for (const [mode, l] of Object.entries(result)) {
+        for (const [k, v] of Object.entries(l)) {
+          if (Math.abs(v.x) < 0.002 && Math.abs(v.y) < 0.002 && v.s === 1) delete l[k];
+        }
+        if (!Object.keys(l).length) delete result[mode];
       }
     }
     onEnd(result);
   };
-  ui.cancel.onclick = () => { applyLayout(root, saved); end(null); };
-  ui.done.onclick = () => end(layout);
+  ui.cancel.onclick = () => {
+    for (const [mode, el] of Object.entries(roots)) applyLayout(el, saved?.[mode]);
+    end(null);
+  };
+  ui.done.onclick = () => end(layouts);
 
-  root.classList.add("editing");
   document.body.classList.add("laying");
   shield.hidden = ui.bar.hidden = false;
-  pick(null);
+  use(roots[first] ? first : Object.keys(roots)[0]);
 }

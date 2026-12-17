@@ -162,6 +162,12 @@ body.laying :is(.hud, .hud-full, .mode-note) { visibility: hidden; }
   color: rgb(236 237 240 / .95); font-size: 12.5px; max-width: calc(100vw - 16px);
 }
 .lay-row { display: flex; align-items: center; gap: 6px; }
+.lay-modes { display: flex; padding: 2px; border-radius: 999px; background: rgb(255 255 255 / .08); }
+.lay-modes button {
+  height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent;
+  color: rgb(236 237 240 / .7); font: inherit; touch-action: manipulation;
+}
+.lay-modes button[aria-pressed="true"] { background: rgb(236 237 240 / .92); color: var(--ink); }
 .lay-row input[type="range"] { width: 150px; }
 .lay-row input:disabled { opacity: .4; }
 

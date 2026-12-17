@@ -771,7 +771,9 @@ final class Connection implements Runnable, Assembler.Sink {
             return;
         }
         boolean late = video > baseVideo + HITCH_MS;
-        if (gap > STILL_MS || (late && !inHitch)) {
+        // A pause alone isn't one: in frame generation mode the PC sends nothing while the
+        // screen stands still. A pause after a lost frame is, and so is a late frame.
+        if ((gap > STILL_MS && lost != lostSeen) || (late && !inHitch)) {
             int cause;
             if (lost != lostSeen) {
                 cause = 3;                // a frame didn't make it: the picture waited for a fresh one

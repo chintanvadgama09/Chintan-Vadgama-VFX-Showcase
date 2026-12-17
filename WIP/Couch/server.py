@@ -442,6 +442,7 @@ class Couch:
             "ipv6": bool(v6),
             "driver": DRIVER,
             "fast": self.fast.available,
+            "frameGen": self.fast.can_wgc,        # frame generation mode (Windows Graphics Capture)
             **self.ice(),
             "brokers": brokers or [],
             "maxPlayers": MAX_PLAYERS,
@@ -699,6 +700,8 @@ async def host_ws(request):
             elif t == "fast":
                 couch.host_fast = m if m.get("on") is True else None
                 couch.update_video()
+            elif t == "capture":
+                couch.fast.set_capture("wgc" if m.get("frameGen") is True else "dda")
             elif t == "app-sound":
                 couch.app.sound_state(m.get("on") is True)
             elif t == "app-kick":

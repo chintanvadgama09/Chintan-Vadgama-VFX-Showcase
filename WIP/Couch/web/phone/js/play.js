@@ -578,11 +578,13 @@ function resetControls() {
 // ---------------------------------------------------------------------------
 
 let pcAllowed = { on: false, touch: false };
+let editingLayout = false;
 
 /** Shows the controls for the chosen mode, or says why they can't be used. */
 function showMode() {
+  if (editingLayout) return;          // the layout editor shows what it edits
   const { mode } = prefs;
-  const padsHidden = prefs.hideControls || gamepadSeen;
+  const padsHidden = prefs.hideControls || controllerOn();
   const show = {
     pad: playing && mode === "pad" && !padsHidden,
     drive: playing && mode === "drive" && !padsHidden,
@@ -641,27 +643,40 @@ $("#keys").addEventListener("act", (e) => {
 });
 $("#typeDone").onclick = () => { $("#typeInput").blur(); $("#typebar").hidden = true; };
 
-// Physical controller paired to the phone
+// Physical controller connected to the phone. In a browser, the page reads it. In the app, the
+// app reads it (Controller.java) and mixes it into what the page sends; the page only hears that
+// one is there, to hide its own controls.
 let gamepadSeen = false;
+let appController = "";
+const controllerOn = () => gamepadSeen || !!appController;
+function controllerCame(was) {
+  if (was === controllerOn()) return;
+  showMode();
+  if (!playing || pcMode()) return;
+  if (controllerOn()) {
+    if (!prefs.hideControls) toast("Controller connected. On-screen controls hidden.");
+  } else {
+    toast(prefs.hideControls ? "Controller disconnected." : "Controller disconnected. On-screen controls are back.");
+  }
+}
 function pollGamepad() {
-  const g = readGamepad();
+  const g = inApp ? null : readGamepad();
   if (g) {
     if (!gamepadSeen) {
+      const was = controllerOn();
       gamepadSeen = true;
-      showMode();
-      if (playing && !prefs.hideControls && !pcMode()) {
-        toast("Controller connected. On-screen controls hidden.");
-      }
+      controllerCame(was);
     }
     const prev = padState;
     padState = g.state;
     gamepad = g.pad;
     if (!prev || Object.keys(padState).some((k) => padState[k] !== prev[k])) sendState();
   } else if (gamepadSeen) {
+    const was = controllerOn();
     gamepadSeen = false;
     padState = null;
     gamepad = null;
-    showMode();
+    controllerCame(was);
     sendState();
   }
   requestAnimationFrame(pollGamepad);
@@ -674,6 +689,10 @@ requestAnimationFrame(pollGamepad);
 let rumbleTimer = null;
 function rumble(large, small) {
   const strength = Math.max(large, small * 0.7);
+  if (inApp && appController && CouchApp.rumble) {
+    CouchApp.rumble(large, small);
+    return;
+  }
   if (gamepad?.vibrationActuator) {
     gamepad.vibrationActuator.playEffect("dual-rumble", {
       duration: strength ? 1000 : 0, strongMagnitude: large, weakMagnitude: small,
@@ -858,27 +877,37 @@ for (const id of LAYOUT_MODES) {
   nameControls($(`#${id}`));
   applyLayout($(`#${id}`), prefs.layout?.[id]);
 }
-$("#layoutBtn").onclick = () => {
-  const id = prefs.mode;
-  const root = $(`#${id}`);
-  if (!LAYOUT_MODES.includes(id) || !root || root.hidden) {
-    toast(playing ? "Pick the controller, driving or keyboard mode first, then try again." : "Join a game first: the controls show up then.");
-    return;
-  }
+// Every mode's layout can be changed from any mode, also while the controls are hidden (a
+// controller connected, or keyboard and mouse switched off on the PC): they show while editing.
+function openLayout() {
+  if (!playing) { toast("Join a game first: the controls show up then."); return; }
+  if (editingLayout) return;
   closeSheet();
   resetControls();
-  editLayout(root, prefs.layout?.[id], {
-    shield: $("#layShield"), bar: $("#layBar"), hint: $("#layHint"), size: $("#laySize"),
+  editingLayout = true;
+  $("#touch").hidden = $("#typebar").hidden = true;
+  keys.active = false;
+  const roots = Object.fromEntries(LAYOUT_MODES.map((id) => [id, $(`#${id}`)]));
+  editLayout(roots, prefs.layout, LAYOUT_MODES.includes(prefs.mode) ? prefs.mode : "pad", {
+    shield: $("#layShield"), bar: $("#layBar"), modes: $("#layModes"), hint: $("#layHint"), size: $("#laySize"),
     reset: $("#layReset"), cancel: $("#layCancel"), done: $("#layDone"), paint: paintRange,
+    show(mode) {
+      for (const id of LAYOUT_MODES) $(`#${id}`).hidden = id !== mode;
+      for (const c of [pad, drive, keys]) c.layout();
+    },
   }, (result) => {
+    editingLayout = false;
     if (result) {
-      prefs.layout = { ...prefs.layout, [id]: result };
+      prefs.layout = result;
       savePrefs();
       toast("Layout saved", 1500);
     }
+    showMode();
     applyLook();          // the controls measure where they are again
   });
-};
+}
+$("#layoutBtn").onclick = openLayout;
+$("#layoutHud").onclick = openLayout;
 for (const id of ["opacity", "size"]) {
   const el = $(`#${id}`);
   el.value = prefs[id];
@@ -956,6 +985,11 @@ const appInput = {
 const appCtrl = { readyState: "open", send: (text) => CouchApp.ctrl(text) };
 
 function startInApp() {
+  if (CouchApp.controller) {
+    const was = controllerOn();
+    appController = CouchApp.controller() || "";
+    controllerCame(was);
+  }
   CouchApp.setFill(!!prefs.fill);
   CouchApp.connect(JSON.stringify({ secret: room.secret, name: prefs.name, clientId, device: deviceName() }));
   findPcForApp();
@@ -1023,6 +1057,12 @@ const APP_STATES = {
 window.couchApp = {
   on(e) {
     if (e.t === "stats") { appStats(e.stats); return; }
+    if (e.t === "controller") {
+      const was = controllerOn();
+      appController = typeof e.name === "string" ? e.name : "";
+      controllerCame(was);
+      return;
+    }
     if (e.t === "cands") {
       const fresh = e.nonce !== appCands?.nonce || JSON.stringify(e.cands) !== JSON.stringify(appCands?.cands);
       appCands = e;
