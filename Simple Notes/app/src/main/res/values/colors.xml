@@ -12,14 +12,11 @@
     <color name="coffee">#FFDD00</color>
     <color name="undo">#FFD84D</color>
 
-    <color name="note_0">#FFF0A5</color>
-    <color name="note_1">#FFD5DF</color>
-    <color name="note_2">#CFE4FF</color>
-    <color name="note_3">#CDEFD6</color>
-    <color name="note_4">#E2D8FF</color>
-    <color name="note_5">#FFDCC4</color>
+    <color name="preview_note">#FFF0A5</color>
+    <color name="track">#ECEBE6</color>
     <color name="note_text">#1F1D17</color>
     <color name="note_text2">#8A1F1D17</color>
 
     <color name="ic_bg">#161616</color>
+    <color name="shortcut_bg">#FFF0A5</color>
 </resources>

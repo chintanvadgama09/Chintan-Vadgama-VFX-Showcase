@@ -10,7 +10,9 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.graphics.Insets;
+import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -21,17 +23,20 @@ import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.text.format.DateUtils;
+import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewAnimationUtils;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
@@ -54,24 +59,33 @@ public class MainActivity extends Activity {
     private final Map<Long, LinearLayout> cards = new HashMap<>();
 
     private FrameLayout root;
-    private MasonryLayout grid;
-    private View content, empty, undoBar, editorContent, coffeeSheet, scrim, coffeeCard;
-    private ImageButton fab;
+    private MasonryLayout grid, paletteGrid;
+    private View content, empty, undoBar, editorContent;
+    private View coffeeSheet, settingsSheet, openSheet, themePill;
+    private ImageButton fab, backBtn, deleteBtn;
     private FrameLayout editor;
     private EditText input;
     private TextView countView, edited;
-    private LinearLayout colorRow;
+    private LinearLayout colorRow, themeRow;
+    private Switch brightSwitch;
 
     private Note current;
-    private boolean editorOpen, coffeeOpen, binding;
+    private boolean editorOpen, binding;
     private Animator reveal;
     private ValueAnimator colorAnim;
+    private int editorBg;
     private Note lastDeleted;
     private Object backCallback;
     private int baseContentTop, baseContentBottom;
 
     private final Runnable saveRunnable = this::saveCurrent;
     private final Runnable hideUndo = this::hideUndo;
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(base);
+        Prefs.applyTheme(this, base);
+    }
 
     @Override
     protected void onCreate(Bundle state) {
@@ -94,29 +108,34 @@ public class MainActivity extends Activity {
         input = findViewById(R.id.input);
         edited = findViewById(R.id.edited);
         colorRow = findViewById(R.id.colors);
+        backBtn = findViewById(R.id.back);
+        deleteBtn = findViewById(R.id.delete);
         countView = findViewById(R.id.count);
         coffeeSheet = findViewById(R.id.coffee_sheet);
-        scrim = findViewById(R.id.scrim);
-        coffeeCard = findViewById(R.id.coffee_card);
+        settingsSheet = findViewById(R.id.settings_sheet);
         baseContentTop = content.getPaddingTop();
         baseContentBottom = content.getPaddingBottom();
 
         setupInsets();
         setupEditor();
+        setupSettings();
+        setLightBars(!Prefs.isNight(this));
 
         fab.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             openEditor(store.create(), fab, true);
         });
-        findViewById(R.id.coffee).setOnClickListener(v -> showCoffee());
-        findViewById(R.id.coffee_later).setOnClickListener(v -> hideCoffee());
-        scrim.setOnClickListener(v -> hideCoffee());
+        findViewById(R.id.settings).setOnClickListener(v -> showSheet(settingsSheet, true));
+        findViewById(R.id.coffee).setOnClickListener(v -> showSheet(coffeeSheet, true));
+        findViewById(R.id.coffee_later).setOnClickListener(v -> hideSheet());
+        findViewById(R.id.scrim).setOnClickListener(v -> hideSheet());
+        findViewById(R.id.settings_scrim).setOnClickListener(v -> hideSheet());
         findViewById(R.id.coffee_go).setOnClickListener(v -> {
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(COFFEE_URL)));
             } catch (ActivityNotFoundException ignored) {
             }
-            hideCoffee();
+            hideSheet();
         });
         findViewById(R.id.undo_btn).setOnClickListener(v -> {
             if (lastDeleted != null) {
@@ -130,7 +149,7 @@ public class MainActivity extends Activity {
         boolean launchedToNote = state == null && wantsEditor(getIntent());
         render();
         grid.setLayoutTransition(makeTransition());
-        if (!launchedToNote) playEntrance();
+        if (!launchedToNote && state == null) playEntrance();
 
         if (state != null) {
             if (state.getBoolean("editing")) {
@@ -142,15 +161,25 @@ public class MainActivity extends Activity {
                 }
                 openEditor(n, null, false);
             }
+            String sheet = state.getString("sheet");
+            if ("settings".equals(sheet)) showSheet(settingsSheet, false);
+            else if ("coffee".equals(sheet)) showSheet(coffeeSheet, false);
         } else {
             handleIntent(getIntent());
         }
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        // Before Android 12 widgets can't hold day+night colors, so repaint them for the current system theme.
+        if (Build.VERSION.SDK_INT < 31) NoteWidget.refreshAll(this);
+    }
+
+    @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        hideCoffee();
+        hideSheet();
         handleIntent(intent);
     }
 
@@ -169,6 +198,7 @@ public class MainActivity extends Activity {
             out.putString("text", input.getText().toString());
             out.putInt("color", current.color);
         }
+        if (openSheet != null) out.putString("sheet", openSheet == settingsSheet ? "settings" : "coffee");
     }
 
     @SuppressWarnings("deprecation")
@@ -199,6 +229,10 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------- grid
 
     private void render() {
+        render(false);
+    }
+
+    private void render(boolean animateColors) {
         List<Note> all = store.all();
         HashSet<Long> keep = new HashSet<>();
         for (Note n : all) if (!n.isBlank()) keep.add(n.id);
@@ -229,7 +263,7 @@ public class MainActivity extends Activity {
                 cards.put(n.id, card);
                 grid.addView(card, pos);
             } else {
-                Ui.bindCard(card, n);
+                Ui.bindCard(card, n, animateColors);
                 int at = grid.indexOfChild(card);
                 if (at != pos) {
                     grid.removeView(card);
@@ -296,8 +330,8 @@ public class MainActivity extends Activity {
     // ----------------------------------------------------------------- editor
 
     private void setupEditor() {
-        findViewById(R.id.back).setOnClickListener(v -> closeEditor(false));
-        findViewById(R.id.delete).setOnClickListener(v -> deleteCurrent());
+        backBtn.setOnClickListener(v -> closeEditor(false));
+        deleteBtn.setOnClickListener(v -> deleteCurrent());
         input.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {
@@ -315,11 +349,10 @@ public class MainActivity extends Activity {
             }
         });
         int size = Ui.dp(this, 30), margin = Ui.dp(this, 7);
-        for (int i = 0; i < Ui.NOTE_COLORS.length; i++) {
+        for (int i = 0; i < Prefs.COLORS; i++) {
             View dot = new View(this);
             GradientDrawable d = new GradientDrawable();
             d.setShape(GradientDrawable.OVAL);
-            d.setColor(getColor(Ui.NOTE_COLORS[i]));
             dot.setBackground(d);
             dot.setContentDescription(getString(R.string.color) + " " + (i + 1));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
@@ -344,7 +377,7 @@ public class MainActivity extends Activity {
         input.setSelection(input.length());
         binding = false;
         if (colorAnim != null) colorAnim.cancel();
-        editor.setBackground(new ColorDrawable(Ui.noteColor(this, n.color)));
+        paintEditor(Prefs.noteColor(this, n.color));
         markDots(n.color, false);
         updateEdited();
         hideUndo();
@@ -391,6 +424,7 @@ public class MainActivity extends Activity {
         editorOpen = false;
         current = null;
         syncBack();
+        setLightBars(!Prefs.isNight(this));
 
         View target = deleted || n.isBlank() ? null : cards.get(n.id);
         if (target == null) target = fab;
@@ -444,38 +478,60 @@ public class MainActivity extends Activity {
 
     private void setNoteColor(int color) {
         if (current == null || current.color == color) return;
-        int from = Ui.noteColor(this, current.color), to = Ui.noteColor(this, color);
         current.color = color;
         markDots(color, true);
-        if (colorAnim != null) colorAnim.cancel();
-        final ColorDrawable bg = new ColorDrawable(from);
-        editor.setBackground(bg);
-        colorAnim = ValueAnimator.ofArgb(from, to);
-        colorAnim.setDuration(260);
-        colorAnim.addUpdateListener(a -> bg.setColor((int) a.getAnimatedValue()));
-        colorAnim.start();
-        String t = input.getText().toString();
-        current.text = t;
+        animateEditorTo(Prefs.noteColor(this, color));
+        current.text = input.getText().toString();
         if (!current.isBlank() || store.find(current.id) != null) {
             store.save(current);
             render();
         }
     }
 
+    private void animateEditorTo(int to) {
+        if (colorAnim != null) colorAnim.cancel();
+        colorAnim = ValueAnimator.ofArgb(editorBg, to);
+        colorAnim.setDuration(280);
+        colorAnim.setInterpolator(Ui.EASE);
+        colorAnim.addUpdateListener(a -> paintEditor((int) a.getAnimatedValue()));
+        colorAnim.start();
+    }
+
+    /** Background plus every piece of ink that sits on it, so text stays readable on any palette. */
+    private void paintEditor(int bg) {
+        editorBg = bg;
+        Object d = editor.getBackground();
+        if (d instanceof ColorDrawable) ((ColorDrawable) d).setColor(bg);
+        else editor.setBackground(new ColorDrawable(bg));
+        int ink = Prefs.ink(bg), ink2 = Prefs.ink2(bg);
+        ColorStateList inkList = ColorStateList.valueOf(ink);
+        backBtn.setImageTintList(inkList);
+        deleteBtn.setImageTintList(inkList);
+        input.setTextColor(ink);
+        input.setHintTextColor(ink2);
+        edited.setTextColor(ink2);
+        if (editorOpen || current != null) setLightBars(Prefs.isLight(bg));
+        if (current != null) {
+            for (int i = 0; i < colorRow.getChildCount(); i++) {
+                GradientDrawable g = (GradientDrawable) colorRow.getChildAt(i).getBackground();
+                boolean sel = i == current.color;
+                g.setStroke(Ui.dp(this, sel ? 2 : 1), sel ? ink : (ink & 0x00FFFFFF) | 0x26000000);
+            }
+        }
+    }
+
     private void markDots(int selected, boolean animate) {
-        int ring = Ui.dp(this, 2);
         for (int i = 0; i < colorRow.getChildCount(); i++) {
             View dot = colorRow.getChildAt(i);
-            boolean sel = i == selected;
-            ((GradientDrawable) dot.getBackground()).setStroke(sel ? ring : Ui.dp(this, 1),
-                    getColor(sel ? R.color.note_text : R.color.hairline));
-            float s = sel ? 1.12f : 0.88f;
+            ((GradientDrawable) dot.getBackground()).setColor(Prefs.noteColor(this, i));
+            float s = i == selected ? 1.12f : 0.88f;
             if (animate) dot.animate().scaleX(s).scaleY(s).setDuration(200).setInterpolator(Ui.EASE).start();
             else {
                 dot.setScaleX(s);
                 dot.setScaleY(s);
             }
         }
+        paintEditor(editorBg);
     }
 
     private void updateEdited() {
@@ -509,6 +565,23 @@ public class MainActivity extends Activity {
         return (float) Math.hypot(dx, dy);
     }
 
+    @SuppressWarnings("deprecation")
+    private void setLightBars(boolean light) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController c = getWindow().getInsetsController();
+            if (c == null) return;
+            int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                    | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            c.setSystemBarsAppearance(light ? mask : 0, mask);
+        } else {
+            View d = getWindow().getDecorView();
+            int mask = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                    | (Build.VERSION.SDK_INT >= 27 ? View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
+            int f = d.getSystemUiVisibility();
+            d.setSystemUiVisibility(light ? f | mask : f & ~mask);
+        }
+    }
+
     // ------------------------------------------------------------------- undo
 
     private void showUndo(Note n) {
@@ -532,35 +605,175 @@ public class MainActivity extends Activity {
                 .setInterpolator(Ui.EASE).withEndAction(() -> undoBar.setVisibility(View.INVISIBLE)).start();
     }
 
-    // ----------------------------------------------------------------- coffee
+    // ----------------------------------------------------------------- sheets
 
-    private void showCoffee() {
-        if (coffeeOpen) return;
-        coffeeOpen = true;
+    private void showSheet(View sheet, boolean animate) {
+        if (openSheet == sheet) return;
+        if (openSheet != null) hideSheet();
+        openSheet = sheet;
         syncBack();
-        coffeeSheet.setVisibility(View.VISIBLE);
+        View scrim = ((ViewGroup) sheet).getChildAt(0), card = ((ViewGroup) sheet).getChildAt(1);
+        sheet.setVisibility(View.VISIBLE);
+        scrim.animate().cancel();
+        card.animate().cancel();
+        if (sheet == settingsSheet) refreshSettings(false);
+        if (!animate) {
+            scrim.setAlpha(1f);
+            card.setTranslationY(0f);
+            return;
+        }
         scrim.setAlpha(0f);
         scrim.animate().alpha(1f).setDuration(220).start();
-        coffeeCard.setTranslationY(root.getHeight());
-        coffeeCard.animate().translationY(0f).setDuration(380).setInterpolator(Ui.EASE).start();
+        card.setTranslationY(root.getHeight());
+        card.animate().translationY(0f).setDuration(380).setInterpolator(Ui.EASE).start();
     }
 
-    private void hideCoffee() {
-        if (!coffeeOpen) return;
-        coffeeOpen = false;
+    private void hideSheet() {
+        final View sheet = openSheet;
+        if (sheet == null) return;
+        openSheet = null;
         syncBack();
+        View scrim = ((ViewGroup) sheet).getChildAt(0), card = ((ViewGroup) sheet).getChildAt(1);
         scrim.animate().alpha(0f).setDuration(200).start();
-        coffeeCard.animate().translationY(coffeeCard.getHeight()).setDuration(240).setInterpolator(Ui.EASE)
+        card.animate().translationY(card.getHeight()).setDuration(240).setInterpolator(Ui.EASE)
                 .withEndAction(() -> {
-                    if (!coffeeOpen) coffeeSheet.setVisibility(View.GONE);
+                    if (openSheet != sheet) sheet.setVisibility(View.GONE);
                 }).start();
+    }
+
+    // --------------------------------------------------------------- settings
+
+    private void setupSettings() {
+        themePill = findViewById(R.id.theme_pill);
+        themeRow = findViewById(R.id.theme_row);
+        paletteGrid = findViewById(R.id.palette_grid);
+        brightSwitch = findViewById(R.id.bright);
+
+        int[] labels = {R.string.theme_system, R.string.theme_light, R.string.theme_dark};
+        for (int i = 0; i < labels.length; i++) {
+            TextView seg = new TextView(this);
+            seg.setText(labels[i]);
+            seg.setGravity(Gravity.CENTER);
+            seg.setTextSize(14);
+            seg.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            final int theme = i;
+            seg.setOnClickListener(v -> pickTheme(theme));
+            themeRow.addView(seg, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        }
+        // size the sliding pill to one segment
+        themeRow.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            int w = (r - l) / 3;
+            ViewGroup.LayoutParams lp = themePill.getLayoutParams();
+            if (lp.width != w) {
+                lp.width = w;
+                themePill.setLayoutParams(lp);
+                themePill.setTranslationX(w * Prefs.theme(this));
+            }
+        });
+
+        for (int p = 0; p < Prefs.PALETTE_NAMES.length; p++) {
+            LinearLayout tile = new LinearLayout(this);
+            tile.setOrientation(LinearLayout.VERTICAL);
+            tile.setPadding(Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 14), Ui.dp(this, 14));
+            tile.setBackground(Ui.round(0, Ui.dp(this, 18)));
+            tile.setStateListAnimator(android.animation.AnimatorInflater.loadStateListAnimator(this, R.animator.press));
+            TextView name = new TextView(this);
+            name.setText(Prefs.PALETTE_NAMES[p]);
+            name.setTextSize(14);
+            name.setTextColor(getColor(R.color.text));
+            name.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            tile.addView(name);
+            LinearLayout sw = new LinearLayout(this);
+            sw.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            swLp.topMargin = Ui.dp(this, 10);
+            tile.addView(sw, swLp);
+            int s = Ui.dp(this, 18);
+            for (int i = 0; i < Prefs.COLORS; i++) {
+                View dot = new View(this);
+                GradientDrawable g = new GradientDrawable();
+                g.setShape(GradientDrawable.OVAL);
+                dot.setBackground(g);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(s, s);
+                if (i > 0) lp.leftMargin = -Ui.dp(this, 4);
+                sw.addView(dot, lp);
+            }
+            final int palette = p;
+            tile.setOnClickListener(v -> pickPalette(palette));
+            paletteGrid.addView(tile);
+        }
+
+        findViewById(R.id.bright_row).setOnClickListener(v -> {
+            boolean on = !Prefs.brightInDark(this);
+            Prefs.setBrightInDark(this, on);
+            brightSwitch.setChecked(on);
+            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            applyColors();
+        });
+    }
+
+    private void refreshSettings(boolean animate) {
+        int theme = Prefs.theme(this);
+        for (int i = 0; i < themeRow.getChildCount(); i++) {
+            ((TextView) themeRow.getChildAt(i)).setTextColor(getColor(i == theme ? R.color.on_accent : R.color.text2));
+        }
+        float x = themePill.getWidth() * theme;
+        if (animate) themePill.animate().translationX(x).setDuration(260).setInterpolator(Ui.EASE).start();
+        else themePill.setTranslationX(x);
+
+        int palette = Prefs.palette(this);
+        boolean night = Prefs.isNight(this);
+        int ring = getColor(R.color.text), tileBg = getColor(R.color.track);
+        for (int p = 0; p < paletteGrid.getChildCount(); p++) {
+            LinearLayout tile = (LinearLayout) paletteGrid.getChildAt(p);
+            boolean sel = p == palette;
+            GradientDrawable bg = (GradientDrawable) tile.getBackground();
+            bg.setColor(tileBg);
+            bg.setStroke(Ui.dp(this, 2), sel ? ring : tileBg);
+            LinearLayout sw = (LinearLayout) tile.getChildAt(1);
+            for (int i = 0; i < sw.getChildCount(); i++) {
+                GradientDrawable g = (GradientDrawable) sw.getChildAt(i).getBackground();
+                g.setColor(Prefs.noteColor(this, p, i, night));
+                g.setStroke(Ui.dp(this, 1.5f), tileBg);
+            }
+        }
+        brightSwitch.setChecked(Prefs.brightInDark(this));
+    }
+
+    private void pickTheme(int theme) {
+        if (theme == Prefs.theme(this)) return;
+        themeRow.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        Prefs.setTheme(this, theme);
+        refreshSettings(true);
+        NoteWidget.refreshAll(this);
+        // let the pill finish sliding, then rebuild the screen in the new theme
+        h.postDelayed(this::recreate, 240);
+    }
+
+    private void pickPalette(int palette) {
+        if (palette == Prefs.palette(this)) return;
+        paletteGrid.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        Prefs.setPalette(this, palette);
+        applyColors();
+    }
+
+    /** Re-tint everything after a palette or bright-mode change, with a soft cross-fade. */
+    private void applyColors() {
+        refreshSettings(true);
+        render(true);
+        if (current != null) {
+            markDots(current.color, false);
+            animateEditorTo(Prefs.noteColor(this, current.color));
+        }
+        NoteWidget.refreshAll(this);
     }
 
     // ------------------------------------------------------------------- back
 
     private boolean handleBack() {
-        if (coffeeOpen) {
-            hideCoffee();
+        if (openSheet != null) {
+            hideSheet();
             return true;
         }
         if (editorOpen) {
@@ -572,7 +785,7 @@ public class MainActivity extends Activity {
 
     private void syncBack() {
         if (Build.VERSION.SDK_INT < 33) return;
-        boolean need = editorOpen || coffeeOpen;
+        boolean need = editorOpen || openSheet != null;
         if (need && backCallback == null) backCallback = Back33.register(this, this::handleBack);
         else if (!need && backCallback != null) {
             Back33.unregister(this, backCallback);
@@ -600,6 +813,7 @@ public class MainActivity extends Activity {
     private void setupInsets() {
         final int fabMargin = Ui.dp(this, 22), undoMargin = Ui.dp(this, 104);
         final int sheetPad = Ui.dp(this, 20);
+        final View coffeeCard = findViewById(R.id.coffee_card), settingsCard = findViewById(R.id.settings_card);
         root.setOnApplyWindowInsetsListener((v, ins) -> {
             int top, bottom, left, right, ime;
             if (Build.VERSION.SDK_INT >= 30) {
@@ -621,8 +835,9 @@ public class MainActivity extends Activity {
             ((ViewGroup.MarginLayoutParams) fab.getLayoutParams()).setMargins(0, 0, fabMargin + right, fabMargin + bottom);
             ((ViewGroup.MarginLayoutParams) undoBar.getLayoutParams()).bottomMargin = undoMargin + bottom;
             editorContent.setPadding(left, top, right, ime);
-            coffeeCard.setPadding(coffeeCard.getPaddingLeft(), coffeeCard.getPaddingTop(),
-                    coffeeCard.getPaddingRight(), sheetPad + bottom);
+            for (View card : new View[]{coffeeCard, settingsCard}) {
+                card.setPadding(card.getPaddingLeft(), card.getPaddingTop(), card.getPaddingRight(), sheetPad + bottom);
+            }
             fab.requestLayout();
             undoBar.requestLayout();
             return ins;

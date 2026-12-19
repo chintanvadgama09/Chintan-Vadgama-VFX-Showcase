@@ -2,6 +2,7 @@ package com.cvapps.simplenotes;
 
 import android.app.Activity;
 import android.appwidget.AppWidgetManager;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Insets;
 import android.os.Build;
@@ -14,6 +15,12 @@ import android.widget.ScrollView;
 /** Shown when a Note widget is placed (or reconfigured): pick a note or start a new one. */
 public class WidgetConfigActivity extends Activity {
     private int widgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(base);
+        Prefs.applyTheme(this, base);
+    }
 
     @Override
     protected void onCreate(Bundle state) {

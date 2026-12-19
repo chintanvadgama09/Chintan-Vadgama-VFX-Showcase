@@ -75,7 +75,7 @@ final class NoteStore {
         for (Note o : notes) if (o.id >= id) id = o.id + 1;
         n.id = id;
         n.created = n.updated = System.currentTimeMillis();
-        n.color = notes.size() % Ui.NOTE_COLORS.length;
+        n.color = notes.size() % Prefs.COLORS;
         return n;
     }
 

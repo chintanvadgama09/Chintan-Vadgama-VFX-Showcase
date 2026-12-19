@@ -26,6 +26,14 @@
     <string name="widget_preview_body">Oat milk\nAvocados\nCoffee beans</string>
     <string name="shortcut_new">New note</string>
     <string name="color">Color</string>
+    <string name="settings">Settings</string>
+    <string name="theme">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="note_colors">Note colors</string>
+    <string name="bright_title">Bright notes in dark mode</string>
+    <string name="bright_sub">Use the light-theme colors at night</string>
     <plurals name="count">
         <item quantity="one">%d note</item>
         <item quantity="other">%d notes</item>

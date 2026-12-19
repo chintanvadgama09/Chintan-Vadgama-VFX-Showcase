@@ -11,12 +11,8 @@
     <color name="ripple">#1AFFFFFF</color>
     <color name="undo">#8A6D00</color>
 
-    <color name="note_0">#3A3420</color>
-    <color name="note_1">#3E2730</color>
-    <color name="note_2">#1F2E40</color>
-    <color name="note_3">#1F3528</color>
-    <color name="note_4">#2E2840</color>
-    <color name="note_5">#3F2D20</color>
+    <color name="preview_note">#4D4527</color>
+    <color name="track">#242424</color>
     <color name="note_text">#ECE8DF</color>
     <color name="note_text2">#99ECE8DF</color>
 </resources>

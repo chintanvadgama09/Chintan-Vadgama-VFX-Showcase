@@ -7,6 +7,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.view.View;
 import android.widget.RemoteViews;
 
@@ -51,13 +52,13 @@ public class NoteWidget extends AppWidgetProvider {
         Intent tap;
         if (n != null) {
             String[] s = n.split();
-            rv.setInt(R.id.widget_root, "setBackgroundResource", Ui.WIDGET_BG[Ui.idx(n.color)]);
+            paint(c, rv, n.color);
             rv.setTextViewText(R.id.w_title, s[0].isEmpty() ? c.getString(R.string.widget_empty) : s[0]);
             rv.setTextViewText(R.id.w_body, s[1]);
             rv.setViewVisibility(R.id.w_body, s[1].isEmpty() ? View.GONE : View.VISIBLE);
             tap = MainActivity.openNoteIntent(c, n.id);
         } else {
-            rv.setInt(R.id.widget_root, "setBackgroundResource", Ui.WIDGET_BG[0]);
+            paint(c, rv, 0);
             rv.setTextViewText(R.id.w_title, c.getString(R.string.widget_pick));
             rv.setViewVisibility(R.id.w_body, View.GONE);
             tap = new Intent(c, WidgetConfigActivity.class)
@@ -70,6 +71,35 @@ public class NoteWidget extends AppWidgetProvider {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         rv.setOnClickPendingIntent(R.id.w_add, PendingIntent.getActivity(c, widgetId * 2 + 1, add, flags));
         m.updateAppWidget(widgetId, rv);
+    }
+
+    /** Redraw every placed widget (after a settings change). */
+    static void refreshAll(Context c) {
+        AppWidgetManager m = AppWidgetManager.getInstance(c);
+        if (m == null) return;
+        for (int id : m.getAppWidgetIds(new ComponentName(c, NoteWidget.class))) update(c, m, id);
+    }
+
+    /**
+     * Colors the widget from the chosen palette. On Android 12+ both day and night colors are
+     * handed to the launcher, so the widget follows the system theme without being redrawn.
+     */
+    private static void paint(Context c, RemoteViews rv, int color) {
+        int palette = Prefs.palette(c), theme = Prefs.theme(c);
+        int day = Prefs.noteColor(c, palette, color, theme == Prefs.THEME_DARK);
+        int night = Prefs.noteColor(c, palette, color, theme != Prefs.THEME_LIGHT);
+        if (Build.VERSION.SDK_INT >= 31) {
+            rv.setColorInt(R.id.w_bg, "setColorFilter", day, night);
+            rv.setColorInt(R.id.w_title, "setTextColor", Prefs.ink(day), Prefs.ink(night));
+            rv.setColorInt(R.id.w_body, "setTextColor", Prefs.ink2(day), Prefs.ink2(night));
+            rv.setColorInt(R.id.w_add, "setColorFilter", Prefs.ink2(day), Prefs.ink2(night));
+        } else {
+            int bg = Prefs.isNight(c.getApplicationContext()) ? night : day;
+            rv.setInt(R.id.w_bg, "setColorFilter", bg);
+            rv.setTextColor(R.id.w_title, Prefs.ink(bg));
+            rv.setTextColor(R.id.w_body, Prefs.ink2(bg));
+            rv.setInt(R.id.w_add, "setColorFilter", Prefs.ink2(bg));
+        }
     }
 
     private static SharedPreferences prefs(Context c) {
