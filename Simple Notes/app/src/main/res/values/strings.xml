@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Simple Notes</string>
+    <string name="widget_name">Note</string>
+    <string name="widget_desc">Pin a note to your home screen</string>
+    <string name="hint">Start typing…</string>
+    <string name="empty_title">No notes yet</string>
+    <string name="empty_sub">Tap + to jot something down</string>
+    <string name="new_note">New note</string>
+    <string name="delete">Delete</string>
+    <string name="back">Back</string>
+    <string name="note_deleted">Note deleted</string>
+    <string name="undo">UNDO</string>
+    <string name="edited_now">Edited just now</string>
+    <string name="edited">Edited %1$s</string>
+    <string name="coffee">Buy me a coffee</string>
+    <string name="coffee_body">Simple Notes is free, with no ads and no tracking. If it makes your day a little easier, a coffee keeps it going.</string>
+    <string name="coffee_btn">☕  Buy me a coffee</string>
+    <string name="coffee_later">Maybe later</string>
+    <string name="pick_title">Choose a note</string>
+    <string name="pick_sub">It will live on your home screen.</string>
+    <string name="pick_new">+  New note</string>
+    <string name="widget_pick">Tap to choose a note</string>
+    <string name="widget_empty">Empty note</string>
+    <string name="widget_preview_title">Groceries</string>
+    <string name="widget_preview_body">Oat milk\nAvocados\nCoffee beans</string>
+    <string name="shortcut_new">New note</string>
+    <string name="color">Color</string>
+    <plurals name="count">
+        <item quantity="one">%d note</item>
+        <item quantity="other">%d notes</item>
+    </plurals>
+</resources>

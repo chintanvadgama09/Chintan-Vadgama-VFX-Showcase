@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="new_note" android:enabled="true"
+        android:icon="@mipmap/ic_shortcut_add"
+        android:shortcutShortLabel="@string/shortcut_new">
+        <intent android:action="com.cvapps.simplenotes.NEW_NOTE"
+            android:targetPackage="com.cvapps.simplenotes"
+            android:targetClass="com.cvapps.simplenotes.MainActivity"/>
+    </shortcut>
+</shortcuts>

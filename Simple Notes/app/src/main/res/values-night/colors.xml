@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#111111</color>
+    <color name="surface">#1C1C1C</color>
+    <color name="text">#EDEDED</color>
+    <color name="text2">#9A9A9A</color>
+    <color name="accent">#EDEDED</color>
+    <color name="on_accent">#111111</color>
+    <color name="hairline">#26FFFFFF</color>
+    <color name="scrim">#99000000</color>
+    <color name="ripple">#1AFFFFFF</color>
+    <color name="undo">#8A6D00</color>
+
+    <color name="note_0">#3A3420</color>
+    <color name="note_1">#3E2730</color>
+    <color name="note_2">#1F2E40</color>
+    <color name="note_3">#1F3528</color>
+    <color name="note_4">#2E2840</color>
+    <color name="note_5">#3F2D20</color>
+    <color name="note_text">#ECE8DF</color>
+    <color name="note_text2">#99ECE8DF</color>
+</resources>
