@@ -1,0 +1,34 @@
+# ♞ Chess Arena
+
+A 2D chess game for the browser. Play a friend on the same Wi-Fi/LAN, or pass one device back and forth.
+It is all static files (HTML/CSS/JS), so it runs on GitHub Pages with no build step and no server.
+
+## Play modes
+
+| Mode | How it works |
+|---|---|
+| **Play the computer** | Built-in chess engine (alpha-beta search, runs in a background Web Worker). 5 levels: Rookie, Casual, Club, Expert, Master. Also powers the **Hint** button. |
+| **Pass & Play** | Two players on one device. Undo and optional auto-flip are available. |
+| **Host / Join (room code)** | The host gets a 5-letter code and a share link. The friend types the code or opens the link. The free PeerJS broker only introduces the two browsers. After that, moves go **directly device-to-device** over WebRTC, so they stay on your LAN when you share one. |
+| **Offline pairing** | No internet or broker. The host copies a code to the friend, and the friend sends a reply code back. Both devices must be on the same network. |
+
+If the guest drops, they can reconnect with the same code and the game resumes.
+
+## Features
+- Full chess rules: castling, en passant, promotion picker, check, checkmate, stalemate, 50-move rule, threefold repetition, insufficient material. The move generator passes the standard perft test positions.
+- Original vector pieces with drag & drop or tap-to-move, and legal-move hints.
+- Animations: board build-in, piece hops and glowing trails, capture explosions with screen shake, a check pulse, a promotion light beam, a toppling king on checkmate, confetti and fireworks, and a spinning board flip.
+- Sound effects made with WebAudio (no audio files).
+- Online extras: emoji reactions, draw offers, resign, and rematch with colours swapped.
+- 6 board themes, 3 animation speeds, a reduced-effects mode, and a layout that works on phones.
+
+## Hosting on GitHub Pages
+The game lives in the `Chess/` folder of this site, so once it's pushed it is served at `https://<your-site>/Chess/`.
+For a standalone repo, copy the folder's contents to the repo root and enable **Settings → Pages → Deploy from branch**.
+
+## Run locally
+Double-click `index.html`, or serve the folder:
+```
+python -m http.server 8000
+```
+For LAN play, open the hosted GitHub Pages URL on both devices. Opening `localhost` on the other device won't work.
