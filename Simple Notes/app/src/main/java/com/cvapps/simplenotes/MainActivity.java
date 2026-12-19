@@ -58,8 +58,8 @@ public class MainActivity extends Activity implements Ui.CardHost {
     static final String ACTION_NEW_LIST = "com.cvapps.simplenotes.NEW_LIST";
     static final String EXTRA_ADD_ITEM = "add_item";
 
-    /** Change this to your own Buy Me a Coffee page. */
-    static final String COFFEE_URL = "https://buymeacoffee.com/";
+    /** Buy Me a Coffee page. */
+    static final String COFFEE_URL = "https://buymeacoffee.com/chintanvadgama";
 
     private NoteStore store;
     private final Handler h = new Handler(Looper.getMainLooper());
