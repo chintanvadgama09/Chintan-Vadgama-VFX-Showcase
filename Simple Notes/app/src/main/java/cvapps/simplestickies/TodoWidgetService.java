@@ -1,4 +1,4 @@
-package com.cvapps.simplenotes;
+package cvapps.simplestickies;
 
 import android.appwidget.AppWidgetManager;
 import android.content.Context;

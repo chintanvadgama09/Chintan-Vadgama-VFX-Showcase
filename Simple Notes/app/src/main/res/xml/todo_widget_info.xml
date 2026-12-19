@@ -11,6 +11,6 @@
     android:initialLayout="@layout/widget_todo"
     android:previewLayout="@layout/widget_todo_preview"
     android:description="@string/todo_widget_desc"
-    android:configure="com.cvapps.simplenotes.WidgetConfigActivity"
+    android:configure="cvapps.simplestickies.WidgetConfigActivity"
     android:widgetFeatures="reconfigurable"
     android:widgetCategory="home_screen"/>

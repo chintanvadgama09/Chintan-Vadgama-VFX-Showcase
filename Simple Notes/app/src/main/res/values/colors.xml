@@ -2,6 +2,7 @@
 <resources>
     <color name="bg">#F7F6F2</color>
     <color name="surface">#FFFFFF</color>
+    <color name="menu">#FFFFFF</color>
     <color name="text">#161616</color>
     <color name="text2">#7A7A7A</color>
     <color name="accent">#161616</color>
@@ -17,7 +18,6 @@
     <color name="note_text">#1F1D17</color>
     <color name="note_text2">#8A1F1D17</color>
 
-    <color name="ic_bg">#161616</color>
     <color name="shortcut_bg">#FFF0A5</color>
     <color name="shortcut_bg_list">#CDEFD6</color>
 </resources>

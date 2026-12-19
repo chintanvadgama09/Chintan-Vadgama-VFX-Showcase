@@ -1,6 +1,7 @@
-package com.cvapps.simplenotes;
+package cvapps.simplestickies;
 
 import android.animation.Animator;
+import android.animation.AnimatorInflater;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.LayoutTransition;
 import android.animation.ObjectAnimator;
@@ -11,7 +12,9 @@ import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
 import android.graphics.Insets;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
@@ -30,7 +33,9 @@ import android.text.format.DateUtils;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
+import android.view.PixelCopy;
 import android.view.ViewAnimationUtils;
+import android.view.ViewTreeObserver;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -38,11 +43,14 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
+import android.window.BackEvent;
+import android.window.OnBackAnimationCallback;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
@@ -51,11 +59,12 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
-public class MainActivity extends Activity implements Ui.CardHost {
+public class MainActivity extends Activity implements Ui.CardHost, Sync.Listener {
     static final String EXTRA_NOTE_ID = "note_id";
-    static final String ACTION_NEW = "com.cvapps.simplenotes.NEW_NOTE";
-    static final String ACTION_NEW_LIST = "com.cvapps.simplenotes.NEW_LIST";
+    static final String ACTION_NEW = "cvapps.simplestickies.NEW_NOTE";
+    static final String ACTION_NEW_LIST = "cvapps.simplestickies.NEW_LIST";
     static final String EXTRA_ADD_ITEM = "add_item";
 
     /** Buy Me a Coffee page. */
@@ -68,13 +77,18 @@ public class MainActivity extends Activity implements Ui.CardHost {
     private FrameLayout root;
     private MasonryLayout grid, paletteGrid;
     private View content, empty, undoBar, editorContent;
-    private View coffeeSheet, settingsSheet, openSheet, themePill;
+    private SheetLayout coffeeSheet, settingsSheet, openSheet;
+    private View themePill;
     private ImageButton fab, backBtn, deleteBtn;
     private FrameLayout editor;
     private EditText input;
     private TextView countView, edited;
     private LinearLayout colorRow, themeRow;
     private Switch brightSwitch;
+    private Sync sync;
+    private ImageView syncIcon;
+    private TextView syncTitle, syncSub, syncBtn;
+    private ObjectAnimator syncSpin;
 
     private Note current;
     private boolean editorOpen, binding, dirty, pendingAddItem, fabHidden;
@@ -83,7 +97,13 @@ public class MainActivity extends Activity implements Ui.CardHost {
     private TextView modeNote, modeList;
     private final TypefaceSpan titleFace = new TypefaceSpan("sans-serif-medium");
     private final RelativeSizeSpan titleSize = new RelativeSizeSpan(1.2f);
-    private Animator reveal;
+    private Morph morph;
+    private LayoutTransition gridMotion;
+    private HoldMenu holdMenu;
+    private int shownTheme;
+    /** Picture of the old theme, handed to the rebuilt screen so the new one can grow out of the button you tapped. */
+    private static Bitmap oldLook;
+    private static int oldX, oldY;
     private ValueAnimator colorAnim;
     private int editorBg;
     private Note lastDeleted;
@@ -96,6 +116,7 @@ public class MainActivity extends Activity implements Ui.CardHost {
     @Override
     protected void attachBaseContext(Context base) {
         super.attachBaseContext(base);
+        shownTheme = Prefs.theme(base);
         Prefs.applyTheme(this, base);
     }
 
@@ -108,6 +129,7 @@ public class MainActivity extends Activity implements Ui.CardHost {
                         | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         setContentView(R.layout.activity_main);
         store = NoteStore.get(this);
+        sync = Sync.get(this);
 
         root = findViewById(R.id.root);
         content = findViewById(R.id.content);
@@ -131,6 +153,7 @@ public class MainActivity extends Activity implements Ui.CardHost {
         setupInsets();
         setupEditor();
         setupSettings();
+        setupSync();
         setLightBars(!Prefs.isNight(this));
 
         fab.setOnClickListener(v -> {
@@ -149,6 +172,9 @@ public class MainActivity extends Activity implements Ui.CardHost {
         findViewById(R.id.settings).setOnClickListener(v -> showSheet(settingsSheet, true));
         findViewById(R.id.coffee).setOnClickListener(v -> showSheet(coffeeSheet, true));
         findViewById(R.id.coffee_later).setOnClickListener(v -> hideSheet());
+        coffeeSheet.setOnDismiss(this::hideSheet);
+        settingsSheet.setOnDismiss(this::hideSheet);
+        empty.setOnClickListener(v -> openEditor(store.create(Note.NOTE), findViewById(R.id.empty_art), true));
         findViewById(R.id.scrim).setOnClickListener(v -> hideSheet());
         findViewById(R.id.settings_scrim).setOnClickListener(v -> hideSheet());
         findViewById(R.id.coffee_go).setOnClickListener(v -> {
@@ -169,8 +195,10 @@ public class MainActivity extends Activity implements Ui.CardHost {
 
         boolean launchedToNote = state == null && wantsEditor(getIntent());
         render();
-        grid.setLayoutTransition(makeTransition());
+        gridMotion = makeTransition();
+        grid.setLayoutTransition(gridMotion);
         if (!launchedToNote && state == null) playEntrance();
+        revealNewLook();
 
         if (state != null) {
             if (state.getBoolean("editing")) {
@@ -193,8 +221,32 @@ public class MainActivity extends Activity implements Ui.CardHost {
     @Override
     protected void onStart() {
         super.onStart();
+        if (Prefs.theme(this) != shownTheme) { // another phone changed it while this screen was in the background
+            recreate();
+            return;
+        }
         // Before Android 12 widgets can't hold day+night colors, so repaint them for the current system theme.
         if (Build.VERSION.SDK_INT < 31) NoteWidget.refreshAll(this);
+        sync.setListener(this);
+        if (sync.email() != null) {
+            SyncJob.schedulePeriodic(this);
+            sync.sync(null);
+        }
+        refreshSync();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        sync.setListener(null);
+        if (holdMenu != null) holdMenu.dismiss();
+        if (syncSpin != null) syncSpin.cancel();
+    }
+
+    @Override
+    protected void onActivityResult(int req, int result, Intent data) {
+        super.onActivityResult(req, result, data);
+        if (req == Sync.REQ_SIGN_IN) sync.onSignInResult(this, data);
     }
 
     @Override
@@ -264,10 +316,9 @@ public class MainActivity extends Activity implements Ui.CardHost {
     // ------------------------------------------------------------------- grid
 
     private void render() {
-        render(false);
-    }
-
-    private void render(boolean animateColors) {
+        // behind an open note nobody sees the cards move, so they just go where they belong
+        LayoutTransition want = editorOpen ? null : gridMotion;
+        if (grid.getLayoutTransition() != want) grid.setLayoutTransition(want);
         List<Note> all = store.all();
         HashSet<Long> keep = new HashSet<>();
         for (Note n : all) if (!n.isBlank()) keep.add(n.id);
@@ -308,70 +359,144 @@ public class MainActivity extends Activity implements Ui.CardHost {
             }
             pos++;
         }
-        empty.setVisibility(pos == 0 ? View.VISIBLE : View.GONE);
+        showEmpty(pos == 0);
         int notes = pos - lists;
         String nc = getResources().getQuantityString(R.plurals.count, notes, notes);
         String lc = getResources().getQuantityString(R.plurals.count_lists, lists, lists);
         countView.setText(pos == 0 ? "" : lists == 0 ? nc : notes == 0 ? lc : nc + "  ·  " + lc);
     }
 
+    private void showEmpty(boolean show) {
+        if (show == (empty.getVisibility() == View.VISIBLE)) return;
+        empty.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (!show) return;
+        for (int i = 0; i < ((ViewGroup) empty).getChildCount(); i++) {
+            View v = ((ViewGroup) empty).getChildAt(i);
+            v.setAlpha(0f);
+            if (i == 0) {
+                v.setScaleX(0.4f);
+                v.setScaleY(0.4f);
+                v.setRotation(-40f);
+                v.animate().alpha(1f).scaleX(1f).scaleY(1f).rotation(-6f);
+            } else {
+                v.setTranslationY(Ui.dp(this, 16));
+                v.animate().alpha(1f).translationY(0f);
+            }
+            v.animate().setStartDelay(120 + i * 60L).setDuration(i == 0 ? 700 : 480)
+                    .setInterpolator(i == 0 ? Ui.SPRING : Ui.SOFT_SPRING).start();
+        }
+    }
+
     private LayoutTransition makeTransition() {
         LayoutTransition lt = new LayoutTransition();
         lt.enableTransitionType(LayoutTransition.CHANGING);
-        lt.setDuration(240);
+        lt.setDuration(380);
+        lt.setDuration(LayoutTransition.DISAPPEARING, 200);
         lt.setStartDelay(LayoutTransition.APPEARING, 60);
         lt.setStartDelay(LayoutTransition.CHANGE_APPEARING, 0);
         lt.setStartDelay(LayoutTransition.CHANGE_DISAPPEARING, 60);
         lt.setStartDelay(LayoutTransition.DISAPPEARING, 0);
         lt.setAnimator(LayoutTransition.APPEARING, ObjectAnimator.ofPropertyValuesHolder((Object) null,
                 PropertyValuesHolder.ofFloat(View.ALPHA, 0f, 1f),
-                PropertyValuesHolder.ofFloat(View.SCALE_X, 0.9f, 1f),
-                PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.9f, 1f)));
+                PropertyValuesHolder.ofFloat(View.SCALE_X, 0.8f, 1f),
+                PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.8f, 1f)));
         lt.setAnimator(LayoutTransition.DISAPPEARING, ObjectAnimator.ofPropertyValuesHolder((Object) null,
                 PropertyValuesHolder.ofFloat(View.ALPHA, 1f, 0f),
-                PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 0.9f),
-                PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 0.9f)));
-        for (int t = 0; t <= 4; t++) lt.setInterpolator(t, Ui.EASE);
+                PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 0.7f),
+                PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 0.7f)));
+        for (int t = 0; t <= 4; t++) lt.setInterpolator(t, t == LayoutTransition.DISAPPEARING ? Ui.EASE : Ui.SOFT_SPRING);
         return lt;
     }
 
     private void playEntrance() {
-        float dy = Ui.dp(this, 24);
+        float dy = Ui.dp(this, 48);
         for (int i = 0; i < grid.getChildCount(); i++) {
             View v = grid.getChildAt(i);
             v.setAlpha(0f);
             v.setTranslationY(dy);
-            v.animate().alpha(1f).translationY(0f).setStartDelay(Math.min(i, 10) * 35L)
-                    .setDuration(380).setInterpolator(Ui.EASE).start();
+            v.animate().alpha(1f).translationY(0f).setStartDelay(Math.min(i, 10) * 40L)
+                    .setDuration(560).setInterpolator(Ui.SOFT_SPRING).start();
         }
         fab.setScaleX(0f);
         fab.setScaleY(0f);
-        fab.animate().scaleX(1f).scaleY(1f).setStartDelay(120).setDuration(340)
-                .setInterpolator(Ui.EASE).start();
+        fab.setRotation(-135f);
+        fab.animate().scaleX(1f).scaleY(1f).rotation(0f).setStartDelay(160).setDuration(620)
+                .setInterpolator(Ui.SPRING).start();
     }
 
-    private void showCardMenu(View anchor, long id) {
-        anchor.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-        PopupMenu m = new PopupMenu(this, anchor);
-        m.getMenu().add(R.string.delete);
-        m.setOnMenuItemClickListener(item -> {
-            Note n = store.find(id);
-            if (n != null) {
-                store.delete(id);
-                render();
-                showUndo(n);
-            }
-            return true;
+    /** Hold a card: it lifts, everything else steps back, and a small menu unfolds from it. */
+    private void showCardMenu(View card, long id) {
+        card.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        card.getParent().requestDisallowInterceptTouchEvent(true);
+        card.setPressed(false);
+        card.setStateListAnimator(null);
+        card.animate().scaleX(1.04f).scaleY(1.04f).translationZ(Ui.dp(this, 12)).setStartDelay(0)
+                .setDuration(460).setInterpolator(Ui.SPRING).withEndAction(null).start();
+        dimAllBut(card, 0.28f);
+        holdMenu = new HoldMenu(this)
+                .add(R.drawable.ic_home_add, R.string.pin, () -> pinToHome(id))
+                .add(R.drawable.ic_delete, R.string.delete, () -> {
+                    Note n = store.find(id);
+                    if (n == null) return;
+                    store.delete(id);
+                    render();
+                    showUndo(n);
+                });
+        holdMenu.show(card, root, content.getPaddingTop(), content.getPaddingBottom() - baseContentBottom, () -> {
+            holdMenu = null;
+            dimAllBut(card, 1f);
+            card.animate().scaleX(1f).scaleY(1f).translationZ(0f).setDuration(260).setInterpolator(Ui.EASE)
+                    .withEndAction(() -> card.setStateListAnimator(
+                            AnimatorInflater.loadStateListAnimator(this, R.animator.press))).start();
         });
-        m.show();
+    }
+
+    private void dimAllBut(View card, float alpha) {
+        for (int i = 0; i < grid.getChildCount(); i++) {
+            View v = grid.getChildAt(i);
+            if (v != card) v.animate().alpha(alpha).translationY(0f).setStartDelay(0).setDuration(200)
+                    .setInterpolator(Ui.EASE).start();
+        }
+        ViewGroup c = (ViewGroup) content;
+        for (int i = 0; i < c.getChildCount(); i++) {
+            View v = c.getChildAt(i);
+            if (v != grid) v.animate().alpha(alpha).setDuration(200).start();
+        }
+        fab.animate().alpha(alpha).setStartDelay(0).setDuration(200).start();
+    }
+
+    private void pinToHome(long id) {
+        Note n = store.find(id);
+        if (n != null && !NoteWidget.pin(this, n))
+            Toast.makeText(this, R.string.pin_unsupported, Toast.LENGTH_LONG).show();
     }
 
     // ----------------------------------------------------------------- editor
 
     private void setupEditor() {
-        todo = new TodoEditor(this, () -> {
-            dirty = true;
-            scheduleSave();
+        todo = new TodoEditor(this, new TodoEditor.Host() {
+            @Override
+            public void onListChanged() {
+                dirty = true;
+                scheduleSave();
+            }
+
+            @Override
+            public void onAllDone(View at) {
+                celebrate(at);
+            }
+        });
+        morph = new Morph(editor, (r, open) -> {
+            boolean full = open >= 1f || root.getWidth() == 0;
+            float s = full ? 1f : r.width() / root.getWidth();
+            editorContent.setPivotX(0f);
+            editorContent.setPivotY(0f);
+            editorContent.setScaleX(s);
+            editorContent.setScaleY(s);
+            editorContent.setTranslationX(full ? 0f : r.left);
+            editorContent.setTranslationY(full ? 0f : r.top);
+            editorContent.setAlpha(Math.max(0f, Math.min(1f, (open - 0.2f) / 0.5f)));
+            editor.setAlpha(Math.min(1f, open * 8f)); // cross-fades with the card underneath
         });
         modeTrack = findViewById(R.id.mode_track);
         modePill = findViewById(R.id.mode_pill);
@@ -446,33 +571,25 @@ public class MainActivity extends Activity implements Ui.CardHost {
         boolean wasOpen = editorOpen;
         editorOpen = true;
         syncBack();
-        if (reveal != null) reveal.cancel();
         editor.setVisibility(View.VISIBLE);
         setFabVisible(true);
 
         if (animate && !wasOpen && from != null && root.isLaidOut()) {
-            int[] c = centerOf(from);
-            float start = Math.min(from.getWidth(), from.getHeight()) / 2f;
-            reveal = ViewAnimationUtils.createCircularReveal(editor, c[0], c[1], start, farthest(c));
-            reveal.setDuration(380);
-            reveal.setInterpolator(Ui.EASE);
-            reveal.start();
-            editorContent.setAlpha(0f);
-            editorContent.setTranslationY(Ui.dp(this, 18));
-            editorContent.animate().alpha(1f).translationY(0f).setStartDelay(90).setDuration(320)
-                    .setInterpolator(Ui.EASE).start();
-            if (n.isList()) todo.playEntrance(110);
+            // the card (or the + button) itself grows into the open note
+            morph.cancel();
+            morph.set(rectOf(from), from == fab ? fab.getWidth() / 2f : Ui.dp(this, 22), 0f);
+            morph.run(fullRect(), Ui.dp(this, 22), 1f, 440, Ui.EASE, morph::rest);
+            if (n.isList()) todo.playEntrance(100);
             for (int i = 0; i < colorRow.getChildCount(); i++) {
                 View d = colorRow.getChildAt(i);
-                d.setScaleX(0.4f);
-                d.setScaleY(0.4f);
+                d.setScaleX(0.2f);
+                d.setScaleY(0.2f);
                 d.setAlpha(0f);
-                d.animate().scaleX(1f).scaleY(1f).alpha(1f).setStartDelay(160 + i * 30L).setDuration(300)
-                        .setInterpolator(new android.view.animation.OvershootInterpolator(2.2f)).start();
+                d.animate().scaleX(1f).scaleY(1f).alpha(1f).setStartDelay(170 + i * 35L).setDuration(520)
+                        .setInterpolator(Ui.SPRING).start();
             }
-        } else {
-            editorContent.setAlpha(1f);
-            editorContent.setTranslationY(0f);
+        } else if (!wasOpen) {
+            morph.rest();
         }
         boolean add = pendingAddItem;
         pendingAddItem = false;
@@ -551,7 +668,7 @@ public class MainActivity extends Activity implements Ui.CardHost {
 
     private void movePill(boolean list, boolean animate) {
         float x = list ? Ui.dp(this, 78) : 0f;
-        if (animate) modePill.animate().translationX(x).setDuration(260).setInterpolator(Ui.EASE).start();
+        if (animate) modePill.animate().translationX(x).setDuration(420).setInterpolator(Ui.SOFT_SPRING).start();
         else modePill.setTranslationX(x);
         modeNote.setSelected(!list);
         modeList.setSelected(list);
@@ -585,36 +702,29 @@ public class MainActivity extends Activity implements Ui.CardHost {
         syncBack();
         setLightBars(!Prefs.isNight(this));
 
-        View target = deleted || n.isBlank() ? null : cards.get(n.id);
-        if (target == null) target = fab;
         if (!root.isLaidOut() || !editor.isAttachedToWindow()) {
+            morph.cancel();
             editor.setVisibility(View.GONE);
             return;
         }
-        final View t = target;
+        // a kept note goes back into its card, a deleted one into the Undo pill, an empty one into the + button
+        final View card = deleted || n.isBlank() ? null : cards.get(n.id);
+        final View t = card != null ? card : deleted && !n.isBlank() ? undoBar : fab;
         // let the grid lay out the (possibly new) card before aiming at it
         editor.post(() -> {
             if (editorOpen) return;
-            int[] c = centerOf(t);
-            float end = t == fab ? 0f : Math.min(t.getWidth(), t.getHeight()) / 2f;
-            if (reveal != null) reveal.cancel();
-            reveal = ViewAnimationUtils.createCircularReveal(editor, c[0], c[1], farthest(c), end);
-            reveal.setDuration(320);
-            reveal.setInterpolator(Ui.EASE);
-            reveal.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator a) {
-                    if (!editorOpen) editor.setVisibility(View.GONE);
-                }
-            });
-            reveal.start();
-            editorContent.animate().alpha(0f).setStartDelay(0).setDuration(160).start();
-            if (t != fab) {
-                t.setScaleX(0.94f);
-                t.setScaleY(0.94f);
-                t.animate().scaleX(1f).scaleY(1f).setStartDelay(220).setDuration(420)
-                        .setInterpolator(new android.view.animation.OvershootInterpolator(2.5f)).start();
+            RectF to = rectOf(t);
+            morph.run(to, t == card ? Ui.dp(this, 22) : to.height() / 2f, 0f, 360, Ui.EASE,
+                    () -> editor.setVisibility(View.GONE));
+            if (t == undoBar) return;
+            if (t == fab) {
+                fab.setRotation(-90f);
+                fab.animate().rotation(0f).setStartDelay(140).setDuration(560).setInterpolator(Ui.SPRING).start();
+                return;
             }
+            t.setScaleX(0.95f);
+            t.setScaleY(0.95f);
+            t.animate().scaleX(1f).scaleY(1f).setStartDelay(200).setDuration(520).setInterpolator(Ui.SPRING).start();
         });
     }
 
@@ -634,7 +744,7 @@ public class MainActivity extends Activity implements Ui.CardHost {
         if (current == null || !editorOpen || !dirty) return;
         dirty = false;
         if (!current.isList()) current.text = input.getText().toString();
-        current.updated = System.currentTimeMillis();
+        current.touch();
         if (!current.isBlank() || store.find(current.id) != null) store.save(current);
         updateEdited();
         render();
@@ -703,17 +813,24 @@ public class MainActivity extends Activity implements Ui.CardHost {
         input.clearFocus();
     }
 
-    private int[] centerOf(View v) {
+    /** Where a view sits on screen, ignoring any press or bounce it is in the middle of. */
+    private RectF rectOf(View v) {
         int[] a = new int[2], b = new int[2];
-        v.getLocationInWindow(a);
+        ((View) v.getParent()).getLocationInWindow(a);
         root.getLocationInWindow(b);
-        return new int[]{a[0] - b[0] + v.getWidth() / 2, a[1] - b[1] + v.getHeight() / 2};
+        float x = a[0] - b[0] + v.getLeft(), y = a[1] - b[1] + v.getTop();
+        return new RectF(x, y, x + v.getWidth(), y + v.getHeight());
     }
 
-    private float farthest(int[] c) {
-        int w = root.getWidth(), hgt = root.getHeight();
-        float dx = Math.max(c[0], w - c[0]), dy = Math.max(c[1], hgt - c[1]);
-        return (float) Math.hypot(dx, dy);
+    private RectF fullRect() {
+        return new RectF(0, 0, root.getWidth(), root.getHeight());
+    }
+
+    private void celebrate(View at) {
+        int[] a = new int[2], b = new int[2];
+        at.getLocationInWindow(a);
+        root.getLocationInWindow(b);
+        Confetti.burst(root, a[0] - b[0] + at.getWidth() / 2f, a[1] - b[1] + at.getHeight() / 2f);
     }
 
     @SuppressWarnings("deprecation")
@@ -740,17 +857,18 @@ public class MainActivity extends Activity implements Ui.CardHost {
         Note.Item it = n.findItem(itemId);
         if (it == null) return;
         it.done = !it.done;
-        n.updated = System.currentTimeMillis();
+        n.touch();
         store.save(n);
         render();
+        if (it.done && n.allDone() && cards.get(noteId) != null) celebrate(cards.get(noteId));
     }
 
     private void setFabVisible(boolean show) {
         if (show == !fabHidden) return;
         fabHidden = !show;
         float off = fab.getHeight() + ((ViewGroup.MarginLayoutParams) fab.getLayoutParams()).bottomMargin;
-        fab.animate().translationY(show ? 0f : off).setStartDelay(0).setDuration(show ? 260 : 200)
-                .setInterpolator(Ui.EASE).start();
+        fab.animate().translationY(show ? 0f : off).setStartDelay(0).setDuration(show ? 480 : 220)
+                .setInterpolator(show ? Ui.SOFT_SPRING : Ui.EASE).start();
     }
 
     // ------------------------------------------------------------------- undo
@@ -764,8 +882,8 @@ public class MainActivity extends Activity implements Ui.CardHost {
             undoBar.setTranslationY(Ui.dp(this, 40));
         }
         undoBar.setVisibility(View.VISIBLE);
-        undoBar.animate().alpha(1f).translationY(0f).setStartDelay(150).setDuration(280)
-                .setInterpolator(Ui.EASE).withEndAction(null).start();
+        undoBar.animate().alpha(1f).translationY(0f).setStartDelay(150).setDuration(480)
+                .setInterpolator(Ui.SPRING).withEndAction(null).start();
         h.postDelayed(hideUndo, 4000);
     }
 
@@ -778,12 +896,12 @@ public class MainActivity extends Activity implements Ui.CardHost {
 
     // ----------------------------------------------------------------- sheets
 
-    private void showSheet(View sheet, boolean animate) {
+    private void showSheet(SheetLayout sheet, boolean animate) {
         if (openSheet == sheet) return;
         if (openSheet != null) hideSheet();
         openSheet = sheet;
         syncBack();
-        View scrim = ((ViewGroup) sheet).getChildAt(0), card = ((ViewGroup) sheet).getChildAt(1);
+        View scrim = sheet.getChildAt(0), card = sheet.getChildAt(1);
         sheet.setVisibility(View.VISIBLE);
         scrim.animate().cancel();
         card.animate().cancel();
@@ -796,15 +914,24 @@ public class MainActivity extends Activity implements Ui.CardHost {
         scrim.setAlpha(0f);
         scrim.animate().alpha(1f).setDuration(220).start();
         card.setTranslationY(root.getHeight());
-        card.animate().translationY(0f).setDuration(380).setInterpolator(Ui.EASE).start();
+        card.animate().translationY(0f).setDuration(420).setInterpolator(Ui.EASE).withEndAction(null).start();
+        // the content follows the sheet up, one row after another
+        ViewGroup rows = (ViewGroup) (card instanceof ScrollView ? ((ViewGroup) card).getChildAt(0) : card);
+        for (int i = 1; i < rows.getChildCount(); i++) {
+            View v = rows.getChildAt(i);
+            v.setAlpha(0f);
+            v.setTranslationY(Ui.dp(this, 28));
+            v.animate().alpha(1f).translationY(0f).setStartDelay(60 + i * 28L).setDuration(480)
+                    .setInterpolator(Ui.SOFT_SPRING).start();
+        }
     }
 
     private void hideSheet() {
-        final View sheet = openSheet;
+        final SheetLayout sheet = openSheet;
         if (sheet == null) return;
         openSheet = null;
         syncBack();
-        View scrim = ((ViewGroup) sheet).getChildAt(0), card = ((ViewGroup) sheet).getChildAt(1);
+        View scrim = sheet.getChildAt(0), card = sheet.getChildAt(1);
         scrim.animate().alpha(0f).setDuration(200).start();
         card.animate().translationY(card.getHeight()).setDuration(240).setInterpolator(Ui.EASE)
                 .withEndAction(() -> {
@@ -881,16 +1008,115 @@ public class MainActivity extends Activity implements Ui.CardHost {
             brightSwitch.setChecked(on);
             v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
             applyColors();
+            NoteWidget.refreshAll(this);
         });
     }
 
+    private void setupSync() {
+        syncIcon = findViewById(R.id.sync_icon);
+        syncTitle = findViewById(R.id.sync_title);
+        syncSub = findViewById(R.id.sync_sub);
+        syncBtn = findViewById(R.id.sync_btn);
+        syncSpin = ObjectAnimator.ofFloat(syncIcon, View.ROTATION, 0f, 360f);
+        syncSpin.setDuration(900);
+        syncSpin.setInterpolator(new android.view.animation.LinearInterpolator());
+        syncSpin.setRepeatCount(ValueAnimator.INFINITE);
+        syncSpin.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationRepeat(Animator a) {
+                // finish the turn instead of snapping back
+                if (sync.state() != Sync.RUNNING) a.cancel();
+            }
+        });
+        findViewById(R.id.sync_row).setOnClickListener(v -> {
+            if (sync.state() == Sync.RUNNING) return;
+            if (sync.email() == null || sync.state() == Sync.SIGN_IN_AGAIN) sync.signIn(this);
+            else sync.sync(null);
+        });
+        syncBtn.setOnClickListener(v -> {
+            if (sync.state() == Sync.RUNNING && sync.email() == null) return;
+            if (sync.email() == null) sync.signIn(this);
+            else new android.app.AlertDialog.Builder(this)
+                    .setTitle(R.string.sign_out_title)
+                    .setMessage(R.string.sign_out_body)
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.sign_out, (d, w) -> sync.signOut())
+                    .show();
+        });
+    }
+
+    private void refreshSync() {
+        String email = sync.email();
+        int state = sync.state();
+        boolean in = email != null;
+        syncTitle.setText(in ? email : getString(R.string.sync_off_title));
+        long last = sync.lastSync(), now = System.currentTimeMillis();
+        CharSequence sub;
+        if (state == Sync.RUNNING) sub = getString(in ? R.string.syncing : R.string.signing_in);
+        else if (!in) sub = getString(R.string.sync_off_sub);
+        else if (state == Sync.SIGN_IN_AGAIN) sub = getString(R.string.sync_again);
+        else if (state == Sync.OFFLINE) sub = getString(R.string.sync_offline);
+        else if (state == Sync.FAILED) sub = getString(R.string.sync_failed);
+        else if (last == 0) sub = getString(R.string.sync_waiting);
+        else if (now - last < DateUtils.MINUTE_IN_MILLIS) sub = getString(R.string.synced_now);
+        else sub = getString(R.string.synced,
+                    DateUtils.getRelativeTimeSpanString(last, now, DateUtils.MINUTE_IN_MILLIS));
+        syncSub.setText(sub);
+        syncBtn.setText(in ? R.string.sign_out : R.string.sign_in);
+        syncBtn.setTextColor(getColor(in ? R.color.text : R.color.on_accent));
+        syncBtn.setBackground(Ui.round(getColor(in ? R.color.track : R.color.accent), Ui.dp(this, 20)));
+        if (state == Sync.RUNNING && openSheet == settingsSheet) {
+            if (!syncSpin.isStarted()) syncSpin.start();
+        }
+    }
+
+    @Override
+    public void beforeMerge() {
+        saveCurrent();
+    }
+
+    @Override
+    public void onNotesChanged(Set<Long> ids) {
+        if (editorOpen && current != null && ids.contains(current.id)) {
+            if (store.find(current.id) == null) {
+                closeEditor(true);
+                Toast.makeText(this, R.string.note_deleted_elsewhere, Toast.LENGTH_SHORT).show();
+            } else {
+                int at = input.getSelectionStart();
+                bindMode(false);
+                if (!current.isList()) input.setSelection(Math.max(0, Math.min(at, input.length())));
+                markDots(current.color, true);
+                animateEditorTo(Prefs.noteColor(this, current.color));
+                updateEdited();
+            }
+        }
+        render();
+    }
+
+    @Override
+    public void onSettingsChanged() {
+        if (Prefs.theme(this) != shownTheme) switchLook(root.getWidth() / 2, 0);
+        else applyColors();
+    }
+
+    @Override
+    public void onSyncState() {
+        refreshSync();
+    }
+
+    @Override
+    public void onSignInFailed(String why) {
+        Toast.makeText(this, why, Toast.LENGTH_LONG).show();
+    }
+
     private void refreshSettings(boolean animate) {
+        refreshSync();
         int theme = Prefs.theme(this);
         for (int i = 0; i < themeRow.getChildCount(); i++) {
             ((TextView) themeRow.getChildAt(i)).setTextColor(getColor(i == theme ? R.color.on_accent : R.color.text2));
         }
         float x = themePill.getWidth() * theme;
-        if (animate) themePill.animate().translationX(x).setDuration(260).setInterpolator(Ui.EASE).start();
+        if (animate) themePill.animate().translationX(x).setDuration(420).setInterpolator(Ui.SOFT_SPRING).start();
         else themePill.setTranslationX(x);
 
         int palette = Prefs.palette(this);
@@ -918,8 +1144,64 @@ public class MainActivity extends Activity implements Ui.CardHost {
         Prefs.setTheme(this, theme);
         refreshSettings(true);
         NoteWidget.refreshAll(this);
-        // let the pill finish sliding, then rebuild the screen in the new theme
-        h.postDelayed(this::recreate, 240);
+        RectF seg = rectOf(themeRow.getChildAt(theme));
+        // let the pill arrive, then rebuild the screen in the new theme
+        h.postDelayed(() -> switchLook((int) seg.centerX(), (int) seg.centerY()), 220);
+    }
+
+    /** Rebuilds the screen in the new theme, which then grows as a circle from the given point. */
+    private void switchLook(int x, int y) {
+        if (isFinishing() || isDestroyed()) return;
+        if (!ValueAnimator.areAnimatorsEnabled() || !root.isLaidOut()) {
+            recreate();
+            return;
+        }
+        View d = getWindow().getDecorView();
+        Bitmap b = Bitmap.createBitmap(d.getWidth(), d.getHeight(), Bitmap.Config.ARGB_8888);
+        try {
+            PixelCopy.request(getWindow(), b, result -> {
+                if (isFinishing() || isDestroyed()) return;
+                oldLook = result == PixelCopy.SUCCESS ? b : null;
+                oldX = x;
+                oldY = y;
+                recreate();
+            }, h);
+        } catch (IllegalArgumentException e) { // no window surface right now
+            recreate();
+        }
+    }
+
+    private void revealNewLook() {
+        final Bitmap b = oldLook;
+        oldLook = null;
+        if (b == null) return;
+        ImageView old = new ImageView(this);
+        old.setScaleType(ImageView.ScaleType.FIT_XY);
+        old.setImageBitmap(b);
+        final ViewGroup frame = (ViewGroup) root.getParent();
+        frame.addView(old, 0, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.setBackgroundColor(getColor(R.color.bg));
+        root.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                root.getViewTreeObserver().removeOnPreDrawListener(this);
+                float far = (float) Math.hypot(Math.max(oldX, root.getWidth() - oldX), Math.max(oldY, root.getHeight() - oldY));
+                Animator a = ViewAnimationUtils.createCircularReveal(root, oldX, oldY, 0f, far);
+                a.setDuration(520);
+                a.setInterpolator(Ui.EASE);
+                a.addListener(new AnimatorListenerAdapter() {
+                    @Override
+                    public void onAnimationEnd(Animator x) {
+                        frame.removeView(old);
+                        root.setBackground(null);
+                        old.setImageDrawable(null);
+                    }
+                });
+                a.start();
+                return true;
+            }
+        });
     }
 
     private void pickPalette(int palette) {
@@ -927,17 +1209,24 @@ public class MainActivity extends Activity implements Ui.CardHost {
         paletteGrid.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
         Prefs.setPalette(this, palette);
         applyColors();
+        NoteWidget.refreshAll(this);
+        View tile = paletteGrid.getChildAt(palette);
+        LinearLayout dots = (LinearLayout) ((ViewGroup) tile).getChildAt(1);
+        for (int i = 0; i < dots.getChildCount(); i++) { // the swatches hop, one after another
+            View dot = dots.getChildAt(i);
+            dot.setTranslationY(-Ui.dp(this, 7));
+            dot.animate().translationY(0f).setStartDelay(i * 30L).setDuration(520).setInterpolator(Ui.SPRING).start();
+        }
     }
 
     /** Re-tint everything after a palette or bright-mode change, with a soft cross-fade. */
     private void applyColors() {
         refreshSettings(true);
-        render(true);
+        render();
         if (current != null) {
             markDots(current.color, false);
             animateEditorTo(Prefs.noteColor(this, current.color));
         }
-        NoteWidget.refreshAll(this);
     }
 
     // ------------------------------------------------------------------- back
@@ -955,19 +1244,47 @@ public class MainActivity extends Activity implements Ui.CardHost {
     }
 
     private void syncBack() {
+        // While a note is open, keyboard focus must never land on the screen hidden behind it.
+        ((ViewGroup) findViewById(R.id.scroll)).setDescendantFocusability(
+                editorOpen ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_BEFORE_DESCENDANTS);
+        fab.setFocusable(!editorOpen);
         if (Build.VERSION.SDK_INT < 33) return;
         boolean need = editorOpen || openSheet != null;
-        if (need && backCallback == null) backCallback = Back33.register(this, this::handleBack);
+        if (need && backCallback == null) backCallback = Back33.register(this,
+                Build.VERSION.SDK_INT >= 34 ? Back34.create(this) : this::handleBack);
         else if (!need && backCallback != null) {
             Back33.unregister(this, backCallback);
             backCallback = null;
         }
     }
 
+    /** The open note or sheet follows the finger while you swipe back. */
+    private void backMove(float p, boolean fromLeft) {
+        if (openSheet != null) {
+            View card = openSheet.getChildAt(1);
+            card.animate().cancel();
+            card.setTranslationY(p * card.getHeight() * 0.16f);
+            openSheet.getChildAt(0).setAlpha(1f - 0.35f * p);
+        } else if (editorOpen) {
+            RectF r = fullRect();
+            r.inset(p * r.width() * 0.06f, p * r.height() * 0.06f);
+            r.offset((fromLeft ? 1 : -1) * p * Ui.dp(this, 10), 0f);
+            morph.cancel();
+            morph.set(r, p * Ui.dp(this, 34), 1f - 0.12f * p);
+        }
+    }
+
+    private void backCancel() {
+        if (openSheet != null) {
+            openSheet.getChildAt(1).animate().translationY(0f).setDuration(260).setInterpolator(Ui.EASE)
+                    .withEndAction(null).start();
+            openSheet.getChildAt(0).animate().alpha(1f).setDuration(200).start();
+        } else if (editorOpen) morph.run(fullRect(), 0f, 1f, 260, Ui.EASE, morph::rest);
+    }
+
     @android.annotation.TargetApi(33)
     private static final class Back33 {
-        static Object register(Activity a, Runnable r) {
-            OnBackInvokedCallback cb = r::run;
+        static Object register(Activity a, OnBackInvokedCallback cb) {
             a.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb);
             return cb;
@@ -975,6 +1292,28 @@ public class MainActivity extends Activity implements Ui.CardHost {
 
         static void unregister(Activity a, Object cb) {
             a.getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((OnBackInvokedCallback) cb);
+        }
+    }
+
+    @android.annotation.TargetApi(34)
+    private static final class Back34 {
+        static OnBackInvokedCallback create(MainActivity a) {
+            return new OnBackAnimationCallback() {
+                @Override
+                public void onBackProgressed(BackEvent e) {
+                    a.backMove(e.getProgress(), e.getSwipeEdge() == BackEvent.EDGE_LEFT);
+                }
+
+                @Override
+                public void onBackCancelled() {
+                    a.backCancel();
+                }
+
+                @Override
+                public void onBackInvoked() {
+                    a.handleBack();
+                }
+            };
         }
     }
 
@@ -1006,6 +1345,9 @@ public class MainActivity extends Activity implements Ui.CardHost {
             ((ViewGroup.MarginLayoutParams) fab.getLayoutParams()).setMargins(0, 0, fabMargin + right, fabMargin + bottom);
             ((ViewGroup.MarginLayoutParams) undoBar.getLayoutParams()).bottomMargin = undoMargin + bottom;
             editorContent.setPadding(left, top, right, ime);
+            // on short screens the settings sheet scrolls instead of sliding under the status bar
+            ((ViewGroup.MarginLayoutParams) settingsCard.getLayoutParams()).topMargin = top + Ui.dp(this, 12);
+            settingsCard.requestLayout();
             for (View card : new View[]{coffeeCard, settingsCard}) {
                 card.setPadding(card.getPaddingLeft(), card.getPaddingTop(), card.getPaddingRight(), sheetPad + bottom);
             }
@@ -1018,7 +1360,7 @@ public class MainActivity extends Activity implements Ui.CardHost {
     static Intent openNoteIntent(Context c, long id) {
         return new Intent(c, MainActivity.class)
                 .putExtra(EXTRA_NOTE_ID, id)
-                .setData(Uri.parse("simplenotes://note/" + id))
+                .setData(Uri.parse("simplestickies://note/" + id))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     }
 }

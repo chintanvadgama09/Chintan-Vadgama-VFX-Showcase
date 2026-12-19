@@ -50,7 +50,7 @@
         android:clipToPadding="false"
         android:scrollbars="none">
 
-        <com.cvapps.simplenotes.MasonryLayout
+        <cvapps.simplestickies.MasonryLayout
             android:id="@+id/grid"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

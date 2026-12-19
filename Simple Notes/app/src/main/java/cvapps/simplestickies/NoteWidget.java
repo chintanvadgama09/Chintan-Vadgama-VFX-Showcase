@@ -1,4 +1,4 @@
-package com.cvapps.simplenotes;
+package cvapps.simplestickies;
 
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.StrikethroughSpan;
@@ -24,7 +25,8 @@ import java.util.ArrayList;
  */
 public class NoteWidget extends AppWidgetProvider {
     private static final String PREFS = "widgets";
-    static final String ACTION_TOGGLE = "com.cvapps.simplenotes.TOGGLE";
+    static final String ACTION_TOGGLE = "cvapps.simplestickies.TOGGLE";
+    static final String ACTION_PINNED = "cvapps.simplestickies.PINNED";
     static final String EXTRA_NOTE = "n";
     static final String EXTRA_ITEM = "i";
 
@@ -44,6 +46,82 @@ public class NoteWidget extends AppWidgetProvider {
         prefs(c).edit().putLong(key(widgetId), noteId).apply();
         update(c, AppWidgetManager.getInstance(c), widgetId);
     }
+
+    // ------------------------------------------------------- add from the app
+
+    static boolean canPin(Context c) {
+        AppWidgetManager m = AppWidgetManager.getInstance(c);
+        return m != null && m.isRequestPinAppWidgetSupported();
+    }
+
+    /** Asks the launcher to place a widget showing this note. {@link WidgetActions} hears back once it's placed. */
+    static boolean pin(Context c, Note n) {
+        if (!canPin(c)) return false;
+        prefs(c).edit().putLong("pinNote", n.id).putLong("pinAt", System.currentTimeMillis()).apply();
+        Intent placed = new Intent(c, WidgetActions.class).setAction(ACTION_PINNED).putExtra(EXTRA_NOTE, n.id)
+                .setData(Uri.parse("simplestickies://pinned/" + n.id));
+        int mutable = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0; // the launcher adds the widget id
+        PendingIntent cb = PendingIntent.getBroadcast(c, 0, placed, PendingIntent.FLAG_UPDATE_CURRENT | mutable);
+        Bundle extras = new Bundle();
+        extras.putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, preview(c, n));
+        return AppWidgetManager.getInstance(c).requestPinAppWidget(
+                new ComponentName(c, n.isList() ? TodoWidget.class : NoteWidget.class), extras, cb);
+    }
+
+    static void pinned(Context c, int widgetId, long noteId) {
+        prefs(c).edit().remove("pinNote").putInt("pinnedId", widgetId)
+                .putLong("pinAt", System.currentTimeMillis()).apply();
+        bind(c, widgetId, noteId);
+    }
+
+    /**
+     * Some launchers open the note picker even for a widget that was added from inside the app.
+     * Returns true if this widget already knows its note, so the picker can step aside.
+     */
+    static boolean settlePin(Context c, int widgetId) {
+        SharedPreferences p = prefs(c);
+        long ago = System.currentTimeMillis() - p.getLong("pinAt", 0);
+        if (ago < 0 || ago > 60000) return false;
+        if (p.getInt("pinnedId", -1) == widgetId) return ago < 10000;
+        long note = p.getLong("pinNote", -1);
+        Note n = note > 0 ? NoteStore.get(c).find(note) : null;
+        if (n == null || noteFor(c, widgetId) > 0
+                || n.isList() != isTodoWidget(AppWidgetManager.getInstance(c), widgetId)) return false;
+        pinned(c, widgetId, note);
+        return true;
+    }
+
+    /** What the launcher shows while asking: the real note, not a sample. */
+    private static RemoteViews preview(Context c, Note n) {
+        int[] dn = dayNight(c, n.color);
+        RemoteViews rv = new RemoteViews(c.getPackageName(), n.isList() ? R.layout.widget_todo_pin : R.layout.widget_note);
+        paintBase(c, rv, dn);
+        if (n.isList()) {
+            fillHeader(c, rv, n, dn);
+            int i = 0;
+            for (Note.Item it : n.visibleItems()) if (i++ < 6) rv.addView(R.id.w_rows, itemView(c, n.id, it, dn));
+        } else fillNote(c, rv, n);
+        return rv;
+    }
+
+    private static void fillNote(Context c, RemoteViews rv, Note n) {
+        String[] s = n.split();
+        rv.setTextViewText(R.id.w_title, s[0].isEmpty() ? c.getString(R.string.widget_empty) : s[0]);
+        rv.setTextViewText(R.id.w_body, s[1]);
+        rv.setViewVisibility(R.id.w_body, s[1].isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private static void fillHeader(Context c, RemoteViews rv, Note n, int[] dn) {
+        ArrayList<Note.Item> items = n.visibleItems();
+        int done = 0;
+        for (Note.Item i : items) if (i.done) done++;
+        String title = n.text.trim();
+        rv.setTextViewText(R.id.w_title, title.isEmpty() ? c.getString(R.string.widget_list_title) : title);
+        rv.setTextViewText(R.id.w_count, items.isEmpty() ? "" : done + "/" + items.size());
+        colorInt(c, rv, R.id.w_count, "setTextColor", Prefs.ink2(dn[0]), Prefs.ink2(dn[1]));
+    }
+
+    // --------------------------------------------------------------- drawing
 
     static long noteFor(Context c, int widgetId) {
         return prefs(c).getLong(key(widgetId), -1);
@@ -90,10 +168,7 @@ public class NoteWidget extends AppWidgetProvider {
         paintBase(c, rv, dn);
         Intent tap;
         if (n != null) {
-            String[] s = n.split();
-            rv.setTextViewText(R.id.w_title, s[0].isEmpty() ? c.getString(R.string.widget_empty) : s[0]);
-            rv.setTextViewText(R.id.w_body, s[1]);
-            rv.setViewVisibility(R.id.w_body, s[1].isEmpty() ? View.GONE : View.VISIBLE);
+            fillNote(c, rv, n);
             tap = MainActivity.openNoteIntent(c, n.id);
         } else {
             boolean todo = isTodoWidget(m, widgetId);
@@ -101,7 +176,7 @@ public class NoteWidget extends AppWidgetProvider {
             rv.setViewVisibility(R.id.w_body, View.GONE);
             tap = new Intent(c, WidgetConfigActivity.class)
                     .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-                    .setData(Uri.parse("simplenotes://pick/" + widgetId))
+                    .setData(Uri.parse("simplestickies://pick/" + widgetId))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         }
         rv.setOnClickPendingIntent(R.id.widget_root, activity(c, widgetId * 4, tap));
@@ -118,17 +193,12 @@ public class NoteWidget extends AppWidgetProvider {
         int[] dn = dayNight(c, n.color);
         paintBase(c, rv, dn);
         ArrayList<Note.Item> items = n.visibleItems();
-        int done = 0;
-        for (Note.Item i : items) if (i.done) done++;
-        String title = n.text.trim();
-        rv.setTextViewText(R.id.w_title, title.isEmpty() ? c.getString(R.string.widget_list_title) : title);
-        rv.setTextViewText(R.id.w_count, items.isEmpty() ? "" : done + "/" + items.size());
-        colorInt(c, rv, R.id.w_count, "setTextColor", Prefs.ink2(dn[0]), Prefs.ink2(dn[1]));
+        fillHeader(c, rv, n, dn);
         colorInt(c, rv, R.id.w_empty, "setTextColor", Prefs.ink2(dn[0]), Prefs.ink2(dn[1]));
 
         rv.setOnClickPendingIntent(R.id.w_header, activity(c, widgetId * 4, MainActivity.openNoteIntent(c, n.id)));
         Intent add = MainActivity.openNoteIntent(c, n.id).putExtra(MainActivity.EXTRA_ADD_ITEM, true)
-                .setData(Uri.parse("simplenotes://note/" + n.id + "/add"));
+                .setData(Uri.parse("simplestickies://note/" + n.id + "/add"));
         rv.setOnClickPendingIntent(R.id.w_add, activity(c, widgetId * 4 + 1, add));
 
         // tapping a row ticks it: rows fill in note + item ids on this template
@@ -155,7 +225,7 @@ public class NoteWidget extends AppWidgetProvider {
     private static void setLegacyAdapter(Context c, RemoteViews rv, int widgetId) {
         Intent svc = new Intent(c, TodoWidgetService.class)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-                .setData(Uri.parse("simplenotes://list/" + widgetId));
+                .setData(Uri.parse("simplestickies://list/" + widgetId));
         rv.setRemoteAdapter(R.id.w_list, svc);
     }
 

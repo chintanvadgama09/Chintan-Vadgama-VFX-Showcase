@@ -1,4 +1,4 @@
-package com.cvapps.simplenotes;
+package cvapps.simplestickies;
 
 import android.content.Context;
 import android.util.AttributeSet;

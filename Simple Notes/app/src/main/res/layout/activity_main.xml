@@ -16,6 +16,8 @@
             android:id="@+id/content"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:orientation="vertical"
             android:paddingStart="14dp"
             android:paddingEnd="14dp"
@@ -66,15 +68,19 @@
                 android:textColor="@color/text2"
                 android:textSize="14sp" />
 
-            <com.cvapps.simplenotes.MasonryLayout
+            <cvapps.simplestickies.MasonryLayout
                 android:id="@+id/grid"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
+                android:layout_height="wrap_content"
+                android:clipChildren="false" />
         </LinearLayout>
     </ScrollView>
 
     <LinearLayout
         android:id="@+id/empty"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:padding="24dp"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
@@ -83,9 +89,9 @@
         android:visibility="gone">
 
         <ImageView
-            android:layout_width="56dp"
-            android:layout_height="56dp"
-            android:alpha="0.5"
+            android:id="@+id/empty_art"
+            android:layout_width="72dp"
+            android:layout_height="72dp"
             android:importantForAccessibility="no"
             android:src="@drawable/ic_sticky" />
 
@@ -339,7 +345,7 @@
         </LinearLayout>
     </FrameLayout>
 
-    <FrameLayout
+    <cvapps.simplestickies.SheetLayout
         android:id="@+id/settings_sheet"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -352,115 +358,182 @@
             android:layout_height="match_parent"
             android:background="@color/scrim" />
 
-        <LinearLayout
+        <ScrollView
             android:id="@+id/settings_card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom"
             android:background="@drawable/sheet_bg"
             android:clickable="true"
-            android:orientation="vertical"
+            android:clipToPadding="false"
+            android:overScrollMode="ifContentScrolls"
             android:paddingStart="24dp"
             android:paddingTop="14dp"
-            android:paddingEnd="24dp">
-
-            <View
-                android:layout_width="36dp"
-                android:layout_height="4dp"
-                android:layout_gravity="center_horizontal"
-                android:background="@drawable/handle" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
-                android:fontFamily="sans-serif-medium"
-                android:text="@string/settings"
-                android:textColor="@color/text"
-                android:textSize="22sp" />
-
-            <TextView
-                style="@style/SectionLabel"
-                android:text="@string/theme" />
-
-            <FrameLayout
-                android:id="@+id/theme_track"
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/track_bg"
-                android:padding="4dp">
-
-                <View
-                    android:id="@+id/theme_pill"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:background="@drawable/pill_selected"
-                    android:elevation="1dp" />
-
-                <LinearLayout
-                    android:id="@+id/theme_row"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:elevation="2dp"
-                    android:orientation="horizontal" />
-            </FrameLayout>
-
-            <TextView
-                style="@style/SectionLabel"
-                android:text="@string/note_colors" />
-
-            <com.cvapps.simplenotes.MasonryLayout
-                android:id="@+id/palette_grid"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp" />
+            android:paddingEnd="24dp"
+            android:scrollbars="none">
 
             <LinearLayout
-                android:id="@+id/bright_row"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:background="?android:attr/selectableItemBackground"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingTop="10dp"
-                android:paddingBottom="10dp">
+                android:orientation="vertical">
 
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
+                <View
+                    android:layout_width="36dp"
+                    android:layout_height="4dp"
+                    android:layout_gravity="center_horizontal"
+                    android:background="@drawable/handle" />
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/bright_title"
-                        android:textColor="@color/text"
-                        android:textSize="16sp" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="@string/bright_sub"
-                        android:textColor="@color/text2"
-                        android:textSize="13sp" />
-                </LinearLayout>
-
-                <Switch
-                    android:id="@+id/bright"
+                <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:clickable="false"
-                    android:focusable="false" />
-            </LinearLayout>
-        </LinearLayout>
-    </FrameLayout>
+                    android:layout_marginTop="18dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/settings"
+                    android:textColor="@color/text"
+                    android:textSize="22sp" />
 
-    <FrameLayout
+                <TextView
+                    style="@style/SectionLabel"
+                    android:text="@string/theme" />
+
+                <FrameLayout
+                    android:id="@+id/theme_track"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/track_bg"
+                    android:padding="4dp">
+
+                    <View
+                        android:id="@+id/theme_pill"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/pill_selected"
+                        android:elevation="1dp" />
+
+                    <LinearLayout
+                        android:id="@+id/theme_row"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:elevation="2dp"
+                        android:orientation="horizontal" />
+                </FrameLayout>
+
+                <TextView
+                    style="@style/SectionLabel"
+                    android:text="@string/note_colors" />
+
+                <cvapps.simplestickies.MasonryLayout
+                    android:id="@+id/palette_grid"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp" />
+
+                <LinearLayout
+                    android:id="@+id/bright_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="?android:attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingTop="10dp"
+                    android:paddingBottom="10dp">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/bright_title"
+                            android:textColor="@color/text"
+                            android:textSize="16sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="@string/bright_sub"
+                            android:textColor="@color/text2"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <Switch
+                        android:id="@+id/bright"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:clickable="false"
+                        android:focusable="false" />
+                </LinearLayout>
+
+                <TextView
+                    style="@style/SectionLabel"
+                    android:text="@string/sync_section" />
+
+                <LinearLayout
+                    android:id="@+id/sync_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:background="?android:attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:minHeight="60dp"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/sync_icon"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_marginEnd="14dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_sync"
+                        android:tint="@color/text" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/sync_title"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="middle"
+                            android:singleLine="true"
+                            android:textColor="@color/text"
+                            android:textSize="16sp" />
+
+                        <TextView
+                            android:id="@+id/sync_sub"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:textColor="@color/text2"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/sync_btn"
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:layout_marginStart="12dp"
+                        android:fontFamily="sans-serif-medium"
+                        android:gravity="center"
+                        android:paddingStart="18dp"
+                        android:paddingEnd="18dp"
+                        android:textSize="14sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+    </cvapps.simplestickies.SheetLayout>
+
+    <cvapps.simplestickies.SheetLayout
         android:id="@+id/coffee_sheet"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -544,5 +617,5 @@
                 android:textColor="@color/text2"
                 android:textSize="14sp" />
         </LinearLayout>
-    </FrameLayout>
+    </cvapps.simplestickies.SheetLayout>
 </FrameLayout>

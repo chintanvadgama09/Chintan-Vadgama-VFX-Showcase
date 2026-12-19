@@ -10,7 +10,7 @@ val keystoreProps = Properties().apply {
 }
 
 android {
-    namespace = "com.cvapps.simplenotes"
+    namespace = "cvapps.simplestickies"
     compileSdk {
         version = release(36) {
             minorApiLevel = 1
@@ -18,11 +18,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.cvapps.simplenotes"
+        applicationId = "cvapps.simplestickies"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     signingConfigs {
@@ -37,6 +37,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // installs next to the real app, and syncs with tools/mock_drive.py
+            applicationIdSuffix = ".debug"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -55,4 +59,9 @@ android {
         includeInApk = false
         includeInBundle = false
     }
+}
+
+dependencies {
+    // Google account picker + Drive permission for the optional sync. Everything else is plain framework code.
+    implementation("com.google.android.gms:play-services-auth:22.0.0")
 }

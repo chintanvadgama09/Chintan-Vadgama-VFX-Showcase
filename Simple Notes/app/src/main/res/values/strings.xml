@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Simple Notes</string>
+    <string name="app_name">Simple Stickies</string>
     <string name="widget_name">Note</string>
     <string name="todo_widget_name">To-do list</string>
     <string name="todo_widget_desc">A checklist you can tick off right from your home screen</string>
@@ -16,7 +16,7 @@
     <string name="edited_now">Edited just now</string>
     <string name="edited">Edited %1$s</string>
     <string name="coffee">Buy me a coffee</string>
-    <string name="coffee_body">Simple Notes is free, with no ads and no tracking. If it makes your day a little easier, a coffee keeps it going.</string>
+    <string name="coffee_body">Simple Stickies is free, with no ads and no tracking. If it makes your day a little easier, a coffee keeps it going.</string>
     <string name="coffee_btn">☕  Buy me a coffee</string>
     <string name="coffee_later">Maybe later</string>
     <string name="pick_title">Choose a note</string>
@@ -50,6 +50,30 @@
     <string name="note_colors">Note colors</string>
     <string name="bright_title">Bright notes in dark mode</string>
     <string name="bright_sub">Use the light-theme colors at night</string>
+    <string name="sync_section">Backup &amp; sync</string>
+    <string name="sync_off_title">Sync with Google Drive</string>
+    <string name="sync_off_sub">Optional. Keeps your notes, theme and colors the same on all your phones.</string>
+    <string name="sign_in">Sign in</string>
+    <string name="sign_out">Sign out</string>
+    <string name="signing_in">Signing in…</string>
+    <string name="syncing">Syncing…</string>
+    <string name="synced_now">Synced just now</string>
+    <string name="synced">Synced %1$s</string>
+    <string name="sync_waiting">Not synced yet</string>
+    <string name="sync_offline">Offline · will sync when you\'re back online</string>
+    <string name="sync_failed">Couldn\'t sync · tap to try again</string>
+    <string name="sync_again">Tap to sign in again</string>
+    <string name="sign_in_cancelled">Sign-in cancelled</string>
+    <string name="sign_in_offline">No connection. Try again when you\'re online.</string>
+    <string name="sign_in_failed">Couldn\'t sign in (error %1$d)</string>
+    <string name="sign_out_title">Sign out?</string>
+    <string name="sign_out_body">Your notes stay on this phone and in your Google Drive. They just stop syncing here.</string>
+    <string name="pin">Add to home screen</string>
+    <string name="pinned">Added to your home screen</string>
+    <string name="pin_unsupported">Your home screen app doesn\'t allow this. Long-press the home screen and choose Widgets instead.</string>
+    <string name="cancel">Cancel</string>
+    <string name="conflict_mark">(other version)</string>
+    <string name="note_deleted_elsewhere">This note was deleted on another phone</string>
     <plurals name="count">
         <item quantity="one">%d note</item>
         <item quantity="other">%d notes</item>

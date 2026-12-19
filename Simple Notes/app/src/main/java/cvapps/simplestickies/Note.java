@@ -1,4 +1,4 @@
-package com.cvapps.simplenotes;
+package cvapps.simplestickies;
 
 import java.util.ArrayList;
 
@@ -11,6 +11,8 @@ final class Note {
     int color;
     long created;
     long updated;
+    /** The {@link #updated} value this phone and the cloud last agreed on; 0 if never synced. */
+    long synced;
     int type = NOTE;
     final ArrayList<Item> items = new ArrayList<>();
 
@@ -53,6 +55,13 @@ final class Note {
     }
 
     /** Items that have text, in order. */
+    /** Every item of a real list (two or more) is ticked. */
+    boolean allDone() {
+        ArrayList<Item> l = visibleItems();
+        for (Item i : l) if (!i.done) return false;
+        return l.size() > 1;
+    }
+
     ArrayList<Item> visibleItems() {
         ArrayList<Item> l = new ArrayList<>();
         for (Item i : items) if (!i.isBlank()) l.add(i);
@@ -121,15 +130,36 @@ final class Note {
                 || l.startsWith("[ ] ") || l.startsWith("[x] ") || l.startsWith("[X] ");
     }
 
+    /** Marks an edit. Always moves forward, even if another phone's clock runs ahead of this one. */
+    void touch() {
+        updated = Math.max(System.currentTimeMillis(), updated + 1);
+    }
+
     Note copy() {
         Note n = new Note();
         n.id = id;
-        n.text = text;
-        n.color = color;
-        n.created = created;
-        n.updated = updated;
-        n.type = type;
-        for (Item i : items) n.items.add(new Item(i.id, i.text, i.done));
+        n.synced = synced;
+        n.set(this);
         return n;
+    }
+
+    /** Takes over everything the user can see from another version of this note. */
+    void set(Note o) {
+        text = o.text;
+        color = o.color;
+        created = o.created;
+        updated = o.updated;
+        type = o.type;
+        items.clear();
+        for (Item i : o.items) items.add(new Item(i.id, i.text, i.done));
+    }
+
+    /** True if the words match; colors and ticks may differ. */
+    boolean sameText(Note o) {
+        if (type != o.type || !text.trim().equals(o.text.trim())) return false;
+        ArrayList<Item> a = visibleItems(), b = o.visibleItems();
+        if (a.size() != b.size()) return false;
+        for (int i = 0; i < a.size(); i++) if (!a.get(i).text.trim().equals(b.get(i).text.trim())) return false;
+        return true;
     }
 }

@@ -4,28 +4,29 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:gravity="center_vertical"
-    android:minHeight="38dp"
+    android:minHeight="33dp"
     android:orientation="horizontal"
-    android:paddingEnd="10dp">
+    android:paddingEnd="8dp">
 
     <ImageView
         android:id="@+id/w_check"
-        android:layout_width="34dp"
-        android:layout_height="34dp"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
         android:importantForAccessibility="no"
-        android:padding="7dp"
+        android:padding="5dp"
         android:src="@drawable/ic_circle" />
 
     <TextView
         android:id="@+id/w_text"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="4dp"
+        android:layout_marginStart="3dp"
         android:layout_weight="1"
         android:ellipsize="end"
         android:maxLines="2"
-        android:paddingTop="6dp"
-        android:paddingBottom="6dp"
+        android:paddingTop="3dp"
+        android:paddingBottom="3dp"
         android:textColor="@color/note_text"
-        android:textSize="14sp" />
+        android:includeFontPadding="false"
+        android:textSize="16sp" />
 </LinearLayout>

@@ -1,11 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFD84D"
-        android:pathData="M37,33H71A4,4 0,0 1,75 37V60L60,75H37A4,4 0,0 1,33 71V37A4,4 0,0 1,37 33Z"/>
-    <path android:fillColor="#D9A91F"
-        android:pathData="M60,75V64A4,4 0,0 1,64 60H75Z"/>
-    <path android:strokeColor="#161616" android:strokeWidth="3.5" android:strokeLineCap="round"
-        android:pathData="M41,44H66M41,52H59"/>
+    <path android:pathData="M0,0H108V39L39,108H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="20" android:startY="18" android:endX="86" android:endY="92">
+                <item android:offset="0" android:color="#FFE680"/>
+                <item android:offset="1" android:color="#FFC21A"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <group android:translateX="-3.4" android:translateY="-3.4">
+        <path android:fillColor="#1AA85F00" android:pathData="M108,39C93,51 83,57 67,57Q57,57 57,67C57,83 51,93 39,108Z"/>
+    </group>
+    <group android:translateX="-1.8" android:translateY="-1.8">
+        <path android:fillColor="#24A85F00" android:pathData="M108,39C93,51 83,57 67,57Q57,57 57,67C57,83 51,93 39,108Z"/>
+    </group>
+    <path android:pathData="M108,39C93,51 83,57 67,57Q57,57 57,67C57,83 51,93 39,108Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="59" android:startY="59" android:endX="73.5" android:endY="73.5">
+                <item android:offset="0" android:color="#FFF6D0"/>
+                <item android:offset="0.6" android:color="#FFE488"/>
+                <item android:offset="1" android:color="#F0AE12"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M35,39H62M35,50.5H49" android:strokeColor="#1D1B16" android:strokeLineCap="round" android:strokeWidth="5.8"/>
 </vector>

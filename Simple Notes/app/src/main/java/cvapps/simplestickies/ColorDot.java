@@ -1,4 +1,4 @@
-package com.cvapps.simplenotes;
+package cvapps.simplestickies;
 
 import android.animation.ValueAnimator;
 import android.content.Context;

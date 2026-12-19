@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "SimpleNotes"
+rootProject.name = "SimpleStickies"
 include(":app")

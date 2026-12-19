@@ -1,4 +1,4 @@
-package com.cvapps.simplenotes;
+package cvapps.simplestickies;
 
 import android.animation.LayoutTransition;
 import android.animation.ObjectAnimator;
@@ -25,6 +25,9 @@ import android.widget.TextView;
 final class TodoEditor {
     interface Host {
         void onListChanged();
+
+        /** The last open item was just ticked. */
+        void onAllDone(View at);
     }
 
     private final Activity a;
@@ -73,6 +76,7 @@ final class TodoEditor {
 
     private static LayoutTransition rowTransition() {
         LayoutTransition lt = new LayoutTransition();
+        lt.setAnimateParentHierarchy(false); // the content view animates its own size
         lt.setDuration(220);
         lt.setStartDelay(LayoutTransition.APPEARING, 40);
         lt.setStartDelay(LayoutTransition.CHANGE_DISAPPEARING, 60);
@@ -133,7 +137,7 @@ final class TodoEditor {
     }
 
     void playEntrance(long delay) {
-        float dy = Ui.dp(a, 14);
+        float dy = Ui.dp(a, 22);
         int n = 0;
         View[] views = new View[list.getChildCount() + 2];
         views[n++] = title;
@@ -144,7 +148,7 @@ final class TodoEditor {
             v.setAlpha(0f);
             v.setTranslationY(dy);
             v.animate().alpha(1f).translationY(0f).setStartDelay(delay + Math.min(i, 12) * 28L)
-                    .setDuration(300).setInterpolator(Ui.EASE).start();
+                    .setDuration(420).setInterpolator(Ui.SOFT_SPRING).start();
         }
     }
 
@@ -258,6 +262,7 @@ final class TodoEditor {
         applyDone(row, it.done, true);
         updateClear(true);
         host.onListChanged();
+        if (it.done && note.allDone()) host.onAllDone(((ViewGroup) row).getChildAt(0));
     }
 
     private void onItemText(View row, ItemEditText et, Editable s) {
@@ -397,6 +402,13 @@ final class TodoEditor {
 
     private void focus(View row, int selection) {
         ItemEditText et = (ItemEditText) ((LinearLayout) row).getChildAt(1);
+        if (list.getHeight() == 0) {
+            // The first row: if the empty list animated open, it would still have no height at the next layout,
+            // and Android takes focus away from views that have no size.
+            LayoutTransition t = content.getLayoutTransition();
+            content.setLayoutTransition(null);
+            list.post(() -> content.setLayoutTransition(t));
+        }
         et.requestFocus();
         et.setSelection(selection < 0 ? et.length() : Math.min(selection, et.length()));
         showKeyboard(et);

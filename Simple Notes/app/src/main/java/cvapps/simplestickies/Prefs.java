@@ -1,10 +1,13 @@
-package com.cvapps.simplenotes;
+package cvapps.simplestickies;
 
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
+
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /** User settings: app theme, note palette, and whether dark mode keeps the bright colors. */
 final class Prefs {
@@ -51,15 +54,53 @@ final class Prefs {
     }
 
     static void setTheme(Context c, int v) {
-        sp(c).edit().putInt("theme", v).apply();
+        edited(c, sp(c).edit().putInt("theme", v));
     }
 
     static void setPalette(Context c, int v) {
-        sp(c).edit().putInt("palette", v).apply();
+        edited(c, sp(c).edit().putInt("palette", v));
     }
 
     static void setBrightInDark(Context c, boolean v) {
-        sp(c).edit().putBoolean("bright", v).apply();
+        edited(c, sp(c).edit().putBoolean("bright", v));
+    }
+
+    // ---------------------------------------------------------------- syncing
+
+    private static void edited(Context c, SharedPreferences.Editor e) {
+        e.putLong("at", Math.max(System.currentTimeMillis(), editedAt(c) + 1)).apply();
+        Sync.onLocalChange(c);
+    }
+
+    /** When the user last changed a setting; 0 = never. Settings from before 1.1 have no time and count as very old. */
+    static long editedAt(Context c) {
+        SharedPreferences p = sp(c);
+        return p.getLong("at", p.contains("theme") || p.contains("palette") || p.contains("bright") ? 1 : 0);
+    }
+
+    static boolean unsynced(Context c) {
+        return editedAt(c) != sp(c).getLong("synced", 0);
+    }
+
+    static void markSynced(Context c, long at) {
+        sp(c).edit().putLong("synced", at).apply();
+    }
+
+    static JSONObject toJson(Context c) throws JSONException {
+        return new JSONObject().put("theme", theme(c)).put("palette", palette(c))
+                .put("bright", brightInDark(c)).put("at", editedAt(c));
+    }
+
+    /** Takes over settings from another phone. Returns whether anything looks different now. */
+    static boolean takeFrom(Context c, JSONObject o) {
+        int t = o.optInt("theme"), p = o.optInt("palette");
+        if (t < THEME_SYSTEM || t > THEME_DARK) t = THEME_SYSTEM;
+        if (p < 0 || p >= LIGHT.length) p = 0;
+        boolean b = o.optBoolean("bright");
+        boolean differs = t != theme(c) || p != palette(c) || b != brightInDark(c);
+        sp(c).edit().putInt("theme", t).putInt("palette", p).putBoolean("bright", b)
+                .putLong("at", o.optLong("at")).apply();
+        return differs;
     }
 
     /** Call from attachBaseContext: forces light/dark when the user picked one. */
@@ -87,6 +128,11 @@ final class Prefs {
     /** A note color for the given (themed) context. */
     static int noteColor(Context c, int idx) {
         return noteColor(c, palette(c), idx, isNight(c));
+    }
+
+    /** Bright party colors, whatever the palette. */
+    static int vivid(int i) {
+        return 0xFF000000 | LIGHT[1][i % COLORS];
     }
 
     static boolean isLight(int color) {

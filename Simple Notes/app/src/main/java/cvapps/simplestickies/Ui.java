@@ -1,6 +1,7 @@
-package com.cvapps.simplenotes;
+package cvapps.simplestickies;
 
 import android.animation.AnimatorInflater;
+import android.animation.TimeInterpolator;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.res.ColorStateList;
@@ -22,6 +23,15 @@ import java.util.ArrayList;
 final class Ui {
     /** Material "emphasized" easing: quick start, soft landing. */
     static final PathInterpolator EASE = new PathInterpolator(0.2f, 0f, 0f, 1f);
+
+    /** Real spring physics baked into a curve: a lively one for small things, a calm one for big things. */
+    static final TimeInterpolator SPRING = spring(0.6), SOFT_SPRING = spring(0.82);
+
+    private static TimeInterpolator spring(double damping) {
+        final double decay = 7, wd = decay / damping * Math.sqrt(1 - damping * damping);
+        return t -> t >= 1f ? 1f
+                : (float) (1 - Math.exp(-decay * t) * (Math.cos(wd * t) + decay / wd * Math.sin(wd * t)));
+    }
 
     /** How many list items a card shows before "+N more". */
     private static final int CARD_ITEMS = 7;

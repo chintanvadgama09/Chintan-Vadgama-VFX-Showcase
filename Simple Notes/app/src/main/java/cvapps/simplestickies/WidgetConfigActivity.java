@@ -1,4 +1,4 @@
-package com.cvapps.simplenotes;
+package cvapps.simplestickies;
 
 import android.app.Activity;
 import android.appwidget.AppWidgetManager;
@@ -30,6 +30,11 @@ public class WidgetConfigActivity extends Activity {
         if (extras != null) widgetId = extras.getInt(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
         setResult(RESULT_CANCELED, result());
         if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+            finish();
+            return;
+        }
+        if (NoteWidget.settlePin(this, widgetId)) {
+            setResult(RESULT_OK, result());
             finish();
             return;
         }

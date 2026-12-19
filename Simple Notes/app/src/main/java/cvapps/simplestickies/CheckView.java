@@ -1,4 +1,4 @@
-package com.cvapps.simplenotes;
+package cvapps.simplestickies;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
@@ -10,7 +10,7 @@ import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 
 /**
- * Round checkbox: the circle fills with a little bounce, then the tick draws itself.
+ * Round checkbox: the circle fills with a little bounce, a few sparks fly off, then the tick draws itself.
  * Pure canvas drawing, no bitmaps, nothing allocated while drawing.
  */
 public class CheckView extends View {
@@ -19,7 +19,7 @@ public class CheckView extends View {
     private final Paint mark = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path tick = new Path(), seg = new Path();
     private final PathMeasure pm = new PathMeasure();
-    private float tickLen, cx, cy, r, p;
+    private float tickLen, cx, cy, r, p, spark;
     private boolean checked;
     private ValueAnimator anim;
 
@@ -63,16 +63,18 @@ public class CheckView extends View {
             return;
         }
         anim = ValueAnimator.ofFloat(p, c ? 1f : 0f);
-        anim.setDuration(c ? 340 : 200);
+        anim.setDuration(c ? 440 : 200);
         anim.setInterpolator(Ui.EASE);
         anim.addUpdateListener(a -> {
             p = (float) a.getAnimatedValue();
+            spark = c ? a.getAnimatedFraction() : 0f;
             invalidate();
         });
         anim.addListener(new android.animation.AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(android.animation.Animator a) {
                 anim = null;
+                spark = 0f;
             }
         });
         anim.start();
@@ -97,6 +99,14 @@ public class CheckView extends View {
     protected void onDraw(Canvas c) {
         if (p < 1f) c.drawCircle(cx, cy, r, ring);
         if (p <= 0f) return;
+        if (spark > 0f && spark < 1f) {
+            float room = getPaddingTop() * 0.85f, dot = room * 0.22f * (1f - spark * spark);
+            for (int i = 0; i < 8; i++) {
+                double a = Math.PI / 4 * i + 0.4;
+                float far = r + room * spark;
+                c.drawCircle(cx + (float) Math.cos(a) * far, cy + (float) Math.sin(a) * far, dot, fill);
+            }
+        }
         // fill grows past full size then settles: a small, cheap bounce
         float g = Math.min(1f, p / 0.55f);
         float scale = p < 0.55f ? g * 1.1f : 1.1f - 0.1f * ((p - 0.55f) / 0.45f);
