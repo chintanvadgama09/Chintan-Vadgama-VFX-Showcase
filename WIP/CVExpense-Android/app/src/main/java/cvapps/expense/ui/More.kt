@@ -156,7 +156,7 @@ fun SettingsPage() {
                 SetRow(t("s.sample"), t("s.sample_sub")) { Btn(t("s.load")) { Hub.loadSample() } }
                 if (sn.txns.isNotEmpty()) { Spacer(Modifier.height(6.dp)); ArmedBtn("${t("s.wipe")} · ${t("s.n_entries", "n" to sn.txns.size)}", t("s.wipe_confirm"), modifier = Modifier.fillMaxWidth()) { Hub.wipe() } }
             }
-            Tx("Expense 1.0", Ty.mono, p.dim, Modifier.fillMaxWidth().padding(vertical = 10.dp), align = TextAlign.Center)
+            Tx("Expense 1.0.1", Ty.mono, p.dim, Modifier.fillMaxWidth().padding(vertical = 10.dp), align = TextAlign.Center)
             Spacer(Modifier.navigationBarsPadding()); BottomGap(16.dp)
         }
     }
@@ -372,32 +372,35 @@ fun AuthScreen() {
     LaunchedEffect(Unit) { while (true) { delay(2600); i++ } }
     LaunchedEffect(i) { h.forEachIndexed { k, a -> launchIn { delay(k * 34L); a.animateTo(bars[i % 6][k], spring(.68f, 110f)) } } }
     val hatch = rememberHatch(p.accent.copy(alpha = .5f), 5.dp, 1.2.dp)
-    Column(Modifier.fillMaxSize().drawBehind {
-        drawRect(hatch, size = Size(size.width, size.height * .5f))
-        drawRect(Brush.radialGradient(listOf(p.accent.copy(alpha = .20f), p.bg.copy(alpha = .92f), p.bg), Offset(size.width, 0f), size.width * 1.15f))
-    }.statusBarsPadding().navigationBarsPadding().padding(horizontal = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max = 460.dp).fillMaxSize()) {
-            Row(Modifier.padding(top = 18.dp).reveal("s.m"), verticalAlignment = Alignment.CenterVertically) { Mark(38.dp, Hub.signingIn); Spacer(Modifier.width(12.dp)); Tx("Expense", Ty.h3) }
-            Spacer(Modifier.weight(.7f))
-            Column(Modifier.reveal("s.card", 1).fillMaxWidth().card(p, 24.dp).padding(20.dp)) {
-                Tx(t("auth.mock"), Ty.sm, p.muted)
-                Figure(num(vals[i % 6], "USD", dec = 2), "USD", Ty.figLg, modifier = Modifier.padding(top = 4.dp))
-                Spacer(Modifier.padding(top = 18.dp).fillMaxWidth().height(110.dp).drawBehind {
-                    val g = 8.dp.toPx(); val w = (size.width - 8 * g) / 9; val top = h.indices.maxBy { h[it].value }
-                    h.forEachIndexed { k, a -> val hh = size.height * a.value.coerceAtLeast(0f); val o = Offset(k * (w + g), size.height - hh); val r = CornerRadius(7.dp.toPx())
-                        drawRoundRect(if (k == top) Brush.verticalGradient(0f to p.accentTip, .34f to p.accent, 1f to p.accentLow, startY = o.y, endY = size.height) else Brush.verticalGradient(listOf(p.barA, p.barB), o.y, size.height), o, Size(w, hh), r) }
-                })
-            }
-            Spacer(Modifier.weight(1f))
-            Tx(t("auth.h"), Ty.hero, modifier = Modifier.reveal("s.h", 2))
-            Tx(t("auth.p"), Ty.btn, p.muted, Modifier.padding(top = 12.dp, bottom = 26.dp).reveal("s.p", 3))
-            Row(Modifier.reveal("s.b1", 4).tap { view.context.activity()?.let { Hub.signIn(it) } }.bg(p.text, 16.dp).fillMaxWidth().height(54.dp), Arrangement.Center, Alignment.CenterVertically) {
-                AnimatedContent(Hub.signingIn, transitionSpec = { fadeIn(tween(160)) + slideInVertically { it / 2 } togetherWith fadeOut(tween(100)) }, label = "g") { busy ->
-                    if (busy) Wave(p.bg) else Row(verticalAlignment = Alignment.CenterVertically) { GoogleG(20.dp); Spacer(Modifier.width(12.dp)); Tx(t("auth.google"), Ty.btn, p.bg) }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().drawBehind {
+            drawRect(hatch, size = Size(size.width, size.height * .5f))
+            drawRect(Brush.radialGradient(listOf(p.accent.copy(alpha = .20f), p.bg.copy(alpha = .92f), p.bg), Offset(size.width, 0f), size.width * 1.15f))
+        }.statusBarsPadding().navigationBarsPadding().padding(horizontal = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.widthIn(max = 460.dp).fillMaxSize()) {
+                Row(Modifier.padding(top = 18.dp).reveal("s.m"), verticalAlignment = Alignment.CenterVertically) { Mark(38.dp, Hub.signingIn); Spacer(Modifier.width(12.dp)); Tx("Expense", Ty.h3) }
+                Spacer(Modifier.weight(.7f))
+                Column(Modifier.reveal("s.card", 1).fillMaxWidth().card(p, 24.dp).padding(20.dp)) {
+                    Tx(t("auth.mock"), Ty.sm, p.muted)
+                    Figure(num(vals[i % 6], "USD", dec = 2), "USD", Ty.figLg, modifier = Modifier.padding(top = 4.dp))
+                    Spacer(Modifier.padding(top = 18.dp).fillMaxWidth().height(110.dp).drawBehind {
+                        val g = 8.dp.toPx(); val w = (size.width - 8 * g) / 9; val top = h.indices.maxBy { h[it].value }
+                        h.forEachIndexed { k, a -> val hh = size.height * a.value.coerceAtLeast(0f); val o = Offset(k * (w + g), size.height - hh); val r = CornerRadius(7.dp.toPx())
+                            drawRoundRect(if (k == top) Brush.verticalGradient(0f to p.accentTip, .34f to p.accent, 1f to p.accentLow, startY = o.y, endY = size.height) else Brush.verticalGradient(listOf(p.barA, p.barB), o.y, size.height), o, Size(w, hh), r) }
+                    })
                 }
+                Spacer(Modifier.weight(1f))
+                Tx(t("auth.h"), Ty.hero, modifier = Modifier.reveal("s.h", 2))
+                Tx(t("auth.p"), Ty.btn, p.muted, Modifier.padding(top = 12.dp, bottom = 26.dp).reveal("s.p", 3))
+                Row(Modifier.reveal("s.b1", 4).tap { view.context.activity()?.let { Hub.signIn(it) } }.bg(p.text, 16.dp).fillMaxWidth().height(54.dp), Arrangement.Center, Alignment.CenterVertically) {
+                    AnimatedContent(Hub.signingIn, transitionSpec = { fadeIn(tween(160)) + slideInVertically { it / 2 } togetherWith fadeOut(tween(100)) }, label = "g") { busy ->
+                        if (busy) Wave(p.bg) else Row(verticalAlignment = Alignment.CenterVertically) { GoogleG(20.dp); Spacer(Modifier.width(12.dp)); Tx(t("auth.google"), Ty.btn, p.bg) }
+                    }
+                }
+                Box(Modifier.reveal("s.b2", 5).padding(top = 8.dp, bottom = 18.dp).tap { Hub.tryLocal() }.fillMaxWidth().height(50.dp), Alignment.Center) { Tx(t("auth.local"), Ty.btn, p.muted) }
             }
-            Box(Modifier.reveal("s.b2", 5).padding(top = 8.dp, bottom = 18.dp).tap { Hub.tryLocal() }.fillMaxWidth().height(50.dp), Alignment.Center) { Tx(t("auth.local"), Ty.btn, p.muted) }
         }
+        ToastHost(above = 136.dp) // clear of both buttons
     }
 }
 

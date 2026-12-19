@@ -2,6 +2,8 @@ package cvapps.expense.data
 
 import android.app.Activity
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -15,14 +17,15 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.suspendCancellableCoroutine
+import java.security.MessageDigest
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** The web app's Firebase project (same values as CVExpense/js/config.js). These are public identifiers, not secrets. */
+/** The web app's Firebase project, through its own Android app entry (google-services.json). These are public identifiers, not secrets. */
 object Cloud {
-    private const val API_KEY = "AIzaSyC8PECO5SgF7LWWw_8RjETp9Cs8zFbaNhk"
+    private const val API_KEY = "AIzaSyD4bagp5Nj0f_uiScmHx0WIPSpwXjIbK00"
     private const val PROJECT = "cv-expense-ef7de"
-    private const val APP_ID = "1:716772148254:web:1bd78ce0167642393c5a0f"
+    private const val APP_ID = "1:716772148254:android:9e65a0255418f1f23c5a0f"
     private const val WEB_CLIENT_ID = "716772148254-8qjkkkqheed8n8mr36qusugfdqukn2sn.apps.googleusercontent.com"
 
     @Volatile private var app: FirebaseApp? = null
@@ -47,6 +50,14 @@ object Cloud {
         check(c is CustomCredential && c.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) { "unexpected credential" }
         auth(activity).signInWithCredential(GoogleAuthProvider.getCredential(GoogleIdTokenCredential.createFrom(c.data).idToken, null)).await()
     }
+
+    /** SHA-1 of the key this copy of the app is signed with. Google refuses sign-in until Firebase knows it. */
+    fun fingerprint(ctx: Context): String? = runCatching {
+        val pm = ctx.packageManager
+        val sig = if (Build.VERSION.SDK_INT >= 28) pm.getPackageInfo(ctx.packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo!!.apkContentsSigners[0]
+        else @Suppress("DEPRECATION", "PackageManagerGetSignatures") pm.getPackageInfo(ctx.packageName, PackageManager.GET_SIGNATURES).signatures!![0]
+        MessageDigest.getInstance("SHA-1").digest(sig.toByteArray()).joinToString(":") { "%02X".format(it) }
+    }.getOrNull()
 
     suspend fun signOut(ctx: Context) {
         auth(ctx).signOut()

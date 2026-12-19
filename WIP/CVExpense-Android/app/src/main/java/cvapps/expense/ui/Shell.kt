@@ -341,7 +341,7 @@ private fun AddButton(modifier: Modifier) {
 
 // ── toast ─────────────────────────────────────────────────────
 @Composable
-private fun BoxScope.ToastHost() {
+fun BoxScope.ToastHost(above: Dp = BarH + 8.dp) {
     val p = pal
     val msg = Hub.toast
     var shown by remember { mutableStateOf(msg) }
@@ -362,7 +362,7 @@ private fun BoxScope.ToastHost() {
     val lift by animateFloatAsState(if (lifted) 1f else 0f, snappy(), label = "lift")
     Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 14.dp)
         .graphicsLayer {
-            translationY = (1f - a.value) * 70.dp.toPx() - lift * (BarH + 8.dp).toPx()
+            translationY = (1f - a.value) * 70.dp.toPx() - lift * above.toPx()
             translationX = dx
             alpha = (a.value * (1f - abs(dx) / size.width)).coerceIn(0f, 1f)
             val s = .92f + .08f * a.value; scaleX = s; scaleY = s

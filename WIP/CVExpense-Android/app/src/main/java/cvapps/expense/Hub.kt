@@ -2,8 +2,11 @@ package cvapps.expense
 
 import android.app.Activity
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -134,17 +137,24 @@ object Hub {
                 prefs.edit { remove("mode") }
                 begin(CloudStore(ctx, Cloud.db(ctx), u.uid, ::cloudError), u)
             } catch (e: Throwable) {
-                // Google reports an unregistered app as a "cancellation" whose message carries a code.
-                val setup = e.message.orEmpty().let { "28444" in it || "Developer console" in it }
+                // Google reports its own refusals as a "cancellation" too, so only the wording tells them from a person backing out.
+                val msg = e.message.orEmpty()
+                val setup = listOf("28444", "developer console", "reauth").any { msg.contains(it, true) }
                 when {
-                    setup -> toast = ToastMsg(t("auth.setup"), error = true, ms = 7000)
-                    e is GetCredentialCancellationException -> {}
+                    setup -> toast = ToastMsg(t("auth.setup"), t("auth.copy"), error = true, ms = 12000) { copyFingerprint() }
+                    e is GetCredentialCancellationException && (msg.isBlank() || msg.contains("cancel", true)) -> {}
                     e is NoCredentialException -> toast = ToastMsg(t("auth.no_acc"), error = true)
                     e is FirebaseNetworkException -> toast = ToastMsg(t("auth.network"), error = true)
                     else -> toast = ToastMsg(t("auth.failed", "code" to " (${e.message?.take(90) ?: e.javaClass.simpleName})"), error = true, ms = 7000)
                 }
             } finally { signingIn = false }
         }
+    }
+
+    private fun copyFingerprint() {
+        val sha = Cloud.fingerprint(ctx) ?: return
+        ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("SHA-1", sha))
+        if (Build.VERSION.SDK_INT < 33) toast = ToastMsg(t("auth.copied")) // newer phones show their own confirmation
     }
 
     fun signOut() {

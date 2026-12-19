@@ -5,7 +5,7 @@ Runs on Android 8.0 and newer. Package name: `cvapps.expense`.
 
 ## Install on a phone
 
-1. Copy `CVExpense-v1.0.apk` to the phone and open it.
+1. Copy `CVExpense-v1.0.1.apk` to the phone and open it.
 2. Android asks once to allow installs from that app (Files, Drive, WhatsApp…). Allow it, then install.
 3. Tap **Try it on this device** to start right away. Entries stay on the phone.
 
@@ -14,18 +14,23 @@ Runs on Android 8.0 and newer. Package name: `cvapps.expense`.
 The app uses the same Firebase project as the web app (`cv-expense-ef7de`), so both show the same data.
 Google only lets an Android app sign in after you register it:
 
-1. Open <https://console.firebase.google.com>, pick **cv-expense-ef7de**, then **Project settings → General**.
-2. Under **Your apps**, press **Add app → Android**.
-3. Package name: `cvapps.expense`
-4. Debug signing certificate SHA-1 (this is the release key, which is the one that matters):
+The Android app entry (`cvapps.expense`) already exists in Firebase. It also needs this app's fingerprint:
+
+1. Open [Project settings](https://console.firebase.google.com/project/cv-expense-ef7de/settings/general)
+   and scroll to **Your apps**.
+2. Select the Android app **cvapps.expense**, then press **Add fingerprint**.
+3. Paste this SHA-1 and press **Save**:
 
    ```
    B8:88:5C:BB:79:C4:BD:00:FE:1D:46:F8:B7:D2:6E:14:62:27:47:37
    ```
 
-5. Press **Register app**. Skip the remaining steps; `google-services.json` is not needed.
+Firebase calls this field optional, but Google sign-in does not work without it. If it is missing, Google shows
+the account list and then drops you back into the app. The app's error message has a **Copy SHA-1** button too.
 
-Wait a few minutes, then press **Continue with Google** in the app. The APK does not need rebuilding.
+Wait about 5 minutes, then press **Continue with Google** in the app. The APK does not need rebuilding, and
+`google-services.json` is not needed in the project. To check, download that file again: it should now contain
+`"client_type": 1` with a `certificate_hash`.
 
 If you later publish on Google Play with Play App Signing, add Google's own SHA-1
 (Play Console → Setup → App signing) to the same Firebase app.
