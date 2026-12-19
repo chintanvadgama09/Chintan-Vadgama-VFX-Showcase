@@ -7,4 +7,11 @@
             android:targetPackage="com.cvapps.simplenotes"
             android:targetClass="com.cvapps.simplenotes.MainActivity"/>
     </shortcut>
+    <shortcut android:shortcutId="new_list" android:enabled="true"
+        android:icon="@mipmap/ic_shortcut_list"
+        android:shortcutShortLabel="@string/shortcut_new_list">
+        <intent android:action="com.cvapps.simplenotes.NEW_LIST"
+            android:targetPackage="com.cvapps.simplenotes"
+            android:targetClass="com.cvapps.simplenotes.MainActivity"/>
+    </shortcut>
 </shortcuts>

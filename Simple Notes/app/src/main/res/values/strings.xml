@@ -2,10 +2,12 @@
 <resources>
     <string name="app_name">Simple Notes</string>
     <string name="widget_name">Note</string>
+    <string name="todo_widget_name">To-do list</string>
+    <string name="todo_widget_desc">A checklist you can tick off right from your home screen</string>
     <string name="widget_desc">Pin a note to your home screen</string>
     <string name="hint">Start typing…</string>
     <string name="empty_title">No notes yet</string>
-    <string name="empty_sub">Tap + to jot something down</string>
+    <string name="empty_sub">Tap + for a note · hold + for a list</string>
     <string name="new_note">New note</string>
     <string name="delete">Delete</string>
     <string name="back">Back</string>
@@ -20,11 +22,25 @@
     <string name="pick_title">Choose a note</string>
     <string name="pick_sub">It will live on your home screen.</string>
     <string name="pick_new">+  New note</string>
+    <string name="pick_title_list">Choose a list</string>
+    <string name="pick_new_list">+  New list</string>
+    <string name="widget_pick_list">Tap to choose a list</string>
+    <string name="widget_list_empty">Tap + to add an item</string>
+    <string name="widget_list_title">To-do</string>
     <string name="widget_pick">Tap to choose a note</string>
     <string name="widget_empty">Empty note</string>
     <string name="widget_preview_title">Groceries</string>
     <string name="widget_preview_body">Oat milk\nAvocados\nCoffee beans</string>
     <string name="shortcut_new">New note</string>
+    <string name="shortcut_new_list">New list</string>
+    <string name="mode_note">Note</string>
+    <string name="mode_list">List</string>
+    <string name="list_title_hint">Title</string>
+    <string name="item_hint">List item</string>
+    <string name="add_item">Add item</string>
+    <string name="remove_item">Remove item</string>
+    <string name="clear_done">Clear completed (%d)</string>
+    <string name="widget_preview_list_title">Weekend</string>
     <string name="color">Color</string>
     <string name="settings">Settings</string>
     <string name="theme">Theme</string>
@@ -37,5 +53,9 @@
     <plurals name="count">
         <item quantity="one">%d note</item>
         <item quantity="other">%d notes</item>
+    </plurals>
+    <plurals name="count_lists">
+        <item quantity="one">%d list</item>
+        <item quantity="other">%d lists</item>
     </plurals>
 </resources>

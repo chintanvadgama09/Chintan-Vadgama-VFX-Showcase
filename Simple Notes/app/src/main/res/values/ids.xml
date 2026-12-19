@@ -3,4 +3,6 @@
     <item name="card_color" type="id"/>
     <item name="card_anim" type="id"/>
     <item name="card_ripple" type="id"/>
+    <item name="card_host" type="id"/>
+    <item name="card_note" type="id"/>
 </resources>

@@ -46,6 +46,14 @@ final class NoteStore {
                 n.color = o.optInt("color", 0);
                 n.created = o.optLong("created", n.id);
                 n.updated = o.optLong("updated", n.created);
+                n.type = o.optInt("type", Note.NOTE);
+                JSONArray items = o.optJSONArray("items");
+                if (items != null) {
+                    for (int j = 0; j < items.length(); j++) {
+                        JSONObject it = items.getJSONObject(j);
+                        n.items.add(new Note.Item(it.getLong("i"), it.optString("t", ""), it.optBoolean("d")));
+                    }
+                }
                 notes.add(n);
             }
         } catch (Exception ignored) {
@@ -54,42 +62,49 @@ final class NoteStore {
     }
 
     /** Newest first. */
-    List<Note> all() {
+    synchronized List<Note> all() {
         ArrayList<Note> l = new ArrayList<>(notes);
         l.sort((a, b) -> Long.compare(b.created, a.created));
         return l;
     }
 
-    int size() {
-        return notes.size();
-    }
-
-    Note find(long id) {
+    synchronized Note find(long id) {
         for (Note n : notes) if (n.id == id) return n;
         return null;
     }
 
-    Note create() {
+    /** A detached copy, safe to read from a background thread. */
+    synchronized Note snapshot(long id) {
+        Note n = find(id);
+        return n == null ? null : n.copy();
+    }
+
+    synchronized Note create(int type) {
         Note n = new Note();
         long id = System.currentTimeMillis();
         for (Note o : notes) if (o.id >= id) id = o.id + 1;
         n.id = id;
         n.created = n.updated = System.currentTimeMillis();
         n.color = notes.size() % Prefs.COLORS;
+        n.type = type;
         return n;
     }
 
     void save(Note n) {
-        if (find(n.id) == null) notes.add(n);
-        persist();
+        synchronized (this) {
+            if (find(n.id) == null) notes.add(n);
+            persist();
+        }
         NoteWidget.refresh(app, n.id);
     }
 
     void delete(long id) {
-        Note n = find(id);
-        if (n == null) return;
-        notes.remove(n);
-        persist();
+        synchronized (this) {
+            Note n = find(id);
+            if (n == null) return;
+            notes.remove(n);
+            persist();
+        }
         NoteWidget.refresh(app, id);
     }
 
@@ -103,6 +118,18 @@ final class NoteStore {
                 o.put("color", n.color);
                 o.put("created", n.created);
                 o.put("updated", n.updated);
+                if (n.isList()) {
+                    o.put("type", n.type);
+                    JSONArray items = new JSONArray();
+                    for (Note.Item it : n.items) {
+                        JSONObject j = new JSONObject();
+                        j.put("i", it.id);
+                        j.put("t", it.text);
+                        if (it.done) j.put("d", true);
+                        items.put(j);
+                    }
+                    o.put("items", items);
+                }
                 a.put(o);
             }
         } catch (Exception ignored) {

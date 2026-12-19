@@ -21,7 +21,11 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
+import android.text.Spanned;
+import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.text.style.RelativeSizeSpan;
+import android.text.style.TypefaceSpan;
 import android.text.format.DateUtils;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -36,6 +40,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
+import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.window.OnBackInvokedCallback;
@@ -47,9 +52,11 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
-public class MainActivity extends Activity {
+public class MainActivity extends Activity implements Ui.CardHost {
     static final String EXTRA_NOTE_ID = "note_id";
     static final String ACTION_NEW = "com.cvapps.simplenotes.NEW_NOTE";
+    static final String ACTION_NEW_LIST = "com.cvapps.simplenotes.NEW_LIST";
+    static final String EXTRA_ADD_ITEM = "add_item";
 
     /** Change this to your own Buy Me a Coffee page. */
     static final String COFFEE_URL = "https://buymeacoffee.com/";
@@ -70,7 +77,12 @@ public class MainActivity extends Activity {
     private Switch brightSwitch;
 
     private Note current;
-    private boolean editorOpen, binding;
+    private boolean editorOpen, binding, dirty, pendingAddItem, fabHidden;
+    private TodoEditor todo;
+    private View modeTrack, modePill;
+    private TextView modeNote, modeList;
+    private final TypefaceSpan titleFace = new TypefaceSpan("sans-serif-medium");
+    private final RelativeSizeSpan titleSize = new RelativeSizeSpan(1.2f);
     private Animator reveal;
     private ValueAnimator colorAnim;
     private int editorBg;
@@ -123,7 +135,16 @@ public class MainActivity extends Activity {
 
         fab.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-            openEditor(store.create(), fab, true);
+            openEditor(store.create(Note.NOTE), fab, true);
+        });
+        fab.setOnLongClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            openEditor(store.create(Note.LIST), fab, true);
+            return true;
+        });
+        ((ScrollView) findViewById(R.id.scroll)).setOnScrollChangeListener((v, x, y, ox, oy) -> {
+            if (y > oy + 6 && y > Ui.dp(this, 64)) setFabVisible(false);
+            else if (y < oy - 6 || y <= 0) setFabVisible(true);
         });
         findViewById(R.id.settings).setOnClickListener(v -> showSheet(settingsSheet, true));
         findViewById(R.id.coffee).setOnClickListener(v -> showSheet(coffeeSheet, true));
@@ -155,7 +176,7 @@ public class MainActivity extends Activity {
             if (state.getBoolean("editing")) {
                 Note n = store.find(state.getLong("note"));
                 if (n == null) {
-                    n = store.create();
+                    n = store.create(state.getInt("type"));
                     n.text = state.getString("text", "");
                     n.color = state.getInt("color");
                 }
@@ -184,6 +205,13 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        render();
+        if (editorOpen && current != null && current.isList()) todo.syncFromModel();
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
         saveCurrent();
@@ -197,6 +225,7 @@ public class MainActivity extends Activity {
             out.putLong("note", current.id);
             out.putString("text", input.getText().toString());
             out.putInt("color", current.color);
+            out.putInt("type", current.type);
         }
         if (openSheet != null) out.putString("sheet", openSheet == settingsSheet ? "settings" : "coffee");
     }
@@ -211,7 +240,8 @@ public class MainActivity extends Activity {
     // ---------------------------------------------------------------- intents
 
     private static boolean wantsEditor(Intent i) {
-        return i != null && (i.getLongExtra(EXTRA_NOTE_ID, -1) > 0 || ACTION_NEW.equals(i.getAction()));
+        return i != null && (i.getLongExtra(EXTRA_NOTE_ID, -1) > 0 || ACTION_NEW.equals(i.getAction())
+                || ACTION_NEW_LIST.equals(i.getAction()));
     }
 
     private void handleIntent(Intent i) {
@@ -220,9 +250,14 @@ public class MainActivity extends Activity {
         boolean animate = root.isLaidOut();
         if (id > 0) {
             Note n = store.find(id);
-            if (n != null) openEditor(n, animate ? cards.get(id) : null, animate);
+            if (n != null) {
+                pendingAddItem = i.getBooleanExtra(EXTRA_ADD_ITEM, false);
+                openEditor(n, animate ? cards.get(id) : null, animate);
+            }
         } else if (ACTION_NEW.equals(i.getAction())) {
-            openEditor(store.create(), animate ? fab : null, animate);
+            openEditor(store.create(Note.NOTE), animate ? fab : null, animate);
+        } else if (ACTION_NEW_LIST.equals(i.getAction())) {
+            openEditor(store.create(Note.LIST), animate ? fab : null, animate);
         }
     }
 
@@ -245,12 +280,13 @@ public class MainActivity extends Activity {
                 it.remove();
             }
         }
-        int pos = 0;
+        int pos = 0, lists = 0;
         for (Note n : all) {
             if (n.isBlank()) continue;
+            if (n.isList()) lists++;
             LinearLayout card = cards.get(n.id);
             if (card == null) {
-                card = Ui.makeCard(this, n);
+                card = Ui.makeCard(this, n, this);
                 final long id = n.id;
                 card.setOnClickListener(v -> {
                     Note note = store.find(id);
@@ -263,7 +299,7 @@ public class MainActivity extends Activity {
                 cards.put(n.id, card);
                 grid.addView(card, pos);
             } else {
-                Ui.bindCard(card, n, animateColors);
+                Ui.bindCard(card, n, true);
                 int at = grid.indexOfChild(card);
                 if (at != pos) {
                     grid.removeView(card);
@@ -273,7 +309,10 @@ public class MainActivity extends Activity {
             pos++;
         }
         empty.setVisibility(pos == 0 ? View.VISIBLE : View.GONE);
-        countView.setText(pos == 0 ? "" : getResources().getQuantityString(R.plurals.count, pos, pos));
+        int notes = pos - lists;
+        String nc = getResources().getQuantityString(R.plurals.count, notes, notes);
+        String lc = getResources().getQuantityString(R.plurals.count_lists, lists, lists);
+        countView.setText(pos == 0 ? "" : lists == 0 ? nc : notes == 0 ? lc : nc + "  ·  " + lc);
     }
 
     private LayoutTransition makeTransition() {
@@ -330,6 +369,19 @@ public class MainActivity extends Activity {
     // ----------------------------------------------------------------- editor
 
     private void setupEditor() {
+        todo = new TodoEditor(this, () -> {
+            dirty = true;
+            scheduleSave();
+        });
+        modeTrack = findViewById(R.id.mode_track);
+        modePill = findViewById(R.id.mode_pill);
+        modeNote = findViewById(R.id.mode_note);
+        modeList = findViewById(R.id.mode_list);
+        modeNote.setOnClickListener(v -> setMode(Note.NOTE));
+        modeList.setOnClickListener(v -> setMode(Note.LIST));
+        modeTrack.setBackground(Ui.round(0, Ui.dp(this, 19)));
+        modePill.setBackground(Ui.round(0, Ui.dp(this, 16)));
+
         backBtn.setOnClickListener(v -> closeEditor(false));
         deleteBtn.setOnClickListener(v -> deleteCurrent());
         input.addTextChangedListener(new TextWatcher() {
@@ -343,42 +395,51 @@ public class MainActivity extends Activity {
 
             @Override
             public void afterTextChanged(Editable s) {
+                styleTitleLine(s);
                 if (binding) return;
-                h.removeCallbacks(saveRunnable);
-                h.postDelayed(saveRunnable, 450);
+                dirty = true;
+                scheduleSave();
             }
         });
-        int size = Ui.dp(this, 30), margin = Ui.dp(this, 7);
+        int size = Ui.dp(this, 44);
         for (int i = 0; i < Prefs.COLORS; i++) {
-            View dot = new View(this);
-            GradientDrawable d = new GradientDrawable();
-            d.setShape(GradientDrawable.OVAL);
-            dot.setBackground(d);
+            ColorDot dot = new ColorDot(this);
             dot.setContentDescription(getString(R.string.color) + " " + (i + 1));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
-            lp.setMargins(margin, 0, margin, 0);
+            dot.setBackground(getDrawable(R.drawable.ripple_round));
             final int color = i;
             dot.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 setNoteColor(color);
             });
-            colorRow.addView(dot, lp);
+            colorRow.addView(dot, new LinearLayout.LayoutParams(size, size));
         }
+    }
+
+    private void scheduleSave() {
+        h.removeCallbacks(saveRunnable);
+        h.postDelayed(saveRunnable, 450);
+    }
+
+    /** The first line of a note reads as its title: a touch bigger and heavier, live as you type. */
+    private void styleTitleLine(Editable s) {
+        int nl = TextUtils.indexOf(s, '\n');
+        int end = nl < 0 ? s.length() : nl;
+        s.setSpan(titleFace, 0, end, Spanned.SPAN_INCLUSIVE_INCLUSIVE);
+        s.setSpan(titleSize, 0, end, Spanned.SPAN_INCLUSIVE_INCLUSIVE);
     }
 
     private void openEditor(Note n, View from, boolean animate) {
         if (editorOpen && current != null && current != n) {
             saveCurrent();
-            if (current.isBlank()) store.delete(current.id);
+            pruneAndMaybeDelete(current);
         }
         current = n;
-        binding = true;
-        input.setText(n.text);
-        input.setSelection(input.length());
-        binding = false;
+        dirty = false;
+        if (n.isList()) n.items.removeIf(Note.Item::isBlank); // leftovers from an unfinished edit
+        bindMode(false);
         if (colorAnim != null) colorAnim.cancel();
-        paintEditor(Prefs.noteColor(this, n.color));
         markDots(n.color, false);
+        paintEditor(Prefs.noteColor(this, n.color));
         updateEdited();
         hideUndo();
 
@@ -387,23 +448,38 @@ public class MainActivity extends Activity {
         syncBack();
         if (reveal != null) reveal.cancel();
         editor.setVisibility(View.VISIBLE);
+        setFabVisible(true);
 
         if (animate && !wasOpen && from != null && root.isLaidOut()) {
             int[] c = centerOf(from);
             float start = Math.min(from.getWidth(), from.getHeight()) / 2f;
             reveal = ViewAnimationUtils.createCircularReveal(editor, c[0], c[1], start, farthest(c));
-            reveal.setDuration(360);
+            reveal.setDuration(380);
             reveal.setInterpolator(Ui.EASE);
             reveal.start();
             editorContent.setAlpha(0f);
             editorContent.setTranslationY(Ui.dp(this, 18));
-            editorContent.animate().alpha(1f).translationY(0f).setStartDelay(90).setDuration(300)
+            editorContent.animate().alpha(1f).translationY(0f).setStartDelay(90).setDuration(320)
                     .setInterpolator(Ui.EASE).start();
+            if (n.isList()) todo.playEntrance(110);
+            for (int i = 0; i < colorRow.getChildCount(); i++) {
+                View d = colorRow.getChildAt(i);
+                d.setScaleX(0.4f);
+                d.setScaleY(0.4f);
+                d.setAlpha(0f);
+                d.animate().scaleX(1f).scaleY(1f).alpha(1f).setStartDelay(160 + i * 30L).setDuration(300)
+                        .setInterpolator(new android.view.animation.OvershootInterpolator(2.2f)).start();
+            }
         } else {
             editorContent.setAlpha(1f);
             editorContent.setTranslationY(0f);
         }
-        if (n.isBlank()) {
+        boolean add = pendingAddItem;
+        pendingAddItem = false;
+        if (n.isList()) {
+            if (add) editor.postDelayed(() -> todo.focusNewItem(), animate ? 220 : 120);
+            else if (n.isBlank()) editor.postDelayed(() -> todo.focusFirstField(), animate ? 220 : 120);
+        } else if (n.isBlank()) {
             input.requestFocus();
             input.postDelayed(() -> {
                 if (editorOpen) {
@@ -414,12 +490,95 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Shows the note text or the checklist for the current note's type. */
+    private void bindMode(boolean animate) {
+        boolean list = current.isList();
+        movePill(list, animate);
+        View in = list ? todo.scroll : input, out = list ? input : todo.scroll;
+        if (list) todo.bind(current);
+        else {
+            binding = true;
+            input.setText(current.text);
+            input.setSelection(input.length());
+            binding = false;
+        }
+        in.animate().cancel();
+        out.animate().cancel();
+        if (!animate) {
+            out.setVisibility(View.GONE);
+            in.setVisibility(View.VISIBLE);
+            in.setAlpha(1f);
+            in.setTranslationY(0f);
+            return;
+        }
+        float d = Ui.dp(this, 10);
+        out.animate().alpha(0f).translationY(-d).setDuration(130).setStartDelay(0).setInterpolator(Ui.EASE)
+                .withEndAction(() -> {
+                    out.setVisibility(View.GONE);
+                    out.setTranslationY(0f);
+                    out.setAlpha(1f);
+                }).start();
+        in.setVisibility(View.VISIBLE);
+        in.setAlpha(0f);
+        in.setTranslationY(d);
+        in.animate().alpha(1f).translationY(0f).setStartDelay(90).setDuration(280).setInterpolator(Ui.EASE)
+                .withEndAction(null).start();
+        if (list) todo.playEntrance(90);
+    }
+
+    private void setMode(int type) {
+        if (current == null || current.type == type) return;
+        modeTrack.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        h.removeCallbacks(saveRunnable);
+        if (!current.isList()) current.text = input.getText().toString();
+        if (type == Note.LIST) current.toList();
+        else current.toNote();
+        dirty = true;
+        bindMode(true);
+        paintEditor(editorBg);
+        final boolean wasBlank = current.isBlank();
+        if (type == Note.LIST) editor.postDelayed(() -> {
+            if (current == null || !current.isList()) return;
+            if (wasBlank) todo.focusFirstField();
+            else todo.focusNewItem();
+        }, 160);
+        else {
+            input.requestFocus();
+            input.setSelection(input.length());
+        }
+        saveCurrent();
+    }
+
+    private void movePill(boolean list, boolean animate) {
+        float x = list ? Ui.dp(this, 78) : 0f;
+        if (animate) modePill.animate().translationX(x).setDuration(260).setInterpolator(Ui.EASE).start();
+        else modePill.setTranslationX(x);
+        modeNote.setSelected(!list);
+        modeList.setSelected(list);
+        paintMode();
+    }
+
+    private void paintMode() {
+        int ink = Prefs.ink(editorBg), ink2 = Prefs.ink2(editorBg);
+        ((GradientDrawable) modeTrack.getBackground()).setColor((ink & 0x00FFFFFF) | 0x14000000);
+        ((GradientDrawable) modePill.getBackground()).setColor(ink);
+        modeNote.setTextColor(modeNote.isSelected() ? editorBg : ink2);
+        modeList.setTextColor(modeList.isSelected() ? editorBg : ink2);
+    }
+
+    /** Drops empty list rows; deletes the note entirely if nothing is left. */
+    private void pruneAndMaybeDelete(Note n) {
+        if (n.isList() && n.items.removeIf(Note.Item::isBlank) && store.find(n.id) != null && !n.isBlank())
+            store.save(n);
+        if (n.isBlank() && store.find(n.id) != null) store.delete(n.id);
+    }
+
     private void closeEditor(boolean deleted) {
         if (!editorOpen) return;
         if (!deleted) saveCurrent();
         hideKeyboard();
         Note n = current;
-        if (!deleted && n.isBlank() && store.find(n.id) != null) store.delete(n.id);
+        if (!deleted) pruneAndMaybeDelete(n);
         render();
         editorOpen = false;
         current = null;
@@ -440,7 +599,7 @@ public class MainActivity extends Activity {
             float end = t == fab ? 0f : Math.min(t.getWidth(), t.getHeight()) / 2f;
             if (reveal != null) reveal.cancel();
             reveal = ViewAnimationUtils.createCircularReveal(editor, c[0], c[1], farthest(c), end);
-            reveal.setDuration(300);
+            reveal.setDuration(320);
             reveal.setInterpolator(Ui.EASE);
             reveal.addListener(new AnimatorListenerAdapter() {
                 @Override
@@ -450,6 +609,12 @@ public class MainActivity extends Activity {
             });
             reveal.start();
             editorContent.animate().alpha(0f).setStartDelay(0).setDuration(160).start();
+            if (t != fab) {
+                t.setScaleX(0.94f);
+                t.setScaleY(0.94f);
+                t.animate().scaleX(1f).scaleY(1f).setStartDelay(220).setDuration(420)
+                        .setInterpolator(new android.view.animation.OvershootInterpolator(2.5f)).start();
+            }
         });
     }
 
@@ -457,7 +622,7 @@ public class MainActivity extends Activity {
         if (current == null) return;
         h.removeCallbacks(saveRunnable);
         Note n = current;
-        n.text = input.getText().toString();
+        if (!n.isList()) n.text = input.getText().toString();
         boolean stored = store.find(n.id) != null;
         store.delete(n.id);
         closeEditor(true);
@@ -466,10 +631,9 @@ public class MainActivity extends Activity {
 
     private void saveCurrent() {
         h.removeCallbacks(saveRunnable);
-        if (current == null || !editorOpen) return;
-        String t = input.getText().toString();
-        if (t.equals(current.text)) return;
-        current.text = t;
+        if (current == null || !editorOpen || !dirty) return;
+        dirty = false;
+        if (!current.isList()) current.text = input.getText().toString();
         current.updated = System.currentTimeMillis();
         if (!current.isBlank() || store.find(current.id) != null) store.save(current);
         updateEdited();
@@ -481,17 +645,14 @@ public class MainActivity extends Activity {
         current.color = color;
         markDots(color, true);
         animateEditorTo(Prefs.noteColor(this, color));
-        current.text = input.getText().toString();
-        if (!current.isBlank() || store.find(current.id) != null) {
-            store.save(current);
-            render();
-        }
+        dirty = true;
+        saveCurrent();
     }
 
     private void animateEditorTo(int to) {
         if (colorAnim != null) colorAnim.cancel();
         colorAnim = ValueAnimator.ofArgb(editorBg, to);
-        colorAnim.setDuration(280);
+        colorAnim.setDuration(300);
         colorAnim.setInterpolator(Ui.EASE);
         colorAnim.addUpdateListener(a -> paintEditor((int) a.getAnimatedValue()));
         colorAnim.start();
@@ -510,28 +671,18 @@ public class MainActivity extends Activity {
         input.setTextColor(ink);
         input.setHintTextColor(ink2);
         edited.setTextColor(ink2);
-        if (editorOpen || current != null) setLightBars(Prefs.isLight(bg));
-        if (current != null) {
-            for (int i = 0; i < colorRow.getChildCount(); i++) {
-                GradientDrawable g = (GradientDrawable) colorRow.getChildAt(i).getBackground();
-                boolean sel = i == current.color;
-                g.setStroke(Ui.dp(this, sel ? 2 : 1), sel ? ink : (ink & 0x00FFFFFF) | 0x26000000);
-            }
+        todo.paint(bg);
+        paintMode();
+        for (int i = 0; i < colorRow.getChildCount(); i++) {
+            ((ColorDot) colorRow.getChildAt(i)).setColors(Prefs.noteColor(this, i), ink);
         }
+        if (editorOpen || current != null) setLightBars(Prefs.isLight(bg));
     }
 
     private void markDots(int selected, boolean animate) {
         for (int i = 0; i < colorRow.getChildCount(); i++) {
-            View dot = colorRow.getChildAt(i);
-            ((GradientDrawable) dot.getBackground()).setColor(Prefs.noteColor(this, i));
-            float s = i == selected ? 1.12f : 0.88f;
-            if (animate) dot.animate().scaleX(s).scaleY(s).setDuration(200).setInterpolator(Ui.EASE).start();
-            else {
-                dot.setScaleX(s);
-                dot.setScaleY(s);
-            }
+            ((ColorDot) colorRow.getChildAt(i)).setPicked(i == selected, animate);
         }
-        paintEditor(editorBg);
     }
 
     private void updateEdited() {
@@ -580,6 +731,26 @@ public class MainActivity extends Activity {
             int f = d.getSystemUiVisibility();
             d.setSystemUiVisibility(light ? f | mask : f & ~mask);
         }
+    }
+
+    @Override
+    public void onToggleItem(long noteId, long itemId) {
+        Note n = store.find(noteId);
+        if (n == null) return;
+        Note.Item it = n.findItem(itemId);
+        if (it == null) return;
+        it.done = !it.done;
+        n.updated = System.currentTimeMillis();
+        store.save(n);
+        render();
+    }
+
+    private void setFabVisible(boolean show) {
+        if (show == !fabHidden) return;
+        fabHidden = !show;
+        float off = fab.getHeight() + ((ViewGroup.MarginLayoutParams) fab.getLayoutParams()).bottomMargin;
+        fab.animate().translationY(show ? 0f : off).setStartDelay(0).setDuration(show ? 260 : 200)
+                .setInterpolator(Ui.EASE).start();
     }
 
     // ------------------------------------------------------------------- undo

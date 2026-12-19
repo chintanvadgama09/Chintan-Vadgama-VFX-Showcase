@@ -11,6 +11,7 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.TextView;
 
 /** Shown when a Note widget is placed (or reconfigured): pick a note or start a new one. */
 public class WidgetConfigActivity extends Activity {
@@ -45,9 +46,14 @@ public class WidgetConfigActivity extends Activity {
             return ins;
         });
 
+        final boolean lists = NoteWidget.isTodoWidget(AppWidgetManager.getInstance(this), widgetId);
+        ((TextView) findViewById(R.id.pick_title)).setText(lists ? R.string.pick_title_list : R.string.pick_title);
+        TextView newBtn = findViewById(R.id.new_note);
+        newBtn.setText(lists ? R.string.pick_new_list : R.string.pick_new);
+
         NoteStore store = NoteStore.get(this);
-        findViewById(R.id.new_note).setOnClickListener(v -> {
-            Note n = store.create();
+        newBtn.setOnClickListener(v -> {
+            Note n = store.create(lists ? Note.LIST : Note.NOTE);
             store.save(n);
             NoteWidget.bind(this, widgetId, n.id);
             setResult(RESULT_OK, result());
@@ -58,8 +64,8 @@ public class WidgetConfigActivity extends Activity {
         MasonryLayout grid = findViewById(R.id.grid);
         int i = 0;
         for (Note n : store.all()) {
-            if (n.isBlank()) continue;
-            LinearLayout card = Ui.makeCard(this, n);
+            if (n.isBlank() || n.isList() != lists) continue;
+            LinearLayout card = Ui.makeCard(this, n, null);
             card.setOnClickListener(v -> {
                 NoteWidget.bind(this, widgetId, n.id);
                 setResult(RESULT_OK, result());

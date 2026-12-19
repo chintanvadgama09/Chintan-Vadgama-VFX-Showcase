@@ -8,7 +8,8 @@ import android.view.ViewGroup;
 /** Lightweight staggered grid: each child goes into the currently shortest column. */
 public class MasonryLayout extends ViewGroup {
     private final int gap;
-    private int[] xs = new int[0], ys = new int[0];
+    private int[] xs = new int[16], ys = new int[16];
+    private final int[] heights = new int[3];
 
     public MasonryLayout(Context c) {
         this(c, null);
@@ -26,11 +27,11 @@ public class MasonryLayout extends ViewGroup {
         int cols = width / density >= 600 ? 3 : 2;
         int inner = width - getPaddingLeft() - getPaddingRight();
         int colW = (inner - gap * (cols - 1)) / cols;
-        int[] heights = new int[cols];
+        java.util.Arrays.fill(heights, 0);
         int n = getChildCount();
         if (xs.length < n) {
-            xs = new int[n];
-            ys = new int[n];
+            xs = java.util.Arrays.copyOf(xs, n * 2); // grows rarely
+            ys = java.util.Arrays.copyOf(ys, n * 2);
         }
         int cw = MeasureSpec.makeMeasureSpec(colW, MeasureSpec.EXACTLY);
         int ch = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
@@ -47,7 +48,7 @@ public class MasonryLayout extends ViewGroup {
             heights[col] += v.getMeasuredHeight() + gap;
         }
         int max = 0;
-        for (int h : heights) max = Math.max(max, h);
+        for (int c = 0; c < cols; c++) max = Math.max(max, heights[c]);
         if (max > 0) max -= gap;
         setMeasuredDimension(width, max + getPaddingTop() + getPaddingBottom());
     }
