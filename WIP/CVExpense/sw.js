@@ -1,15 +1,15 @@
 // Service worker: network-first for the app's own files (always fresh when online,
 // still opens offline), cache-first for versioned CDN assets (fonts, Firebase SDK).
-const CACHE = "cvx-v4";
+const CACHE = "cvx-v5";
 const SHELL = [
   "./", "./index.html", "./css/app.css", "./manifest.webmanifest", "./icon.svg", "./icons/icon-192.png", "./icons/icon-512.png",
-  "./js/main.js", "./js/ctx.js", "./js/config.js", "./js/data.js", "./js/icons.js", "./js/ui.js",
+  "./js/main.js", "./js/ctx.js", "./js/config.js", "./js/data.js", "./js/icons.js", "./js/ui.js", "./js/charts.js",
   "./js/store.js", "./js/firebase.js", "./js/txn-sheet.js", "./js/palette.js", "./js/appearance.js", "./js/i18n.js",
   "./js/views/dashboard.js", "./js/views/ledger.js", "./js/views/analytics.js", "./js/views/budgets.js", "./js/views/settings.js",
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
@@ -21,7 +21,8 @@ self.addEventListener("fetch", (e) => {
   if (url.pathname.startsWith("/__/")) return; // Firebase auth helpers
   if (url.origin === location.origin) {
     e.respondWith(
-      fetch(req).then((res) => {
+      // "no-cache" revalidates with the server, so new HTML never meets old JS after a deploy
+      fetch(req, { cache: "no-cache" }).then((res) => {
         if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
         return res;
       }).catch(() => caches.match(req).then((r) => r || caches.match("./index.html")))

@@ -1,4 +1,4 @@
-// UI primitives: DOM helpers, odometer, text scramble, bar chart, ring, segmented control, sheets, toasts.
+// UI primitives: DOM helpers, odometer, change chips, tooltips, segmented control, sheets, toasts.
 import { icon } from "./icons.js";
 
 export const $ = (s, r = document) => r.querySelector(s);
@@ -34,102 +34,44 @@ export function odometer(el, text, { delay = 0 } = {}) {
   const n = strips.length;
   strips.forEach((s, i) => {
     s.style.transitionDelay = `${delay + (n - 1 - i) * 38}ms`;
-    s.style.transform = `translateY(${-digits[i]}em)`;
+    s.style.transform = `translateY(${-digits[i] * 10}%)`;
   });
   el._odo = text;
 }
 
-// ── text scramble (terminal "decode") ─────────────────────────
-const GLYPHS = "#%&*+=<>/\\_-01";
-const SEG = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
-export function scramble(el, text, dur = 520) {
-  if (!el) return;
-  text = String(text);
-  cancelAnimationFrame(el._scr);
-  if (reduced() || !el.isConnected) { el.textContent = text; return; }
-  // split by grapheme so Devanagari / Gujarati conjuncts never break apart mid-decode
-  const chars = SEG ? [...SEG.segment(text)].map((g) => g.segment) : [...text];
-  const start = performance.now(), len = chars.length;
-  const tick = (now) => {
-    const p = Math.min(1, (now - start) / dur);
-    let s = "";
-    for (let i = 0; i < len; i++) {
-      const c = chars[i];
-      if (c === " " || i < p * len) s += c;
-      else s += GLYPHS[(Math.random() * GLYPHS.length) | 0];
-    }
-    el.textContent = s;
-    if (p < 1) el._scr = requestAnimationFrame(tick);
-  };
-  el._scr = requestAnimationFrame(tick);
+// ── change chip: arrow + percent, coloured by whether it's good news ──
+export function delta(ch, { goodUp = false, label } = {}) {
+  if (ch == null || !isFinite(ch)) return "";
+  const p = Math.round(ch * 1000) / 10;
+  const dir = p > 0 ? "up" : p < 0 ? "down" : "flat";
+  const good = p === 0 ? "" : (p > 0) === goodUp ? "good" : "bad";
+  return `<span class="delta ${good}">${icon(dir)}${label ?? (Math.abs(p) >= 1000 ? "999+" : Math.abs(p).toFixed(1)) + "%"}</span>`;
 }
 
-// ── bar chart with a gliding value tag ────────────────────────
-export function bars(el, { fmt = (v) => v, onPick } = {}) {
-  el.classList.add("bars");
-  el.innerHTML = `<div class="bars-plot"><div class="bars-cols"></div><div class="bars-tip"><b></b><span></span></div></div><div class="bars-axis"></div>`;
-  const cols = $(".bars-cols", el), tip = $(".bars-tip", el), axis = $(".bars-axis", el);
-  let data = [], sig = "", def = -1, hover = -1, max = 1;
-  const H = (v) => (v > 0 ? Math.max((v / max) * 100, 2.5) : 0);
-  function focus(i) {
-    if (i < 0 || !data[i]) { tip.style.opacity = 0; return; }
-    [...cols.children].forEach((b, j) => b.classList.toggle("on", j === i));
-    tip.style.opacity = 1;
-    tip.firstChild.textContent = fmt(data[i].v);
-    tip.lastChild.textContent = data[i].title;
-    const x = ((i + 0.5) / data.length) * 100;
-    tip.style.left = x + "%";
-    tip.style.bottom = H(data[i].v) + "%";
-    tip.style.setProperty("--tx", x < 14 ? "-12%" : x > 86 ? "-88%" : "-50%");
-  }
-  function set(d) {
-    const s = d.map((x) => x.key).join();
-    max = Math.max(...d.map((x) => x.v), 0) || 1;
-    if (s !== sig) {
-      const stagger = d.length > 12 ? 14 : 55;
-      cols.innerHTML = d.map((_, i) => `<div class="bar" style="--d:${i * stagger}ms"><i></i></div>`).join("");
-      el.dataset.n = d.length;
-      const every = d.length > 12 ? 5 : 1;
-      axis.innerHTML = d.map((x, i) => `<span>${(d.length - 1 - i) % every === 0 ? x.label : ""}</span>`).join("");
-      void cols.offsetWidth;
-    }
-    data = d; sig = s;
-    [...cols.children].forEach((b, i) => (b.firstChild.style.height = H(d[i].v) + "%"));
-    let mi = -1, mv = 0;
-    d.forEach((x, i) => { if (x.v >= mv && x.v > 0) { mv = x.v; mi = i; } });
-    def = mi;
-    focus(hover >= 0 ? hover : def);
-  }
-  const idxAt = (e) => { const r = cols.getBoundingClientRect(); return Math.max(0, Math.min(data.length - 1, Math.floor(((e.clientX - r.left) / r.width) * data.length))); };
-  cols.addEventListener("pointermove", (e) => { hover = idxAt(e); focus(hover); });
-  cols.addEventListener("pointerleave", () => { hover = -1; focus(def); });
-  cols.addEventListener("click", (e) => onPick && data.length && onPick(data[idxAt(e)]));
-  return { set };
-}
-
-// ── rating pips: n segments, each fills by its share of the score ──
-export function pips(el, n = 5) {
-  el.classList.add("pips");
-  el.innerHTML = Array.from({ length: n }, (_, i) => `<i style="--i:${i}"><b></b></i>`).join("");
-  const fills = $$("b", el);
-  return {
-    set(score) {
-      requestAnimationFrame(() => fills.forEach((b, i) => (b.style.transform = `scaleX(${Math.max(0, Math.min(1, score - i))})`)));
-    },
+// ── hover / focus tooltip for anything with data-tip ──────────
+export function initTips() {
+  const tip = h(`<div id="tip" role="tooltip"></div>`);
+  document.body.append(tip);
+  let cur = null;
+  const hide = () => { cur = null; tip.classList.remove("in"); };
+  const show = (n) => {
+    if (!n || !n.dataset.tip) return hide();
+    if (n === cur) return;
+    cur = n;
+    tip.textContent = n.dataset.tip;
+    const r = n.getBoundingClientRect(), side = n.dataset.side === "right";
+    const w = tip.offsetWidth, ht = tip.offsetHeight;
+    const x = side ? r.right + 10 : Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+    const y = side ? r.top + r.height / 2 - ht / 2 : r.top - ht - 8 < 4 ? r.bottom + 8 : r.top - ht - 8;
+    tip.style.left = x + "px"; tip.style.top = y + "px";
+    tip.classList.add("in");
   };
-}
-
-// ── ring gauge ────────────────────────────────────────────────
-export function ring(el) {
-  el.innerHTML = `<svg viewBox="0 0 120 120" class="ring"><circle cx="60" cy="60" r="55" class="ring-t"/><circle cx="60" cy="60" r="55" class="ring-v" pathLength="100"/></svg>`;
-  const v = $(".ring-v", el);
-  return {
-    set(p) {
-      const over = p > 1;
-      el.classList.toggle("over", over);
-      requestAnimationFrame(() => (v.style.strokeDashoffset = 100 - Math.max(0, Math.min(1, p)) * 100));
-    },
-  };
+  document.addEventListener("pointerover", (e) => { if (e.pointerType === "mouse") show(e.target.closest?.("[data-tip]")); });
+  document.addEventListener("focusin", (e) => { if (e.target.matches?.(":focus-visible")) show(e.target.closest("[data-tip]")); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("pointerdown", hide);
+  addEventListener("scroll", hide, { passive: true, capture: true });
+  addEventListener("hashchange", hide);
 }
 
 // ── segmented control with sliding indicator ─────────────────
@@ -144,7 +86,7 @@ export function seg(el, options, value, onChange) {
     if (!b) return;
     if (instant) ind.style.transition = "none";
     ind.style.width = b.offsetWidth + "px";
-    ind.style.transform = `translateX(${b.offsetLeft - 2}px)`;
+    ind.style.transform = `translateX(${b.offsetLeft}px)`;
     if (instant) { void ind.offsetWidth; ind.style.transition = ""; }
   };
   el.addEventListener("click", (e) => {

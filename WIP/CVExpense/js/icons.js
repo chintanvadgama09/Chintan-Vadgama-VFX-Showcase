@@ -1,12 +1,17 @@
 // Hand-drawn 24×24 line icons (stroke only, inherit currentColor).
 const P = {
   // navigation / ui
-  overview: "M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z",
+  overview: "M5 4h5a1 1 0 0 1 1 1v6H4V5a1 1 0 0 1 1-1zM14 4h5a1 1 0 0 1 1 1v3h-6zM14 11.500h6V19a1 1 0 0 1-1 1h-5zM4 14.500h7V20H5a1 1 0 0 1-1-1z",
   ledger: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
   insights: "M5 20v-6M11 20V6M17 20v-9M3 20h18",
   budgets: "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8zM12 12h.01",
   settings: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",
   plus: "M12 5v14M5 12h14",
+  panel: "M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM9.5 4v16",
+  up: "M12 19V5M6 11l6-6 6 6",
+  down: "M12 5v14M6 13l6 6 6-6",
+  flat: "M5 12h14",
+  chevD: "M6 9l6 6 6-6",
   arrow: "M7 17L17 7M9 7h8v8",
   search: "M11 4a7 7 0 1 0 0 14 7 7 0 1 0 0-14zM20 20l-4-4",
   x: "M6 6l12 12M18 6L6 18",

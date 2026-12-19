@@ -2,17 +2,18 @@
 const root = document.documentElement;
 const LS = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 
-export const DEFAULT_ACCENT = "#2a7f7a";
+export const DEFAULT_ACCENT = "#ff6a2b";
 export const ACCENTS = [
-  ["#2a7f7a", "Teal"],
-  ["#5a6e96", "Slate"],
-  ["#5f7d58", "Sage"],
-  ["#9a5f45", "Clay"],
-  ["#75587f", "Plum"],
-  ["#8f7535", "Ochre"],
-  ["#94566a", "Rose"],
-  ["#4f5560", "Graphite"],
+  ["#ff6a2b", "Ember"],
+  ["#f2b02e", "Amber"],
+  ["#4cc38a", "Mint"],
+  ["#22b8ae", "Teal"],
+  ["#4a9eff", "Sky"],
+  ["#8b7dff", "Iris"],
+  ["#f2618e", "Rose"],
 ];
+// Presets from the first version of the app, mapped to their current equivalents.
+const LEGACY = { "#2a7f7a": "#22b8ae", "#5a6e96": "#4a9eff", "#5f7d58": "#4cc38a", "#9a5f45": "#ff6a2b", "#75587f": "#8b7dff", "#8f7535": "#f2b02e", "#94566a": "#f2618e" };
 export const SIZES = [["0.95", "S"], ["1.1", "M"], ["1.22", "L"], ["1.36", "XL"]];
 export const DENSITIES = [["comfortable", "Airy"], ["compact", "Compact"]];
 
@@ -22,11 +23,15 @@ function luminance(hex) {
   return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
 }
 
-export const getAccent = () => (valid(LS.get("cvx:accent")) ? LS.get("cvx:accent") : DEFAULT_ACCENT);
+// The old build stored its teal default on every device, so an old teal here means "never chosen".
+const saved = LS.get("cvx:accent");
+let current = !valid(saved) || saved === "#2a7f7a" ? DEFAULT_ACCENT : LEGACY[saved] || saved;
+export const getAccent = () => current;
 export function applyAccent(hex) {
   hex = valid(hex) ? hex.toLowerCase() : DEFAULT_ACCENT;
+  hex = current = LEGACY[hex] || hex;
   root.style.setProperty("--accent", hex);
-  root.style.setProperty("--accent-ink", luminance(hex) > 0.36 ? "#111413" : "#f1f6f5");
+  root.style.setProperty("--accent-ink", luminance(hex) > 0.2 ? "#120d0a" : "#ffffff");
   LS.set("cvx:accent", hex);
   return hex;
 }

@@ -1,6 +1,6 @@
 // Settings — account, appearance, preferences (language, currency), custom categories, data import/export.
 import { app } from "../ctx.js";
-import { $, $$, h, esc, refs, scramble, seg, toast, armed, download } from "../ui.js";
+import { $, $$, esc, refs, seg, toast, armed, download } from "../ui.js";
 import { icon, ICON_NAMES } from "../icons.js";
 import { CURRENCIES, PALETTE, catList, sortTx, catById, methodName, today } from "../data.js";
 import { isConfigured } from "../config.js";
@@ -21,29 +21,30 @@ export function exportJSON() {
 export function mount(el) {
   const row = (label, sub, ctl) => `<div class="set-row"><span>${label}<small>${sub}</small></span>${ctl}</div>`;
   el.innerHTML = `
-    <header class="page-head reveal" style="--i:0"><h1 class="page-title" data-x="title">${t("nav.settings")}</h1></header>
-    <section class="set-grid">
+    <h1 class="sr">${t("nav.settings")}</h1>
+    <section class="set-grid"><div class="set-col">
       <article class="card set-acc reveal" style="--i:1" data-x="acc"></article>
       <article class="card set-appear reveal" style="--i:2">
-        <p class="k">${t("s.appearance")}</p>
+        <header class="ch"><h2 class="ct">${t("s.appearance")}</h2></header>
         <div class="ap-prev" aria-hidden="true">
-          <div class="ap-tile"><small>${t("d.today")}</small><b>1,240</b></div>
+          <div class="ap-tile"><small>${t("d.k_today")}</small><b>1,240</b><span class="track hi"><i style="transform:scaleX(.62)"></i></span></div>
           <div class="ap-bars"><i style="--h:.45"></i><i style="--h:.7"></i><i class="on" style="--h:1"></i><i style="--h:.6"></i><i style="--h:.55"></i></div>
           <div class="ap-ring"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="16"/><circle cx="20" cy="20" r="16" pathLength="100"/></svg></div>
         </div>
-        ${row(t("s.accent"), t("s.synced"), `<div class="swatches" data-x="sw">${ACCENTS.map(([c, n]) => `<button type="button" class="sw-btn" style="--c:${c}" data-acc="${c}" aria-label="${n}" title="${n}"></button>`).join("")}<label class="sw-btn sw-custom" title="${esc(t("s.custom_col"))}">${icon("plus")}<input type="color" data-x="accCustom" aria-label="${esc(t("s.custom_col"))}"></label></div>`)}
+        ${row(t("s.accent"), t("s.synced"), `<div class="swatches" data-x="sw">${ACCENTS.map(([c, n]) => `<button type="button" class="sw-btn" style="--c:${c}" data-acc="${c}" aria-label="${n}" data-tip="${n}"></button>`).join("")}<label class="sw-btn sw-custom" data-tip="${esc(t("s.custom_col"))}">${icon("plus")}<input type="color" data-x="accCustom" aria-label="${esc(t("s.custom_col"))}"></label></div>`)}
         ${row(t("s.text"), t("sync.local"), `<div data-x="fs"></div>`)}
         ${row(t("s.spacing"), t("sync.local"), `<div data-x="dens"></div>`)}
         ${row(t("s.theme"), t("sync.local"), `<div data-x="theme"></div>`)}
       </article>
       <article class="card reveal" style="--i:3">
-        <p class="k">${t("s.prefs")}</p>
+        <header class="ch"><h2 class="ct">${t("s.prefs")}</h2></header>
         ${row(t("s.lang"), t("s.synced"), `<div data-x="lang" class="seg-lang"></div>`)}
         ${row(t("s.currency"), t("s.cur_sub"), `<select class="select" data-x="cur">${CURRENCIES.map(([c, , n]) => `<option value="${c}">${c} — ${n}</option>`).join("")}</select>`)}
         ${row(t("s.shortcuts"), t("s.kbd_sub"), `<span class="kbd-list"><span><kbd>N</kbd> ${t("s.k_exp")}</span><span><kbd>I</kbd> ${t("s.k_inc")}</span><span><kbd>Ctrl K</kbd> ${t("s.k_cmd")}</span><span><kbd>/</kbd> ${t("s.k_search")}</span><span><kbd>1–5</kbd> ${t("s.k_pages")}</span></span>`)}
       </article>
-      <article class="card set-cats reveal" style="--i:4">
-        <p class="k"><span>${t("s.cats")}</span><span class="k-dim">${t("s.custom")}</span></p>
+      </div><div class="set-col">
+      <article class="card set-cats reveal" style="--i:2">
+        <header class="ch"><h2 class="ct">${t("s.cats")}</h2></header>
         <ul class="cc-list" data-x="cc"></ul>
         <form class="cc-form" data-x="ccf" autocomplete="off">
           <div class="cc-top"><input class="field" name="name" maxlength="24" placeholder="${esc(t("s.cat_ph"))}" required aria-label="${esc(t("s.cat_name"))}"><div data-x="cctype"></div></div>
@@ -53,17 +54,16 @@ export function mount(el) {
         </form>
       </article>
       <article class="card reveal" style="--i:5">
-        <p class="k">${t("s.data")}</p>
+        <header class="ch"><h2 class="ct">${t("s.data")}</h2></header>
         ${row(t("s.csv"), t("s.csv_sub"), `<button type="button" class="btn" data-x="csv">${icon("download")}CSV</button>`)}
         ${row(t("s.backup"), t("s.backup_sub"), `<button type="button" class="btn" data-x="json">${icon("download")}${t("s.backup_btn")}</button>`)}
         ${row(t("s.restore"), t("s.restore_sub"), `<label class="btn">${icon("upload")}${t("s.import")}<input type="file" accept="application/json,.json" data-x="file" hidden></label>`)}
         ${row(t("s.sample"), t("s.sample_sub"), `<button type="button" class="btn" data-x="sample">${t("s.load")}</button>`)}
         ${row(t("s.wipe"), t("s.wipe_sub"), `<button type="button" class="btn danger" data-x="wipe">${icon("trash")}<span>${t("s.wipe_btn")}</span></button>`)}
       </article>
-    </section>`;
+    </div></section>`;
 
   const { x } = refs(el);
-  scramble(x.title, t("nav.settings"));
   let ccType = "expense", ccIcon = ICON_NAMES[0], ccColor = PALETTE[0];
 
   // language: switch instantly, then sync to the account
@@ -74,7 +74,7 @@ export function mount(el) {
     const b = $('[data-v="' + v + '"]', x.theme).getBoundingClientRect();
     app.setTheme(v, [b.left + b.width / 2, b.top + b.height / 2]);
   });
-  seg(x.cctype, [["expense", t("d.out")], ["income", t("d.in")]], ccType, (v) => (ccType = v));
+  seg(x.cctype, [["expense", t("tx.expense")], ["income", t("tx.income")]], ccType, (v) => (ccType = v));
 
   // appearance
   const markAccent = (hex) => {
@@ -149,7 +149,7 @@ export function mount(el) {
     themeSeg.set(document.documentElement.dataset.theme || "dark");
     const name = u ? u.displayName || u.email : t("who.guest");
     x.acc.innerHTML = `
-      <p class="k"><span>${t("s.account")}</span><span class="badge ${cloud ? "on" : ""}">${icon(cloud ? "cloud" : "device")}${t(cloud ? "s.cloud" : "s.device_only")}</span></p>
+      <header class="ch"><h2 class="ct">${t("s.account")}</h2><span class="badge ${cloud ? "on" : ""}">${icon(cloud ? "cloud" : "device")}${t(cloud ? "s.cloud" : "s.device_only")}</span></header>
       <div class="acc-row">
         <span class="avatar lg">${u && u.photoURL ? `<img src="${esc(u.photoURL)}" alt="" referrerpolicy="no-referrer">` : esc((name || "G")[0].toUpperCase())}</span>
         <span class="acc-name"><b>${esc(name)}</b><small>${cloud ? esc(u.email || "") : t("s.local_only")}</small></span>
@@ -162,8 +162,8 @@ export function mount(el) {
     $("[data-in]", x.acc)?.addEventListener("click", () => app.signIn());
     $("[data-out]", x.acc)?.addEventListener("click", () => app.signOut());
     const cc = (S.customCats || []);
-    x.cc.innerHTML = cc.length ? cc.map((c) => `<li style="--c:${c.color}"><span class="ci sm">${icon(c.icon)}</span><span>${esc(c.name)}<small>${t(c.type === "income" ? "s.k_inc" : "s.k_exp")}</small></span><button type="button" class="icon-btn sm" data-rm="${c.id}" aria-label="${esc(t("s.remove", { n: c.name }))}">${icon("x")}</button></li>`).join("")
-      : `<li class="ml-empty">${t("s.no_custom", { n: catList(S, "expense").length })}</li>`;
+    x.cc.innerHTML = cc.length ? cc.map((c) => `<li style="--c:${c.color}"><span class="ci sm">${icon(c.icon)}</span><span>${esc(c.name)}<small>${t(c.type === "income" ? "tx.income" : "tx.expense")}</small></span><button type="button" class="icon-btn sm" data-rm="${c.id}" aria-label="${esc(t("s.remove", { n: c.name }))}">${icon("x")}</button></li>`).join("")
+      : `<li class="none">${t("s.no_custom", { n: catList(S, "expense").length })}</li>`;
   }
   return { update };
 }

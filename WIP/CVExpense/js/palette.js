@@ -37,7 +37,7 @@ export function openPalette() {
       items = items.concat(hits.map((x) => ({ t: `${x.note || catById(S, x.category).name}`, sub: `${relDay(x.date)} · ${money(x.amount, S.currency)}`, i: catById(S, x.category).icon, run: () => app.openTxn(x) })));
     }
     sel = Math.min(sel, Math.max(0, items.length - 1));
-    list.innerHTML = items.length ? items.map((c, i) => `<li role="option" data-i="${i}" class="${i === sel ? "on" : ""}" style="--i:${i}">${icon(c.i)}<span>${esc(c.t)}${c.sub ? `<small>${esc(c.sub)}</small>` : ""}</span>${c.k ? `<kbd>${c.k}</kbd>` : ""}</li>`).join("") : `<li class="ml-empty">${t("pal.none")}</li>`;
+    list.innerHTML = items.length ? items.map((c, i) => `<li role="option" data-i="${i}" class="${i === sel ? "on" : ""}" style="--i:${i}">${icon(c.i)}<span>${esc(c.t)}${c.sub ? `<small>${esc(c.sub)}</small>` : ""}</span>${c.k ? `<kbd>${c.k}</kbd>` : ""}</li>`).join("") : `<li class="none">${t("pal.none")}</li>`;
   }
   const run = (i) => { const c = items[i]; if (!c) return; sheet.close(); setTimeout(c.run, 60); };
   input.addEventListener("input", () => { sel = 0; render(); });

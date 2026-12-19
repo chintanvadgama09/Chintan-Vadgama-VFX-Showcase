@@ -30,8 +30,8 @@ export function openTxn(existing = null, preset = {}) {
 
   const el = h(`<form class="tx" autocomplete="off" novalidate>
     <header class="tx-head sheet-drag">
+      <h2>${t(existing ? "tx.edit" : "tx.new")}</h2>
       <div data-x="type"></div>
-      <span class="tx-title">${t(existing ? "tx.edit" : "tx.new")}</span>
       <button type="button" class="icon-btn" data-close aria-label="${t("c.close")}">${icon("x")}</button>
     </header>
     <div class="tx-amt-wrap">
@@ -39,23 +39,23 @@ export function openTxn(existing = null, preset = {}) {
       <div class="tx-eval" data-eval></div>
     </div>
     <div class="tx-side">
-      <p class="k k-sub">${t("tx.category")}</p>
+      <p class="lab">${t("tx.category")}</p>
       <div class="chips cats" data-cats role="radiogroup" aria-label="${t("tx.category")}"></div>
-      <p class="k k-sub">${t("tx.when")}</p>
+      <p class="lab">${t("tx.when")}</p>
       <div class="chips" data-dates>
         <button type="button" class="chip" data-d="${today()}">${t("tx.today")}</button>
         <button type="button" class="chip" data-d="${addDays(today(), -1)}">${t("tx.yesterday")}</button>
         <label class="chip chip-date" data-dpick>${icon("calendar")}<span data-dlabel>${t("tx.pick")}</span><input type="date" data-dinput aria-label="${t("tx.pick")}"></label>
       </div>
-      <p class="k k-sub">${t("tx.paid")}</p>
+      <p class="lab">${t("tx.paid")}</p>
       <div class="chips" data-methods>${METHODS.map((id) => `<button type="button" class="chip" data-m="${id}">${methodName(id)}</button>`).join("")}</div>
-      <p class="k k-sub">${t("tx.note")}</p>
+      <p class="lab">${t("tx.note")}</p>
       <input class="field" data-note maxlength="80" placeholder="${esc(t("tx.note_ph"))}" value="${esc(existing?.note || "")}" enterkeyhint="done">
     </div>
     <div class="keypad" data-pad>${KEYS.map((k) => `<button type="button" class="key${/[+\-=]|back/.test(k) ? " op" : ""}" data-k="${k}" aria-label="${k === "back" ? "Backspace" : k}">${k === "back" ? icon("back") : k === "-" ? "−" : k}</button>`).join("")}</div>
     <footer class="tx-foot">
       ${existing ? `<button type="button" class="btn danger" data-del>${icon("trash")}<span>${t("c.delete")}</span></button>` : ""}
-      <button type="submit" class="btn-save" data-save><span>${t(existing ? "tx.save_ch" : "tx.save")}</span>${icon("arrow")}</button>
+      <button type="submit" class="btn solid btn-save" data-save><span>${t(existing ? "tx.save_ch" : "tx.save")}</span><kbd>Enter</kbd></button>
     </footer>
   </form>`);
 
@@ -157,7 +157,7 @@ export function openTxn(existing = null, preset = {}) {
 
   renderCats(false); renderDate(); pressMark(q("[data-methods]"), "data-m", method); renderAmt();
   el.dataset.type = type;
-  const sheet = openSheet(el, { label: t(existing ? "tx.edit_l" : "app.new_entry"), width: 820 });
+  const sheet = openSheet(el, { label: t(existing ? "tx.edit_l" : "app.new_entry"), width: 840 });
   // focus the form so physical keyboards type straight into the amount
   el.tabIndex = -1;
   setTimeout(() => { if (!isPhone()) el.focus({ preventScroll: true }); }, 80);

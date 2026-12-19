@@ -1,10 +1,10 @@
-// App shell: boot, auth, session, routing, chrome (ticker, nav), shortcuts.
+// App shell: boot, auth, session, routing, chrome (sidebar, top bar), shortcuts.
 import { app } from "./ctx.js";
 import { firebaseConfig, isConfigured } from "./config.js";
 import { localStore, readLocal, clearLocal } from "./store.js";
-import { DEFAULT_SETTINGS, compute, money, num, pctStr, change, monName, sampleData } from "./data.js";
+import { DEFAULT_SETTINGS, compute, money, sampleData, catById, longDay, today } from "./data.js";
 import { t, getLang, setLang, applyStatic } from "./i18n.js";
-import { $, $$, h, esc, odometer, scramble, toast, initSpotlight, reduced } from "./ui.js";
+import { $, $$, esc, odometer, toast, initSpotlight, initTips, reduced } from "./ui.js";
 import { icon, dots9 } from "./icons.js";
 import { openTxn } from "./txn-sheet.js";
 import { openPalette } from "./palette.js";
@@ -47,8 +47,9 @@ function openPendingAdd() {
 // ── theme ─────────────────────────────────────────────────────
 function applyTheme(t) {
   document.documentElement.dataset.theme = t;
-  $('meta[name="theme-color"]').content = t === "light" ? "#ecebe6" : "#101012";
+  $('meta[name="theme-color"]').content = t === "light" ? "#f6f6f7" : "#111113";
   LS.set("cvx:theme", t);
+  $(".tb-theme").innerHTML = icon(t === "light" ? "moon" : "sun");
 }
 app.setTheme = (t, origin) => {
   if (!document.startViewTransition || reduced()) return applyTheme(t), current?.update?.();
@@ -67,6 +68,7 @@ async function boot() {
   buildNav();
   bindActions();
   initSpotlight();
+  initTips();
   if (isConfigured()) {
     try {
       app.fb = await import("./firebase.js");
@@ -93,7 +95,6 @@ function endSession() {
   app.store?.destroy?.(); app.store = null;
   current?.destroy?.(); current = null; currentKey = null;
   shown = false; offeredImport = false;
-  $("#ticker").innerHTML = ""; delete $("#ticker").dataset.built;
 }
 
 function startSession(store, user) {
@@ -136,7 +137,6 @@ function showAuth() {
   a.hidden = false;
   doneBoot();
   $("#btn-google").disabled = !app.fb;
-  scramble($(".auth-h"), t("auth.h"), 900);
   const odo = $("#auth-odo"), vals = [1592.4, 12840, 642.75, 38210, 7.89, 24519];
   let i = 0;
   const tick = () => odometer(odo, new Intl.NumberFormat("en-US", { maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(vals[i++ % vals.length]));
@@ -178,51 +178,72 @@ function doneBoot() { const b = $("#boot"); if (!b) return; b.id = ""; b.classLi
 // ── chrome ────────────────────────────────────────────────────
 // Nav markup depends on the language, so it can be rebuilt; the click handler is bound once.
 function buildNav() {
-  $("#rail-nav").innerHTML = ORDER.slice(0, 4).map((k) => `<a href="#/${k}" class="nav-a" data-route="${k}" data-tip="${esc(ROUTES[k].t)}" aria-label="${esc(ROUTES[k].t)}">${icon(ROUTES[k].i)}</a>`).join("") + `<span class="nav-ind" aria-hidden="true"></span>`;
-  $("#rail-foot").innerHTML = `<a href="#/settings" class="nav-a" data-route="settings" data-tip="${esc(ROUTES.settings.t)}" aria-label="${esc(ROUTES.settings.t)}">${icon("settings")}</a>`;
+  const link = (k) => `<a href="#/${k}" class="nav-a" data-route="${k}" data-side="right" data-label="${esc(ROUTES[k].t)}" aria-label="${esc(ROUTES[k].t)}">${icon(ROUTES[k].i)}<span>${esc(ROUTES[k].t)}</span><kbd>${ORDER.indexOf(k) + 1}</kbd></a>`;
+  $("#side-nav").innerHTML = `<span class="nav-ind" aria-hidden="true"></span>` + ORDER.slice(0, 4).map(link).join("");
+  $("#side-foot").innerHTML = link("settings");
+  $(".side-search").innerHTML = `${icon("search")}<span>${esc(t("app.search"))}</span><kbd>Ctrl K</kbd>`;
+  $(".side-tog").innerHTML = icon("panel");
+  $(".tb-search").innerHTML = icon("search");
   $("#tabbar").innerHTML = ["", "ledger", "+", "insights", "budgets"].map((k) => k === "+"
     ? `<button type="button" class="tab-add" data-action="add" aria-label="${esc(t("app.add_entry"))}">${icon("plus")}</button>`
     : `<a href="#/${k}" class="tab" data-route="${k}">${icon(ROUTES[k].i)}<span>${esc(ROUTES[k].t)}</span></a>`).join("");
   $$(".logo-dots").forEach((n) => (n.innerHTML = dots9()));
+  applySide();
 }
 function bindActions() {
   document.addEventListener("click", (e) => {
     const a = e.target.closest("[data-action]");
     if (!a) return;
-    if (a.dataset.action === "add") app.openTxn(null, { type: "expense" });
-    if (a.dataset.action === "palette") openPalette();
+    const act = a.dataset.action;
+    if (act === "add") app.openTxn(null, { type: a.dataset.type || "expense" });
+    if (act === "palette") openPalette();
+    if (act === "side") { LS.set("cvx:side", $("#app").classList.contains("slim") ? "open" : "slim"); applySide(); }
+    if (act === "theme") { const r = a.getBoundingClientRect(); app.setTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light", [r.left + r.width / 2, r.top + r.height / 2]); }
   });
 }
 
+// Sidebar: full or icons only. Narrow windows start slim unless the user opened it.
+const narrow = matchMedia("(max-width: 1180px)");
+function applySide() {
+  const pref = LS.get("cvx:side"), slim = pref ? pref === "slim" : narrow.matches;
+  $("#app").classList.toggle("slim", slim);
+  // labels are hidden when slim, so they move into tooltips
+  $$(".side [data-label]").forEach((n) => (slim ? (n.dataset.tip = n.dataset.label) : delete n.dataset.tip));
+}
+narrow.addEventListener("change", applySide);
+
 function renderChrome() {
-  const A = app.A, c = app.state.settings.currency, tk = $("#ticker"), mon = monName(A.m);
-  const d7 = change(A.last7, A.prev7);
-  const items = [
-    ["out", t("tk.spent", { m: mon }), money(A.monthOut, c)],
-    ["in", t("tk.income", { m: mon }), money(A.monthIn, c)],
-    "|",
-    ["d7", t("tk.d7"), d7 == null ? t("tk.new") : pctStr(d7), d7 > 0 ? "up" : d7 < 0 ? "down" : ""],
-    ["avg", t("tk.avg"), money(A.avg30, c)],
-  ];
-  if (!tk.dataset.built) {
-    tk.innerHTML = items.map((it) => (it === "|" ? `<span class="tk-sep"></span>` : `<span class="tk"><small>${it[1]}</small><b class="odo" data-tk="${it[0]}"></b></span>`)).join("");
-    tk.dataset.built = 1;
-  }
-  items.forEach((it, i) => {
-    if (it === "|") return;
-    const b = $(`[data-tk="${it[0]}"]`, tk);
-    b.previousElementSibling.textContent = it[1];
-    b.className = "odo " + (it[3] || "");
-    odometer(b, it[2], { delay: i * 40 });
-  });
+  const A = app.A, S = app.state.settings, c = S.currency;
 
   const s = app.state.status, sy = $("#sync");
   const label = ["local", "synced", "pending", "offline", "error"].includes(s) ? t("sync." + s) : s;
-  sy.dataset.s = s; sy.lastChild.textContent = label; sy.title = t(s === "local" ? "sync.t_local" : "sync.t_cloud");
+  sy.dataset.s = s; sy.lastChild.textContent = label; sy.dataset.tip = t(s === "local" ? "sync.t_local" : "sync.t_cloud");
+
+  $("#page-meta").textContent = t("s.n_entries", { n: app.state.txns.length });
+  $("#tb-date").innerHTML = `${icon("calendar")}<span>${esc(longDay(A.t))}</span>`;
+  $("#tb-date").href = "#/ledger?d=" + today();
+
+  // top categories
+  $("#side-cats").innerHTML = `<p class="side-l">${esc(t("app.top"))}</p>` + (A.cats.length ? A.cats.slice(0, 4).map((k) => {
+    const m = catById(S, k.id);
+    return `<a href="#/ledger?c=${encodeURIComponent(k.id)}"><span style="--c:${m.color}">${icon(m.icon)}</span><span>${esc(m.name)}</span><b>${money(k.v, c, { compact: k.v >= 1e5 })}</b></a>`;
+  }).join("") : `<p class="side-none">${esc(t("app.none"))}</p>`);
+
+  // month budget
+  const sb = $("#side-bud"), p = A.budget ? A.monthOut / A.budget : 0, left = A.budget - A.monthOut;
+  if (!sb.dataset.built) {
+    sb.innerHTML = `<span class="sb-h"><span></span><small></small></span><b class="odo"></b><span class="sb-m"><i></i></span>`;
+    sb.dataset.built = 1;
+  }
+  $(".sb-h span", sb).textContent = t(A.budget && left < 0 ? "app.bud_over" : "app.bud_left");
+  $(".sb-h small", sb).textContent = A.budget ? Math.round(p * 100) + "%" : "";
+  odometer($("b", sb), A.budget ? money(Math.abs(left), c, { dec: 0 }) : "—");
+  $(".sb-m i", sb).style.transform = `scaleX(${Math.min(1, p)})`;
+  sb.dataset.st = p > 1 ? "over" : p > 0.85 ? "warn" : "";
 
   const u = app.state.user;
-  const nm = u ? (u.displayName || u.email || "You").split(" ")[0] : t("who.guest");
-  $$(".who").forEach((w) => (w.innerHTML = `<span class="who-t"><b>${esc(nm.toUpperCase())}</b><small>${u ? "#" + u.uid.slice(-4).toUpperCase() : esc(t("who.local"))}</small></span><span class="avatar">${u && u.photoURL ? `<img src="${esc(u.photoURL)}" alt="" referrerpolicy="no-referrer">` : esc(nm[0].toUpperCase())}</span>`));
+  const nm = u ? u.displayName || u.email || "You" : t("who.guest");
+  $$(".who").forEach((w) => (w.innerHTML = `<span class="avatar">${u && u.photoURL ? `<img src="${esc(u.photoURL)}" alt="" referrerpolicy="no-referrer">` : esc(nm[0].toUpperCase())}</span><span class="who-t"><b>${esc(nm)}</b><small>${esc(u ? u.email || "" : t("who.local"))}</small></span>`));
 }
 
 // ── router ────────────────────────────────────────────────────
@@ -245,17 +266,18 @@ function route(instant = false) {
   };
   $$("[data-route]").forEach((a) => { const on = a.dataset.route === key; a.classList.toggle("on", on); on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); });
   moveIndicator(key);
-  scramble($("#page-name"), ROUTES[key].t.toUpperCase());
+  $("#page-name").textContent = ROUTES[key].t;
+  $("#page-ico").innerHTML = icon(ROUTES[key].i);
   document.title = `${ROUTES[key].t} — CV Expense`;
   if (currentKey === null || reduced() || instant) swap();
   else { view.classList.add("leaving"); setTimeout(swap, 140); }
 }
 function moveIndicator(key) {
-  const ind = $(".nav-ind"), a = $(`#rail-nav [data-route="${key}"]`);
+  const ind = $(".nav-ind"), a = $(`#side-nav [data-route="${key}"]`);
   if (!ind) return;
   if (!a) { ind.style.opacity = 0; return; }
   ind.style.opacity = 1;
-  ind.style.transform = `translateY(${a.offsetTop + a.offsetHeight / 2 - 10}px)`;
+  ind.style.transform = `translateY(${a.offsetTop}px)`;
 }
 window.addEventListener("hashchange", route);
 
@@ -274,7 +296,6 @@ app.relang = () => {
   buildNav();
   if (!shown) return;
   app.A = compute(app.state.txns, app.state.settings);
-  const tk = $("#ticker"); tk.innerHTML = ""; delete tk.dataset.built;
   renderChrome();
   currentKey = null; // re-mount the current view without the leave fade
   route(true);

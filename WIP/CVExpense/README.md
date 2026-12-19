@@ -10,11 +10,13 @@ There is no build step: plain HTML, CSS and ES modules. Firebase loads from Goog
 index.html            app shell + sign-in screen
 css/app.css           design system, layouts, animations
 js/config.js          ← paste your Firebase config here
-js/main.js            boot, auth, routing, ticker, shortcuts
+js/main.js            boot, auth, routing, sidebar + top bar, shortcuts
 js/firebase.js        Google sign-in + Firestore cloud store (offline cache)
 js/store.js           device-only store (used for "Try it on this device")
 js/data.js            categories, money/date formatting, stats, insights, sample data
-js/ui.js              odometer, scramble text, bar chart, ring, sheets, toasts
+js/ui.js              odometer, trend chips, tooltips, sheets, toasts
+js/charts.js          bar chart, pace line chart, rating dial, sparklines
+js/appearance.js      accent colour, text size, spacing, light/dark
 js/txn-sheet.js       add/edit entry with calculator keypad
 js/palette.js         Ctrl/⌘ K command palette
 js/views/*.js         Overview, Ledger, Analytics, Budgets, Settings
