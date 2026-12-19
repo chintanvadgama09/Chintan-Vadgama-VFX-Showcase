@@ -13,7 +13,7 @@ p{margin:0 0 14px;text-wrap:pretty}
 .in{max-width:1120px;margin:auto}
 /* header */
 .top{display:flex;align-items:center;gap:12px;padding-bottom:clamp(36px,6vw,72px);font-weight:600}
-.top img{width:40px;height:40px;display:block}
+.top img{width:40px;height:40px;display:block;filter:drop-shadow(0 2px 5px rgba(120,70,0,.35))}
 .top a{color:inherit;display:inline-flex;align-items:center;min-height:44px;gap:12px}
 .top a:first-child{text-decoration:none;font-size:19px}
 .top a:last-child{margin-left:auto}
