@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simple Stickies</title>
+<meta name="description" content="Simple Stickies is a small, free sticky notes and to-do app for Android with home screen widgets and optional Google Drive sync.">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="band hero">
+  <div class="in">
+    <nav class="top" aria-label="Main">
+      <a href="./"><img src="icon.svg" alt="">Simple Stickies</a>
+      <a href="privacy.html">Privacy policy</a>
+    </nav>
+    <div class="split">
+      <div>
+        <h1>Sticky notes for your home screen</h1>
+        <p class="lead">Simple Stickies is a small Android app for quick notes and to-do lists. Pin them as widgets and tick things off without opening the app.</p>
+        <p class="note">Free, with no ads and no tracking. Android 8 and newer.</p>
+      </div>
+      <div class="board" role="group" aria-label="Example notes. Tap an item to tick it.">
+        <div>
+          <div class="card" style="background:#fff8d6">
+            <h3>Weekend <span id="count">1/4</span></h3>
+            <button class="tick" role="checkbox" aria-checked="true"><i></i><span>Water plants</span></button>
+            <button class="tick" role="checkbox" aria-checked="false"><i></i><span>Call grandma</span></button>
+            <button class="tick" role="checkbox" aria-checked="false"><i></i><span>Pick up laundry</span></button>
+            <button class="tick" role="checkbox" aria-checked="false"><i></i><span>Bake bread</span></button>
+          </div>
+          <div class="card" style="background:#e2d8ff"><h3>Gift ideas</h3><p>Film camera, a good umbrella</p></div>
+        </div>
+        <div>
+          <div class="card" style="background:#ffd6de"><h3>Wi-Fi at the cabin</h3><p>It’s on the back of the router</p></div>
+          <div class="card" style="background:#cfe5ff"><h3>Book list</h3><p>The Hobbit<br>Dune<br>Piranesi</p></div>
+          <div class="card" style="background:#cdefd6"><h3>Pasta night</h3><p>Garlic, basil, lemon, more garlic</p></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+<section class="band">
+  <div class="in">
+    <h2>Small app, the useful bits</h2>
+    <div class="feats">
+      <div><h3>Notes and lists</h3><p>Switch any note to a to-do list and back. Your ticks are kept.</p></div>
+      <div><h3>Two widgets</h3><p>One shows a note, the other a list you can tick from the home screen.</p></div>
+      <div><h3>Your colors</h3><p>Six color sets, light and dark themes, and bright notes at night if you like them.</p></div>
+      <div><h3>Easy on your phone</h3><p>The app is under half a megabyte, and widgets redraw only when something changes.</p></div>
+      <div><h3>Works offline</h3><p>Everything is saved on your phone first. You never need an account.</p></div>
+      <div><h3>Undo</h3><p>Deleted the wrong note? Bring it straight back.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band dark" id="sync">
+  <div class="in split">
+    <div>
+      <h2>Sync is optional, and it’s your Drive</h2>
+      <p style="margin-top:18px">Sign in with Google if you want your notes backed up and the same on all your phones. They’re stored in your own Google Drive, not on our servers. We don’t have any.</p>
+      <p><a href="privacy.html">Read the privacy policy</a></p>
+    </div>
+    <ul class="steps">
+      <li><b>What the app asks Google for</b>Access to its own hidden folder in your Drive, and nothing else there.</li>
+      <li><b>What it can’t do</b>See, change or delete any of your other Drive files.</li>
+      <li><b>When you sign out</b>Syncing stops. Your notes stay on your phone and in your Drive.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="band coffee">
+  <div class="in">
+    <h2>Like it?</h2>
+    <p>Simple Stickies is made by Chintan Vadgama. If it makes your day a little easier, a coffee keeps it going.</p>
+    <a class="btn" href="https://buymeacoffee.com/chintanvadgama">Buy me a coffee</a>
+  </div>
+</section>
+</main>
+
+<footer><div class="in">
+  <span>Simple Stickies by Chintan Vadgama</span>
+  <a href="privacy.html">Privacy policy</a>
+  <a href="mailto:chintan.vadgama09@gmail.com?subject=Simple%20Stickies">Contact</a>
+</div></footer>
+<script>
+{
+  const ticks = [...document.querySelectorAll('.tick')];
+  ticks.forEach(t => t.onclick = () => {
+    t.setAttribute('aria-checked', t.getAttribute('aria-checked') !== 'true');
+    document.getElementById('count').textContent =
+      ticks.filter(x => x.getAttribute('aria-checked') === 'true').length + '/' + ticks.length;
+  });
+}
+</script>
+</body>
+</html>
