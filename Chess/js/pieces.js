@@ -1,44 +1,49 @@
-/* Flat geometric chess pieces (viewBox 0 0 100 100). Original artwork.
-   Solid fills, one outline weight, flat ground shadow — no gradients or gloss. */
+/* Chess Arena piece set — original artwork, classic Staunton proportions with soft shading.
+   viewBox 0 0 100 100. Body uses gradients #pW / #pB defined in index.html. */
 (function () {
   'use strict';
-  const BASE = '<rect x="21" y="79" width="58" height="11" rx="5.5"/>';
-  const ROYAL_BODY = '<path d="M36 80 Q40 64 40 53 H60 Q60 64 64 80 Z"/>';
-  const BAND = '<rect x="29" y="45" width="42" height="9.5" rx="4.75"/>';
+  const DOME = '<path d="M25 84 C25 77.5 29.5 73 36 73 H64 C70.5 73 75 77.5 75 84 Z"/>';
+  const SLAB = '<rect x="20" y="82" width="60" height="10.5" rx="4.5"/>';
+  const BASE = DOME + SLAB;
+  const ROYAL_BODY = '<path d="M36 73 C39 62 41.5 55 40.5 48 H59.5 C58.5 55 61 62 64 73 Z"/><rect x="34" y="62" width="32" height="7.5" rx="3.75"/>';
+  const BAND = '<rect x="29" y="43" width="42" height="8.5" rx="4.25"/>';
 
   const SHAPES = {
-    p: '<path d="M35 80 Q37 62 44 53 H56 Q63 62 65 80 Z"/>' +
-       '<rect x="36" y="45" width="28" height="9" rx="4.5"/>' +
-       '<circle cx="50" cy="30" r="14"/>' + BASE,
-    r: '<path d="M34 80 L37 47 H63 L66 80 Z"/>' +
-       '<path d="M30 42 V19 h9.5 v8 h6.5 v-8 h8 v8 h6.5 v-8 h9.5 V42 Z"/>' +
-       '<rect x="28" y="40" width="44" height="9" rx="3"/>' + BASE,
-    n: '<path d="M35 80 C32 67 35 57 44 50 L31 55.5 C24.5 58 18.5 53.5 20.5 47 L36 24 C40 18 46 14 54 13 L58.5 4.5 L64.5 14 C75.5 20.5 80.5 34 79 50 C78 63 74.5 72 72.5 80 Z"/>' + BASE,
-    b: '<path d="M38 80 Q42 67 45 60 H55 Q58 67 62 80 Z"/>' +
-       '<path d="M50 17 C38 26 33.5 38 38 47.5 Q40.5 53 50 53 Q59.5 53 62 47.5 C66.5 38 62 26 50 17 Z"/>' +
-       '<circle cx="50" cy="12.5" r="5.5"/>' +
-       '<rect x="35.5" y="52" width="29" height="9" rx="4.5"/>' + BASE,
-    q: ROYAL_BODY +
-       '<path d="M30 48 L23 21 L37 34 L41 14 L50 31 L59 14 L63 34 L77 21 L70 48 Z"/>' +
-       '<circle cx="23" cy="20" r="5"/><circle cx="41" cy="13" r="5"/><circle cx="59" cy="13" r="5"/><circle cx="77" cy="20" r="5"/>' +
-       BAND + BASE,
-    k: ROYAL_BODY +
-       '<rect x="45.5" y="4" width="9" height="30" rx="2.5"/><rect x="38" y="11" width="24" height="9" rx="2.5"/>' +
-       '<path d="M31 48 C25.5 38 28 29.5 37 29.5 C44 29.5 48 34.5 50 38.5 C52 34.5 56 29.5 63 29.5 C72 29.5 74.5 38 69 48 Z"/>' +
-       BAND + BASE,
+    p: '<path d="M39 46 C41 56 37 66 31 75 H69 C63 66 59 56 61 46 Z"/>' +
+       '<path d="M28 84 C28 78 32 74 38 74 H62 C68 74 72 78 72 84 Z"/><rect x="23" y="82" width="54" height="10.5" rx="4.5"/>' +
+       '<rect x="35.5" y="39.5" width="29" height="8.5" rx="4.25"/>' +
+       '<circle cx="50" cy="26.5" r="14.5"/>',
+    r: '<path d="M35 73 L37.5 43 H62.5 L65 73 Z"/>' +
+       '<rect x="32" y="63" width="36" height="8" rx="3"/>' + BASE +
+       '<path d="M27.5 16 H38 V23.5 H45 V16 H55 V23.5 H62 V16 H72.5 V36 C72.5 40.5 70 43.5 65.5 43.5 H34.5 C30 43.5 27.5 40.5 27.5 36 Z"/>',
+    n: '<path d="M32 74 C30 64 33 56 41 50 L30 55.5 C23 58.5 17 53.5 19 47 L35 24 C39 18 45 14.5 52 13.5 L56 5 L62 13.5 C74 18.5 81 33 80 49 C79 60 76 67 73.5 74 Z"/>' + BASE,
+    b: '<path d="M38 73 C40 66 43 62 44 58 H56 C57 62 60 66 62 73 Z"/>' + BASE +
+       '<path d="M50 15 C37 23 32 35 36 44 C38.5 49.5 44 52 50 52 C56 52 61.5 49.5 64 44 C68 35 63 23 50 15 Z"/>' +
+       '<rect x="35" y="50.5" width="30" height="8.5" rx="4.25"/>' +
+       '<circle cx="50" cy="11" r="5.5"/>',
+    q: ROYAL_BODY + BASE +
+       '<path d="M29 46 L22 21 L35 33 L38 15 L46 31 L50 11 L54 31 L62 15 L65 33 L78 21 L71 46 Z"/>' +
+       '<circle cx="22" cy="19.5" r="4.6"/><circle cx="38" cy="13" r="4.6"/><circle cx="50" cy="9" r="4.6"/><circle cx="62" cy="13" r="4.6"/><circle cx="78" cy="19.5" r="4.6"/>' +
+       BAND,
+    k: ROYAL_BODY + BASE +
+       '<rect x="46" y="3" width="8" height="26" rx="2"/><rect x="39" y="9.5" width="22" height="8" rx="2"/>' +
+       '<path d="M30 46 C24 36 27 26.5 36.5 26.5 C43.5 26.5 47.5 31.5 50 35.5 C52.5 31.5 56.5 26.5 63.5 26.5 C73 26.5 76 36 70 46 Z"/>' +
+       BAND,
   };
 
-  // contrasting detail strokes (dark on white pieces, light on black pieces)
+  // outline details (.d), eyes (.e), and soft highlights (.hl fill, .hs stroke)
   const DETAIL = {
-    p: '',
-    r: '<path class="d" d="M38 62 h24"/>',
-    n: '<circle class="e" cx="45" cy="29" r="3.6"/><path class="d" d="M64.5 22 C71.5 32 73.5 46 69.5 62"/>',
-    b: '<path class="d" d="M56 27 L46.5 39"/>',
-    q: '<path class="d" d="M42 65 h16"/>',
-    k: '<path class="d" d="M42 65 h16"/>',
+    p: '<ellipse class="hl" cx="44" cy="20.5" rx="5" ry="3.2" transform="rotate(-35 44 20.5)"/><path class="hs" d="M42 52 C42 58 40 64 37 69"/>',
+    r: '<path class="d" d="M31 36.5 H69"/><path class="hs" d="M41 48 L40 60"/><path class="hs" d="M32 21 V32"/>',
+    n: '<circle class="e" cx="44" cy="28" r="3.4"/><circle class="e" cx="24.5" cy="49" r="1.8"/>' +
+       '<path class="d" d="M63 20 C71 30 73 45 69 61"/><path class="d" d="M42 50 C48 46 52 41 54 35"/>' +
+       '<path class="hs" d="M33 33 L44 19"/>',
+    b: '<path class="d" d="M57 25 L48 37"/><path class="hs" d="M41 41 C39 35 41 29 45 25"/><ellipse class="hl" cx="48" cy="9.5" rx="2" ry="1.5"/>',
+    q: '<path class="hs" d="M44 54 L43 60"/><circle class="hl" cx="48.5" cy="7.6" r="1.5"/>',
+    k: '<path class="hs" d="M44 54 L43 60"/><path class="hs" d="M35 31 C37 29.5 40 29.5 42 30.5"/>',
   };
 
-  const SHADOW = '<ellipse class="sh" cx="50" cy="91.5" rx="31" ry="4.5"/>';
+  const SHADOW = '<ellipse class="sh" cx="50" cy="92.5" rx="31" ry="4"/>';
 
   function pieceSVG(code) {
     const c = code[0], t = code[1];

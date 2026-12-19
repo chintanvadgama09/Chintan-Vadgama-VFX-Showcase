@@ -17,7 +17,8 @@ If the guest drops, they can reconnect with the same code and the game resumes.
 ## Features
 - Full chess rules: castling, en passant, promotion picker, check, checkmate, stalemate, 50-move rule, threefold repetition, insufficient material. The move generator passes the standard perft test positions.
 - Original vector pieces with drag & drop or tap-to-move, and legal-move hints.
-- Animations: board build-in, piece hops and glowing trails, capture explosions with screen shake, a check pulse, a promotion light beam, a toppling king on checkmate, confetti and fireworks, and a spinning board flip.
+- Animations: moves are animated frame by frame with directional motion blur, stretch, afterimages and speed lines. Knights and castling rooks jump in an arc, and pieces squash when they land with a ripple on the square. Captured pieces get knocked off the board after a brief hit-stop. The king wiggles when in check, and the mating move plays in slow motion with a camera punch, a toppling king and confetti. Dragged pieces swing like they're being held from the top.
+- The move highlight defaults to 10% strength, adjustable in Settings.
 - Sound effects made with WebAudio (no audio files).
 - Online extras: emoji reactions, draw offers, resign, and rematch with colours swapped.
 - 6 board themes, 3 animation speeds, a reduced-effects mode, and a layout that works on phones.

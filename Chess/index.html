@@ -13,6 +13,17 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+  <!-- piece shading + motion-blur filters (filled in by app.js) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs id="fxDefs">
+      <linearGradient id="pW" x1="0" y1="0" x2="1" y2="0.25">
+        <stop offset="0" stop-color="#FFFFFF"/><stop offset="0.45" stop-color="#F6F4F1"/><stop offset="0.78" stop-color="#E3E0DB"/><stop offset="1" stop-color="#C8C3BD"/>
+      </linearGradient>
+      <linearGradient id="pB" x1="0" y1="0" x2="1" y2="0.25">
+        <stop offset="0" stop-color="#7D7975"/><stop offset="0.4" stop-color="#5F5B58"/><stop offset="0.78" stop-color="#4A4744"/><stop offset="1" stop-color="#353330"/>
+      </linearGradient>
+    </defs>
+  </svg>
   <header class="nav">
     <button class="brand" id="btnHome" title="Home">
       <span class="brand-mark" id="brandMark"></span>

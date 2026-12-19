@@ -26,7 +26,7 @@
   };
 
   /* ---------------- preferences ---------------- */
-  const DEFAULT_PREFS = { name: '', mode: 'light', board: 'classic', sound: true, autoFlip: false, coords: true, hints: true, reduceFx: false, speed: 1, aiLevel: 2, aiSide: 'w' };
+  const DEFAULT_PREFS = { name: '', mode: 'light', board: 'classic', sound: true, autoFlip: false, coords: true, hints: true, reduceFx: false, speed: 1, aiLevel: 2, aiSide: 'w', hl: 10 };
   let prefs = { ...DEFAULT_PREFS };
   try { prefs = { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem('chessArena.prefs2') || '{}') }; } catch (e) { /* storage blocked */ }
   if (!BOARDS.some((b) => b[0] === prefs.board)) prefs.board = 'classic';
@@ -36,6 +36,7 @@
     root.dataset.mode = prefs.mode;
     root.dataset.board = prefs.board;
     root.style.setProperty('--speed', prefs.speed);
+    root.style.setProperty('--hl-a', (Math.max(0, Math.min(60, +prefs.hl || 0)) / 100).toFixed(2));
     document.body.classList.toggle('no-coords', !prefs.coords);
     document.body.classList.toggle('reduce-fx', prefs.reduceFx);
     Sound.on = prefs.sound;
@@ -179,16 +180,151 @@
   }
 
   function placeEl(p, instant) {
+    stopAnim(p);
     const { r, c } = disp(p.sq);
     if (instant) p.el.style.transition = 'none';
     p.el.style.transform = `translate(${c * 100}%, ${r * 100}%)`;
     if (instant) { void p.el.offsetWidth; p.el.style.transition = ''; }
   }
 
+  /* ================= ANIMATION ENGINE =================
+     Moves are animated frame by frame so we can add real directional motion blur:
+     .piece (position) > .mb (rotated to the move direction, stretched + blurred along it)
+     > .rot (counter-rotated so the piece stays upright) > svg.pc                        */
+  const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+  function tween(dur, frame, done, alive) {
+    const t0 = performance.now();
+    const step = (now) => {
+      if (alive && !alive()) return;
+      const t = Math.min(1, (now - t0) / Math.max(1, dur));
+      frame(t);
+      if (t < 1) requestAnimationFrame(step); else if (done) done();
+    };
+    requestAnimationFrame(step);
+  }
+
+  // pool of SVG blur filters (one per simultaneously moving piece)
+  const blurPool = [];
+  (function makeBlurPool() {
+    const defs = $('fxDefs'), NS = 'http://www.w3.org/2000/svg';
+    for (let i = 0; i < 6; i++) {
+      const f = document.createElementNS(NS, 'filter');
+      f.setAttribute('id', 'mb' + i);
+      f.setAttribute('x', '-60%'); f.setAttribute('y', '-20%'); f.setAttribute('width', '220%'); f.setAttribute('height', '140%');
+      f.setAttribute('color-interpolation-filters', 'sRGB');
+      const g = document.createElementNS(NS, 'feGaussianBlur');
+      g.setAttribute('stdDeviation', '0 0');
+      f.appendChild(g); defs.appendChild(f);
+      blurPool.push({ id: 'mb' + i, node: g });
+    }
+  })();
+  let blurNext = 0;
+  const takeBlur = () => blurPool[blurNext++ % blurPool.length];
+
+  function moveDur(dist, dragged, slowmo) {
+    const base = dragged ? 120 : Math.min(470, 180 + dist * 46);
+    return base * prefs.speed * (slowmo ? 2.6 : 1);
+  }
+
+  function stopAnim(p) {
+    p.animId = (p.animId || 0) + 1;
+    const mb = p.el.querySelector('.mb'), rot = p.el.querySelector('.rot');
+    if (mb) { mb.style.filter = ''; mb.style.transform = ''; }
+    if (rot) rot.style.transform = '';
+    p.el.classList.remove('moving');
+  }
+
+  function spawnGhost(code, c, r) {
+    const g = document.createElement('div');
+    g.className = 'piece ghost';
+    g.innerHTML = Pieces.svg(code);
+    g.style.transform = `translate(${c * 100}%, ${r * 100}%)`;
+    els.pieces.insertBefore(g, els.pieces.firstChild);
+    setTimeout(() => g.remove(), ms(300));
+  }
+
+  /** Animate piece p from display coords a to b. opts: dragged, slowmo, arc, delay, onLand */
+  function animateMove(p, a, b, opts = {}) {
+    stopAnim(p);
+    const id = p.animId, el = p.el, mb = el.querySelector('.mb'), rot = el.querySelector('.rot'), pc = () => el.querySelector('.pc');
+    const dc = b.c - a.c, dr = b.r - a.r, dist = Math.hypot(dc, dr);
+    if (dist < 0.02) { placeEl(p, true); if (opts.onLand) opts.onLand(); return; }
+    const dur = moveDur(dist, opts.dragged, opts.slowmo);
+    const arc = opts.arc ? Math.min(0.75, 0.3 + dist * 0.12) : 0;
+    const deg = Math.atan2(dr, dc) * 180 / Math.PI;
+    const fx = !prefs.reduceFx;
+    const blur = fx ? takeBlur() : null;
+    const sqPx = els.board.clientWidth / 8;
+    el.style.transition = 'none';
+    el.style.transform = `translate(${a.c * 100}%, ${a.r * 100}%)`;
+    el.classList.add('moving');
+    if (blur) { blur.node.setAttribute('stdDeviation', '0 0'); mb.style.filter = `url(#${blur.id})`; }
+    rot.style.transform = `rotate(${-deg}deg)`;
+    const ghostsAt = fx && !opts.dragged && dist > 1.3 ? [0.28, 0.46, 0.64] : [];
+    let lc = a.c, lr = a.r, lastT = performance.now();
+    const alive = () => p.animId === id;
+    const go = () => tween(dur, (t) => {
+      const e = opts.dragged ? easeOut(t) : easeInOut(t);
+      const c = a.c + dc * e, r = a.r + dr * e;
+      const hop = arc ? Math.sin(Math.PI * e) * arc : 0;
+      el.style.transform = `translate(${c * 100}%, ${(r - hop) * 100}%)`;
+      // velocity in px per 16ms frame → blur + stretch
+      const now = performance.now(), dt = Math.max(1, now - lastT);
+      const v = (Math.hypot(c - lc, r - lr) * sqPx) * (16.7 / dt);
+      lc = c; lr = r; lastT = now;
+      const stretch = fx ? Math.min(0.24, v * 0.011) : 0;
+      const grow = 1 + hop * 0.32;
+      mb.style.transform = `rotate(${deg}deg) scale(${(1 + stretch) * grow}, ${(1 - stretch * 0.5) * grow})`;
+      if (blur) blur.node.setAttribute('stdDeviation', `${Math.min(16, v * 0.6).toFixed(2)} 0`);
+      while (ghostsAt.length && t >= ghostsAt[0]) { ghostsAt.shift(); spawnGhost(p.code, c, r - hop); }
+    }, () => {
+      stopAnim(p);
+      placeEl(p, true);
+      const s = pc();
+      if (s && !opts.dragged) { s.classList.remove('land'); void s.offsetWidth; s.classList.add('land'); s.addEventListener('animationend', () => s.classList.remove('land'), { once: true }); }
+      if (opts.onLand) opts.onLand();
+    }, alive);
+    if (opts.delay) setTimeout(() => { if (alive()) go(); }, opts.delay); else go();
+  }
+
+  /** Captured piece gets knocked off its square (with a short hit-stop flash first). */
+  function knockOut(p, dirC, dirR, delay) {
+    stopAnim(p);
+    const el = p.el, start = disp(p.sq);
+    const len = Math.hypot(dirC, dirR) || 1;
+    dirC /= len; dirR /= len;
+    setTimeout(() => {
+      const s = el.querySelector('.pc');
+      el.style.transition = 'none';
+      el.style.zIndex = 7;
+      if (s) s.style.filter = 'brightness(2.4)';
+      setTimeout(() => {
+        if (s) s.style.filter = '';
+        const spin = (Math.random() < 0.5 ? -1 : 1) * (240 + Math.random() * 220);
+        tween(ms(560), (t) => {
+          const e = easeOut(t);
+          const c = start.c + dirC * 1.5 * e, r = start.r + dirR * 1.5 * e - Math.sin(Math.PI * Math.min(1, t * 1.3)) * 0.7 + t * t * 0.9;
+          el.style.transform = `translate(${c * 100}%, ${r * 100}%)`;
+          if (s) s.style.transform = `rotate(${spin * e}deg) scale(${1 - 0.55 * e})`;
+          el.style.opacity = String(1 - t * t);
+        }, () => el.remove());
+      }, prefs.reduceFx ? 0 : 70); // hit-stop
+    }, delay);
+  }
+
+  function ripple(sq) {
+    if (prefs.reduceFx) return;
+    const d = document.createElement('div');
+    d.className = 'ripple';
+    sqEls[sq].appendChild(d);
+    setTimeout(() => d.remove(), ms(550));
+  }
+
   function makePiece(code, sq, cls, delay) {
     const el = document.createElement('div');
     el.className = 'piece' + (cls ? ' ' + cls : '');
-    el.innerHTML = Pieces.svg(code);
+    el.innerHTML = `<div class="mb"><div class="rot">${Pieces.svg(code)}</div></div>`;
     if (delay) el.style.animationDelay = delay + 'ms';
     el.addEventListener('animationend', (e) => {
       if (['dropIn', 'popIn', 'promote'].includes(e.animationName)) { el.classList.remove('drop-in', 'pop-in', 'promote'); el.style.animationDelay = ''; }
@@ -215,7 +351,7 @@
       const pw = rest.find((p) => p.sq === hint.from && p.code === hint.piece);
       if (pw && !taken.has(hint.to)) {
         rest = rest.filter((x) => x !== pw);
-        pw.sq = hint.to; pw.code = board[hint.to]; pw.morph = true;
+        pw.prev = pw.sq; pw.sq = hint.to; pw.code = board[hint.to]; pw.morph = true;
         taken.add(hint.to); moved.push(pw); next.push(pw);
       }
     }
@@ -228,33 +364,38 @@
         const d = Math.hypot((p.sq >> 3) - (i >> 3), (p.sq & 7) - (i & 7));
         if (d < bd) { bd = d; best = p; }
       }
-      if (best) { rest = rest.filter((x) => x !== best); best.sq = i; taken.add(i); moved.push(best); next.push(best); }
+      if (best) { rest = rest.filter((x) => x !== best); best.prev = best.sq; best.sq = i; taken.add(i); moved.push(best); next.push(best); }
       else need.push(i);
     }
     for (const p of rest) {
       if (hint && p.sq === hint.captureSq) {
-        setTimeout(() => p.el.classList.add('dying'), land);
-        setTimeout(() => p.el.remove(), land + 400);
+        const f = disp(hint.from), t = disp(hint.to);
+        knockOut(p, t.c - f.c, t.r - f.r, land);
       } else {
         p.el.classList.add('fade');
         setTimeout(() => p.el.remove(), 280);
       }
     }
     for (const p of moved) {
+      p.el.classList.remove('dragging', 'lift', 'hover-lift');
       if (opts.instant) placeEl(p, true);
       else {
-        p.el.classList.remove('dragging');
-        if (!opts.dragged) {
-          p.el.classList.add('moving');
-          clearTimeout(p.mt);
-          p.mt = setTimeout(() => p.el.classList.remove('moving'), ms(320));
-        }
-        placeEl(p);
+        const main = hint && p.prev === hint.from;
+        const dragged = opts.dragged && main;
+        const start = dragged && p.dragFrac ? p.dragFrac : disp(p.prev);
+        const castleRook = hint && hint.castle && p.code[1] === 'r';
+        animateMove(p, start, disp(p.sq), {
+          dragged,
+          slowmo: main && opts.slowmo,
+          arc: (p.code[1] === 'n' && !dragged) || castleRook,
+          delay: castleRook ? ms(60) : 0,
+        });
       }
+      p.dragFrac = null;
       if (p.morph) {
         p.morph = false;
         const code = p.code;
-        setTimeout(() => { p.el.innerHTML = Pieces.svg(code); p.el.classList.add('promote'); }, opts.instant ? 0 : land);
+        setTimeout(() => { const r = p.el.querySelector('.rot'); if (r) r.innerHTML = Pieces.svg(code); p.el.classList.add('promote'); }, opts.instant ? 0 : land);
       }
     }
     for (const i of need) {
@@ -379,20 +520,50 @@
     }
   });
 
+  let hoverPiece = null;
+  function setHoverPiece(p) {
+    if (hoverPiece === p) return;
+    if (hoverPiece) hoverPiece.el.classList.remove('hover-lift');
+    hoverPiece = p;
+    if (p) p.el.classList.add('hover-lift');
+    els.board.style.cursor = p ? 'grab' : '';
+  }
+
   els.board.addEventListener('pointermove', (e) => {
-    if (!drag) return;
+    if (!drag) {
+      if (e.pointerType !== 'mouse') return;
+      const sq = sqFromPoint(e.clientX, e.clientY), code = sq >= 0 ? S.game.board[sq] : null;
+      setHoverPiece(code && canMove(code[0]) && sq !== S.sel ? pieceAt(sq) || null : null);
+      return;
+    }
     if (!drag.active && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 5) return;
+    if (!drag.active) { stopAnim(drag.pc); setHoverPiece(null); drag.lx = e.clientX; drag.tilt = 0; }
     drag.active = true;
+    els.board.style.cursor = 'grabbing';
     const r = els.board.getBoundingClientRect(), size = r.width / 8;
+    const c = (e.clientX - r.left) / size - 0.5, rr = (e.clientY - r.top) / size - 0.5;
     drag.pc.el.classList.add('dragging');
-    drag.pc.el.style.transform = `translate(${e.clientX - r.left - size / 2}px, ${e.clientY - r.top - size / 2}px)`;
+    drag.pc.el.style.transform = `translate(${c * 100}%, ${rr * 100}%)`;
+    drag.pc.dragFrac = { c, r: rr }; // display coordinates
+    // swing like a piece held from the top
+    if (!prefs.reduceFx) {
+      const vx = e.clientX - drag.lx; drag.lx = e.clientX;
+      drag.tilt = Math.max(-22, Math.min(22, drag.tilt * 0.55 + vx * 1.3));
+      const mb = drag.pc.el.querySelector('.mb');
+      mb.style.transform = `rotate(${drag.tilt.toFixed(1)}deg)`;
+      clearTimeout(drag.tt);
+      drag.tt = setTimeout(() => { if (drag) { drag.tilt = 0; mb.style.transform = 'rotate(0deg)'; } }, 70);
+    }
     const t = sqFromPoint(e.clientX, e.clientY);
     setHover(S.legal.some((m) => m.to === t) ? t : -1);
   });
+  els.board.addEventListener('pointerleave', () => { if (!drag) setHoverPiece(null); });
 
   function endDrag(e, cancel) {
     if (!drag) return;
     const d = drag; drag = null;
+    clearTimeout(d.tt);
+    els.board.style.cursor = '';
     setHover(-1);
     if (d.active) {
       d.pc.el.classList.remove('dragging');
@@ -423,8 +594,10 @@
     const pc = pieceAt(from);
     if (pc) {
       pc.el.classList.remove('dragging');
+      stopAnim(pc);
       const { r, c } = disp(to);
       pc.el.style.transform = `translate(${c * 100}%, ${r * 100}%)`;
+      pc.dragFrac = { c, r };
     }
     els.promo.innerHTML = '<div class="choices">' + ['q', 'r', 'b', 'n'].map((t) =>
       `<button data-t="${t}" title="${Pieces.NAMES[t]}">${Pieces.svg(color + t)}</button>`).join('') + '</div>';
@@ -442,14 +615,30 @@
   function afterMove(rec, opts = {}) {
     clearSelection(true);
     clearHint();
-    const land = opts.dragged ? 30 : ms(240);
+    const st = S.game.status();
+    const mate = st.over && st.reason === 'checkmate';
+    const da = disp(rec.from), db = disp(rec.to);
+    const land = moveDur(opts.dragged ? 0.3 : Math.hypot(db.c - da.c, db.r - da.r), opts.dragged, mate);
     const a = center(rec.from), b = center(rec.to);
-    if (!opts.dragged) FX.trail(a.x, a.y, b.x, b.y, b.s);
-    syncPieces(rec, { dragged: opts.dragged, land });
+    if (!opts.dragged) FX.trail(a.x, a.y, b.x, b.y, b.s, land);
+    if (mate && !prefs.reduceFx && els.wrap.animate) {
+      els.wrap.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.025)' }], { duration: land, easing: 'ease-in', fill: 'forwards' });
+    }
+    syncPieces(rec, { dragged: opts.dragged, land, slowmo: mate });
     renderMarks();
     updateUI(true);
 
     setTimeout(() => {
+      ripple(rec.to);
+      if (mate && els.wrap.animate) {
+        els.wrap.getAnimations().forEach((x) => x.cancel());
+        els.wrap.animate([{ transform: 'scale(1.035)' }, { transform: 'scale(.985)' }, { transform: 'scale(1)' }], { duration: 420, easing: 'cubic-bezier(.3,1.5,.5,1)' });
+      }
+      if (rec.check) {
+        const kp = pieceAt(S.game.kingSq(S.game.turn));
+        const s = kp && kp.el.querySelector('.pc');
+        if (s && !mate) { s.classList.remove('wiggle'); void s.offsetWidth; s.classList.add('wiggle'); s.addEventListener('animationend', () => s.classList.remove('wiggle'), { once: true }); }
+      }
       if (rec.captured) {
         const c = center(rec.captureSq);
         FX.capture(c.x, c.y, c.s, rec.captured[0]);
@@ -469,7 +658,6 @@
       }
     }, land);
 
-    const st = S.game.status();
     if (st.over) { endGame(st, land + 250); return; }
     if (S.mode === 'ai') maybeAI(land + 200);
     else if (S.mode === 'local' && prefs.autoFlip) {
@@ -1079,6 +1267,8 @@
       <div class="stack">
         <div class="label">Board</div>
         <div class="swatches" id="sw">${BOARDS.map(([n, a, b]) => `<button class="swatch ${prefs.board === n ? 'on' : ''}" data-t="${n}" title="${n}"><i style="background:${a}"></i><i style="background:${b}"></i><i style="background:${b}"></i><i style="background:${a}"></i></button>`).join('')}</div>
+        <div class="label">Move highlight <span id="hlVal" style="float:right;color:var(--ink)">${prefs.hl}%</span></div>
+        <input type="range" class="range" id="hlRange" min="0" max="60" step="5" value="${prefs.hl}">
         <div class="label">Animation speed</div>
         <div class="seg" id="spd">${[[0.6, 'Snappy'], [1, 'Normal'], [1.6, 'Cinematic']].map(([v, l]) => `<button data-v="${v}" class="${prefs.speed == v ? 'on' : ''}">${l}</button>`).join('')}</div>
         <div>
@@ -1096,6 +1286,7 @@
         prefs.board = b.dataset.t; savePrefs(); applyPrefs();
         $('sw').querySelectorAll('.swatch').forEach((x) => x.classList.toggle('on', x === b));
       };
+      $('hlRange').oninput = (e) => { prefs.hl = +e.target.value; $('hlVal').textContent = prefs.hl + '%'; savePrefs(); applyPrefs(); };
       $('spd').onclick = (e) => {
         const b = e.target.closest('button'); if (!b) return;
         prefs.speed = +b.dataset.v; savePrefs(); applyPrefs();

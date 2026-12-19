@@ -65,6 +65,13 @@
           ctx.stroke();
           break;
         }
+        case 'streak': { // speed line, shrinks toward its head
+          const len = p.len * (1 - easeOut(t));
+          ctx.globalAlpha = 1 - t;
+          ctx.lineWidth = p.width; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.ux * len, p.y - p.uy * len); ctx.stroke();
+          break;
+        }
         case 'square': {
           ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
           ctx.fillRect(-s / 2, -s / 2, s, s); ctx.restore();
@@ -120,12 +127,18 @@
       burst(x, y, sq, 10, [PAL.accent, PAL.butter], 6, ['dot', 'square']);
     },
 
-    trail(x1, y1, x2, y2, sq) {
+    /** speed lines that chase the moving piece (durMs = move duration) */
+    trail(x1, y1, x2, y2, sq, durMs) {
       if (this.reduced) return;
-      const steps = 7;
-      for (let i = 1; i < steps; i++) {
-        const t = i / steps;
-        add({ type: 'dot', x: x1 + (x2 - x1) * t, y: y1 + (y2 - y1) * t, delay: Math.round(t * 9), life: 16, size: sq * 0.05 * (0.5 + t * 0.5), color: PAL.accent });
+      const dx = x2 - x1, dy = y2 - y1, d = Math.hypot(dx, dy);
+      if (d < sq * 0.9) return;
+      const ux = dx / d, uy = dy / d, frames = Math.max(8, (durMs || 250) / 16.7);
+      const n = Math.min(10, 3 + Math.round(d / sq) * 2);
+      for (let i = 0; i < n; i++) {
+        const t = 0.2 + (i / n) * 0.6, off = rand(-0.32, 0.32) * sq;
+        const x = x1 + dx * t - uy * off, y = y1 + dy * t + ux * off;
+        add({ type: 'streak', x, y, ux, uy, len: rand(0.5, 1.1) * sq, width: rand(1.2, 2.6) * sq / 70,
+          delay: Math.round(t * frames * 0.85), life: 14, color: i % 3 ? 'rgba(255,255,255,.85)' : 'rgba(28,26,23,.35)' });
       }
     },
 
