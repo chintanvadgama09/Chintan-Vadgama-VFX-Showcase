@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="expense" android:enabled="true" android:icon="@drawable/sc_expense"
+        android:shortcutShortLabel="@string/sc_expense">
+        <intent android:action="cvapps.expense.ADD_EXPENSE" android:targetPackage="cvapps.expense" android:targetClass="cvapps.expense.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="income" android:enabled="true" android:icon="@drawable/sc_income"
+        android:shortcutShortLabel="@string/sc_income">
+        <intent android:action="cvapps.expense.ADD_INCOME" android:targetPackage="cvapps.expense" android:targetClass="cvapps.expense.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="ledger" android:enabled="true" android:icon="@drawable/sc_ledger"
+        android:shortcutShortLabel="@string/sc_ledger">
+        <intent android:action="cvapps.expense.LEDGER" android:targetPackage="cvapps.expense" android:targetClass="cvapps.expense.MainActivity" />
+    </shortcut>
+</shortcuts>

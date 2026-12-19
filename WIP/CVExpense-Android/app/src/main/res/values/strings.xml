@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CV Expense</string>
+    <string name="sc_expense">Add expense</string>
+    <string name="sc_income">Add income</string>
+    <string name="sc_ledger">Ledger</string>
+</resources>

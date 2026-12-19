@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sc_expense">ख़र्च जोड़ें</string>
+    <string name="sc_income">आय जोड़ें</string>
+    <string name="sc_ledger">लेन-देन</string>
+</resources>

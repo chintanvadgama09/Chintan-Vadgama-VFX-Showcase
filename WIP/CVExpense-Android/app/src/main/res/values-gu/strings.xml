@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sc_expense">ખર્ચ ઉમેરો</string>
+    <string name="sc_income">આવક ઉમેરો</string>
+    <string name="sc_ledger">વ્યવહારો</string>
+</resources>
