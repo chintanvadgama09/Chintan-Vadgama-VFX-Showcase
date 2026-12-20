@@ -1,6 +1,6 @@
 # ♞ Chess Arena
 
-A 2D chess game for the browser. Play a friend on the same Wi-Fi or anywhere on the internet, or pass one device back and forth.
+A chess game for the browser, with a clean 2D board and a silly 3D one. Play a friend on the same Wi-Fi or anywhere on the internet, or pass one device back and forth.
 It is all static files (HTML/CSS/JS), so it runs on GitHub Pages with no build step and no server.
 
 ## Play modes
@@ -13,6 +13,19 @@ It is all static files (HTML/CSS/JS), so it runs on GitHub Pages with no build s
 | **Offline pairing** | No internet or broker. The host copies a code to the friend, and the friend sends a reply code back. Both devices must be on the same network. |
 
 If a connection drops, both sides reconnect by themselves and the game carries on. After a refresh, the game comes back on its own. After closing the page or leaving by mistake, either player (host or guest) can use **Rejoin** in the menu on the same device for up to 6 hours. The guest can also type the room code again on any device.
+
+## 3D mode
+Switch any time with the **2D / 3D** buttons next to the game status, or press **V**. It only changes your own screen, so one player can use 3D while the other plays in 2D.
+
+- Every piece has a face: they watch the action, blink, get nervous when you could take them, gossip, sneeze, and fall asleep if nobody moves for a while.
+- Each piece moves its own way: pawns hop, knights somersault, bishops ice-skate, rooks drive like trucks, queens pirouette and kings waddle.
+- 12 capture gags. Pawn: bonk into the sky. Knight: pancake. Bishop: one clean slice (they are fruit inside). Rook: turns into a cannon. Queen: laser eyes. King: slaps the victim into the camera. Any piece: trapdoor, UFO, 1000 kg weight, boxing glove, rocket, balloon. The gag is picked from the move itself, so two players in 3D see the same one.
+- Special scenes for castling, promotion, check, checkmate, resigning, running out of time and draws.
+- Drag an empty part of the board to turn the camera, pinch or scroll to zoom, **Reset view** to go back.
+- Settings: Toy, Wood, Metal or Jelly pieces, faces on/off, silly moves on/off, moving camera on/off. "Reduce effects" gives short, plain animations.
+- A new move never waits for an animation: the current one is fast-forwarded. With a timer running, gags are also shorter.
+
+The models (`models3d.js`), board (`view3d.js`) and gags (`gags3d.js`) are all code, with no model files. Drawing uses [Three.js](https://threejs.org) r160 (free, MIT licence), loaded from a public CDN the first time 3D is opened and checked against a fixed fingerprint. 2D does not need it.
 
 ## Features
 - Full chess rules: castling, en passant, promotion picker, check, checkmate, stalemate, 50-move rule, threefold repetition, insufficient material. The move generator passes the standard perft test positions.

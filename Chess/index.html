@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Chess Arena</title>
-  <meta name="description" content="2D chess you can play against the computer, a friend on the same Wi-Fi, or on one device.">
+  <meta name="description" content="2D and 3D chess you can play against the computer, a friend on the same Wi-Fi, or on one device.">
   <meta name="theme-color" content="#F2EEE6">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%231C1A17'/%3E%3Cpath fill='%23F2EEE6' transform='translate(12 10) scale(.78)' d='M35 80 C32 67 35 57 44 50 L31 55.5 C24.5 58 18.5 53.5 20.5 47 L36 24 C40 18 46 14 54 13 L58.5 4.5 L64.5 14 C75.5 20.5 80.5 34 79 50 C78 63 74.5 72 72.5 80 Z M21 84 h58 v8 h-58 Z'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=9">
+  <link rel="stylesheet" href="css/style.css?v=21">
 </head>
 <body>
   <!-- piece shading + motion-blur filters (filled in by app.js) -->
@@ -45,9 +45,12 @@
         <div id="board" class="board">
           <div id="squares"></div>
           <div id="pieces"></div>
+          <div id="board3d"></div>
           <div id="emojiLayer"></div>
           <div id="promo" class="promo hidden"></div>
+          <div id="load3" class="load3 hidden"><i></i><span>Setting up the 3D board</span></div>
         </div>
+        <button id="btnCam" class="cam-reset hidden" title="Put the camera back"><i class="ico" data-i="refresh"></i><span>Reset view</span></button>
       </div>
       <div id="reviewBar" class="review-bar hidden">
         <button class="rv" data-step="-1" title="Previous move"><i class="ico" data-i="prev"></i></button>
@@ -60,7 +63,10 @@
 
     <aside class="panel">
       <div class="card status-card">
-        <div class="eyebrow" id="modeChip">Pass &amp; play</div>
+        <div class="status-top">
+          <div class="eyebrow" id="modeChip">Pass &amp; play</div>
+          <div class="view-seg" id="viewSeg" title="Switch between the flat and the 3D board (V). Only your screen changes."><button data-v="2d">2D</button><button data-v="3d">3D</button></div>
+        </div>
         <div id="statusText" class="status-text">White to move</div>
         <div id="statusSub" class="status-sub"></div>
       </div>
@@ -96,13 +102,16 @@
   <div id="toasts"></div>
   <div id="modal" class="modal-backdrop hidden"><div class="modal" id="modalBox"></div></div>
 
-  <script src="js/chess.js?v=9"></script>
-  <script src="js/engine.js?v=9"></script>
-  <script src="js/pieces.js?v=9"></script>
-  <script src="js/icons.js?v=9"></script>
-  <script src="js/fx.js?v=9"></script>
-  <script src="js/relay.js?v=9"></script>
-  <script src="js/net.js?v=9"></script>
-  <script src="js/app.js?v=9"></script>
+  <script src="js/chess.js?v=21"></script>
+  <script src="js/engine.js?v=21"></script>
+  <script src="js/pieces.js?v=21"></script>
+  <script src="js/icons.js?v=21"></script>
+  <script src="js/fx.js?v=21"></script>
+  <script src="js/relay.js?v=21"></script>
+  <script src="js/net.js?v=21"></script>
+  <script src="js/models3d.js?v=21"></script>
+  <script src="js/gags3d.js?v=21"></script>
+  <script src="js/view3d.js?v=21"></script>
+  <script src="js/app.js?v=21"></script>
 </body>
 </html>

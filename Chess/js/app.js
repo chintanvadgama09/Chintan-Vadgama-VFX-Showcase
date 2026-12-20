@@ -6,6 +6,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const I = (n, c) => Icons.get(n, c);
+  const V3 = window.View3D;
   const COLOR_NAME = { w: 'White', b: 'Black' };
   const EMOJIS = ['👍', '🔥', '😮', '😂', '😢', '🤝'];
   const LEVELS = {
@@ -26,7 +27,8 @@
   };
 
   /* ---------------- preferences ---------------- */
-  const DEFAULT_PREFS = { name: '', mode: 'light', board: 'classic', sound: true, autoFlip: false, coords: true, hints: true, reduceFx: false, speed: 1, aiLevel: 2, aiSide: 'w', hl: 10, time: '' };
+  const DEFAULT_PREFS = { name: '', mode: 'light', board: 'classic', sound: true, autoFlip: false, coords: true, hints: true, reduceFx: false, speed: 1, aiLevel: 2, aiSide: 'w', hl: 10, time: '',
+    view: '2d', finish: 'toy', faces: true, gags: true, cine: true };
   let prefs = { ...DEFAULT_PREFS };
   try { prefs = { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem('chessArena.prefs2') || '{}') }; } catch (e) { /* storage blocked */ }
   if (!BOARDS.some((b) => b[0] === prefs.board)) prefs.board = 'classic';
@@ -44,6 +46,12 @@
     $('btnMode').innerHTML = I(prefs.mode === 'dark' ? 'sun' : 'moon');
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.content = prefs.mode === 'dark' ? '#121110' : '#F2EEE6';
+    config3D();
+  }
+  /* 3D only changes how this screen looks, so the other player never needs to know */
+  function config3D() {
+    V3.config({ speed: prefs.speed, finish: prefs.finish, faces: prefs.faces, gags: prefs.gags, cine: prefs.cine, reduced: prefs.reduceFx, coords: prefs.coords,
+      hl: Math.max(0, Math.min(60, +prefs.hl || 0)) / 100, dark: prefs.mode === 'dark', clock: !!S.clock });
   }
   const myName = () => (prefs.name || '').trim() || 'Player';
 
@@ -138,12 +146,13 @@
       clearHint();
       sqEls[res.from].classList.add('hint');
       sqEls[res.to].classList.add('hint');
+      if (V3.on) V3.hint(res.from, res.to);
       Sound.pop();
       hintTimer = setTimeout(clearHint, 3000);
     });
   }
   let hintTimer = 0;
-  function clearHint() { clearTimeout(hintTimer); sqEls.forEach((s) => s.classList.remove('hint')); }
+  function clearHint() { clearTimeout(hintTimer); sqEls.forEach((s) => s.classList.remove('hint')); if (V3.on) V3.hint(); }
 
   /* ================= BOARD RENDERING ================= */
   const sqEls = [];
@@ -346,6 +355,12 @@
   /** Bring piece elements in line with the game board, animating the difference. */
   function syncPieces(hint, opts = {}) {
     const board = shown().board;
+    if (V3.on) { // 3D does the acting; the flat pieces underneath just keep up
+      if (hint && !opts.instant) V3.play(hint, { board, captured: takenList(), flipped: S.flipped, dragged: opts.dragged, ply: shown().history.length });
+      else V3.sync(board, takenList(), { flipped: S.flipped, instant: opts.instant, intro: opts.intro });
+      opts = { instant: true };
+      hint = null;
+    }
     const land = opts.land || 0;
     const taken = new Set(), next = [];
     let rest = [];
@@ -412,10 +427,13 @@
     pieces = next;
   }
 
+  const takenList = () => shown().history.filter((h) => h.captured).map((h) => h.captured);
+
   function rebuildBoard(intro) {
     pieces.forEach((p) => p.el.remove());
     pieces = [];
     buildSquares(intro);
+    if (V3.on) config3D();
     syncPieces(null, { intro, instant: !intro });
     renderMarks();
   }
@@ -443,6 +461,7 @@
         sqEls[mv.to].insertAdjacentHTML('beforeend', `<div class="mark ${mv.captured ? 'ring' : 'dot'}" style="--d:${d}ms"></div>`);
       }
     }
+    if (V3.on) V3.marks({ last: last || null, check: checkSq, sel: S.sel, legal: S.sel >= 0 && prefs.hints ? S.legal : [] });
   }
 
   /* ================= FLIP ================= */
@@ -451,7 +470,8 @@
     layoutSquares();
     pieces.forEach((p) => placeEl(p, true));
     renderMarks();
-    if (animate && els.wrap.animate && !prefs.reduceFx) {
+    if (V3.on) V3.flip(S.flipped);
+    else if (animate && els.wrap.animate && !prefs.reduceFx) {
       els.wrap.animate([
         { transform: 'rotate(-180deg) scale(1)' },
         { transform: 'rotate(-90deg) scale(.88)' },
@@ -485,6 +505,7 @@
   }
 
   function sqFromPoint(x, y) {
+    if (V3.on) return V3.pick(x, y, S.legal.map((m) => m.to), S.sel >= 0 && !drag ? S.game.turn : null);
     const r = els.board.getBoundingClientRect();
     let c = Math.floor(((x - r.left) / r.width) * 8), rr = Math.floor(((y - r.top) / r.height) * 8);
     if (c < 0 || c > 7 || rr < 0 || rr > 7) return -1;
@@ -501,11 +522,16 @@
   }
 
   els.board.addEventListener('pointerdown', (e) => {
-    if (e.button > 0 || S.promoting || e.target.closest('#promo')) return;
+    if (S.promoting || e.target.closest('#promo')) return;
+    if (V3.on && V3.pointerDown(e)) { endDrag(e, true); return; } // second finger or right button: move the camera
+    if (e.button > 0) return;
     Sound.init();
-    if (S.view) { setView(Infinity); return; } // touching the board returns to the live game
+    if (S.view) { // touching the board returns to the live game
+      if (V3.on) V3.orbitStart(e, () => setView(Infinity)); else setView(Infinity);
+      return;
+    }
     const sq = sqFromPoint(e.clientX, e.clientY);
-    if (sq < 0) return;
+    if (sq < 0) { if (V3.on) V3.orbitStart(e, () => clearSelection()); return; }
     if (S.sel >= 0 && S.legal.some((m) => m.to === sq)) { tryMove(S.sel, sq); return; }
     const p = S.game.board[sq];
     if (p && canMove(p[0])) {
@@ -516,16 +542,19 @@
         drag = { sq, pc, x0: e.clientX, y0: e.clientY, active: false, again };
         try { els.board.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       }
-    } else {
-      const me = humanColor();
-      if (p && me && !S.over) {
-        if (S.mode === 'ai' && S.thinking) nudge('The computer is thinking');
-        else if (p[0] === me && S.game.turn !== me && (S.mode !== 'online' || S.started)) nudge('Wait for your opponent’s move');
-        else if (p[0] !== me && (S.mode !== 'online' || S.started)) nudge(`You play ${COLOR_NAME[me]}`);
-      }
-      clearSelection();
-    }
+    } else if (V3.on) V3.orbitStart(e, () => tapNothing(p)); // dragging from here turns the camera
+    else tapNothing(p);
   });
+  function tapNothing(p) {
+    const me = humanColor();
+    if (p && me && !S.over) {
+      if (S.mode === 'online' && S.started && !S.connected) nudge('Your opponent is away. You can move once they are back');
+      else if (S.mode === 'ai' && S.thinking) nudge('The computer is thinking');
+      else if (p[0] === me && S.game.turn !== me && (S.mode !== 'online' || S.started)) nudge('Wait for your opponent’s move');
+      else if (p[0] !== me && (S.mode !== 'online' || S.started)) nudge(`You play ${COLOR_NAME[me]}`);
+    }
+    clearSelection();
+  }
 
   let hoverPiece = null;
   function setHoverPiece(p) {
@@ -539,7 +568,9 @@
   els.board.addEventListener('pointermove', (e) => {
     if (!drag) {
       if (e.pointerType !== 'mouse') return;
+      if (V3.on && e.buttons) return; // turning the camera
       const sq = sqFromPoint(e.clientX, e.clientY), code = sq >= 0 ? S.game.board[sq] : null;
+      if (V3.on) { const own = code && canMove(code[0]) && sq !== S.sel; V3.hover(own ? sq : -1); els.board.style.cursor = own ? 'grab' : ''; return; }
       setHoverPiece(code && canMove(code[0]) && sq !== S.sel ? pieceAt(sq) || null : null);
       return;
     }
@@ -547,6 +578,12 @@
     if (!drag.active) { stopAnim(drag.pc); setHoverPiece(null); drag.lx = e.clientX; drag.tilt = 0; }
     drag.active = true;
     els.board.style.cursor = 'grabbing';
+    if (V3.on) {
+      V3.drag(drag.sq, e.clientX, e.clientY);
+      const t3 = sqFromPoint(e.clientX, e.clientY);
+      V3.target(S.legal.some((m) => m.to === t3) ? t3 : -1);
+      return;
+    }
     const r = els.board.getBoundingClientRect(), size = r.width / 8;
     const c = (e.clientX - r.left) / size - 0.5, rr = (e.clientY - r.top) / size - 0.5;
     drag.pc.el.classList.add('dragging');
@@ -564,12 +601,22 @@
     const t = sqFromPoint(e.clientX, e.clientY);
     setHover(S.legal.some((m) => m.to === t) ? t : -1);
   });
-  els.board.addEventListener('pointerleave', () => { if (!drag) setHoverPiece(null); });
+  els.board.addEventListener('pointerleave', () => { if (!drag) setHoverPiece(null); if (V3.on) V3.hover(-1); });
 
+  const d3Target = (e, cancel) => (cancel ? -1 : sqFromPoint(e.clientX, e.clientY));
   function endDrag(e, cancel) {
     if (!drag) return;
+    const t0 = V3.on && d3Target(e, cancel);
     const d = drag; drag = null;
     clearTimeout(d.tt);
+    if (V3.on) {
+      els.board.style.cursor = '';
+      V3.target(-1);
+      if (d.active && t0 >= 0 && t0 !== d.sq && S.legal.some((m) => m.to === t0)) tryMove(d.sq, t0, { dragged: true });
+      else if (d.active) V3.putBack(d.sq);
+      else if (d.again) clearSelection();
+      return;
+    }
     els.board.style.cursor = '';
     setHover(-1);
     if (d.active) {
@@ -599,6 +646,8 @@
 
   function askPromotion(from, to, color, opts) {
     S.promoting = true;
+    S.promoFrom = from;
+    if (V3.on) V3.hold(from, to);
     const pc = pieceAt(from);
     if (pc) {
       pc.el.classList.remove('dragging');
@@ -616,7 +665,7 @@
       els.promo.classList.add('hidden');
       S.promoting = false;
       if (b) tryMove(from, to, Object.assign({}, opts, { promo: b.dataset.t, dragged: true }));
-      else if (pc) { placeEl(pc); clearSelection(); }
+      else if (pc) { if (V3.on) V3.putBack(from); placeEl(pc); clearSelection(); }
     };
   }
 
@@ -624,6 +673,7 @@
     if (!S.promoting) return;
     S.promoting = false;
     els.promo.classList.add('hidden');
+    if (V3.on) V3.putBack(S.promoFrom);
     pieces.forEach((p) => { p.dragFrac = null; placeEl(p, true); });
   }
 
@@ -641,6 +691,15 @@
       }
       S.view = null;
       syncPieces(null, { instant: true });
+    }
+    if (V3.on) {
+      syncPieces(rec, { dragged: opts.dragged });
+      renderMarks();
+      updateUI(true);
+      if (st.over) endGame(st);
+      else if (S.mode === 'ai') maybeAI(Math.min(V3.estimate(rec), S.clock ? Math.max(300, S.clock.left[S.game.turn] / 40) : 1e9));
+      else if (S.mode === 'local' && prefs.autoFlip) V3.idle().then(() => setTimeout(() => { if (!S.over && (S.flipped ? 'b' : 'w') !== S.game.turn) flip(true); }, ms(250)));
+      return;
     }
     const da = disp(rec.from), db = disp(rec.to);
     const land = moveDur(opts.dragged ? 0.3 : Math.hypot(db.c - da.c, db.r - da.r), opts.dragged, mate);
@@ -729,8 +788,9 @@
     if (!S.view && S.over && S.over.winner) {
       const k = pieceAt(S.game.kingSq(other(S.over.winner)));
       if (k) k.el.classList.add('toppled');
+      if (V3.on) V3.lay(S.game.kingSq(other(S.over.winner)));
     }
-    Sound.move();
+    if (!V3.on) Sound.move();
     renderMarks();
     updateUI();
   }
@@ -888,9 +948,21 @@
     if (S.view) { S.view = null; syncPieces(null, { instant: true }); }
     clearSelection();
     updateUI(true);
+    const party = () => {
+      if (!res.winner) { FX.confetti([FX.PAL.mint, FX.PAL.sky, FX.PAL.cream, FX.PAL.ink]); Sound.draw(); return; }
+      const me = humanColor();
+      if (!me || res.winner === me) { FX.confetti(); FX.pops(); Sound.win(); } else Sound.lose();
+    };
+    if (V3.on) { // the closing scene plays first, then the result
+      V3.finale(res).then(() => {
+        if (S.over !== res) return;
+        party();
+        setTimeout(() => { if (S.over === res) showGameOver(res); }, 1500);
+      });
+      return;
+    }
     setTimeout(() => {
       if (S.over !== res) return;
-      const me = humanColor();
       if (res.winner) {
         const loser = other(res.winner);
         const kSq = S.game.kingSq(loser), kp = pieceAt(kSq), wk = pieceAt(S.game.kingSq(res.winner));
@@ -898,12 +970,8 @@
         if (wk) wk.el.classList.add('victor');
         const c = center(kSq);
         if (res.reason === 'checkmate') { FX.explosion(c.x, c.y, c.s, loser); shake(true); }
-        const iWon = !me || res.winner === me;
-        if (iWon) { FX.confetti(); FX.pops(); Sound.win(); } else Sound.lose();
-      } else {
-        FX.confetti([FX.PAL.mint, FX.PAL.sky, FX.PAL.cream, FX.PAL.ink]);
-        Sound.draw();
       }
+      party();
       setTimeout(() => { if (S.over === res) showGameOver(res); }, res.winner ? 1300 : 650);
     }, delay);
   }
@@ -1518,6 +1586,14 @@
           ${tog('tFlip', 'Auto-flip board in pass &amp; play', prefs.autoFlip)}
           ${tog('tFx', 'Reduce effects', prefs.reduceFx)}
         </div>
+        <div class="label">3D pieces</div>
+        <div class="seg" id="fin">${[['toy', 'Toy'], ['wood', 'Wood'], ['metal', 'Metal'], ['jelly', 'Jelly']].map(([v, l]) => `<button data-v="${v}" class="${prefs.finish === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <div>
+          ${tog('tView', 'Show the board in 3D', prefs.view === '3d')}
+          ${tog('tFaces', 'Faces on the pieces', prefs.faces)}
+          ${tog('tGags', 'Silly moves and captures', prefs.gags)}
+          ${tog('tCine', 'Camera follows the action', prefs.cine)}
+        </div>
         <button class="btn dark" data-close>Done</button>
       </div>`, () => {
       $('sw').onclick = (e) => {
@@ -1538,6 +1614,15 @@
       bindT('tCoords', (v) => { prefs.coords = v; });
       bindT('tFlip', (v) => { prefs.autoFlip = v; });
       bindT('tFx', (v) => { prefs.reduceFx = v; });
+      $('tView').onchange = (e) => set3D(e.target.checked);
+      bindT('tFaces', (v) => { prefs.faces = v; });
+      bindT('tGags', (v) => { prefs.gags = v; });
+      bindT('tCine', (v) => { prefs.cine = v; });
+      $('fin').onclick = (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        prefs.finish = b.dataset.v; savePrefs(); applyPrefs();
+        $('fin').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+      };
     }, { narrow: true });
   }
 
@@ -1899,6 +1984,7 @@
   }
 
   function showEmoji(e, mine) {
+    if (V3.on) { Sound.pop(); V3.emote(mine ? S.my : other(S.my), e); return; }
     const s = document.createElement('div');
     s.className = 'float-emoji';
     s.textContent = e;
@@ -1909,6 +1995,55 @@
     Sound.pop();
     setTimeout(() => s.remove(), 2100);
   }
+
+  /* ================= 2D / 3D SWITCH ================= */
+  let loading3D = false;
+  const paintSwitch = () => $('viewSeg').querySelectorAll('button').forEach((b) => { b.classList.toggle('on', b.dataset.v === prefs.view); b.setAttribute('aria-pressed', b.dataset.v === prefs.view); });
+  async function set3D(on) {
+    prefs.view = on ? '3d' : '2d';
+    savePrefs();
+    paintSwitch();
+    if (!on) {
+      if (!V3.on) return;
+      endDrag(null, true); cancelPromotion();
+      V3.stop();
+      document.body.classList.remove('d3');
+      $('btnCam').classList.add('hidden');
+      els.board.style.cursor = '';
+      layoutSquares();
+      pieces.forEach((p) => placeEl(p, true));
+      renderMarks();
+      return;
+    }
+    if (V3.on || loading3D) return;
+    loading3D = true;
+    $('load3').classList.remove('hidden');
+    try {
+      await V3.load();
+      await new Promise((r) => setTimeout(r, 40)); // let the loading message appear before the heavy part
+      if (prefs.view !== '3d') return;
+      endDrag(null, true); cancelPromotion(); clearSelection(true);
+      config3D();
+      document.body.classList.add('d3'); // first, so the canvas knows its size
+      V3.start($('board3d'));
+      V3.sync(shown().board, takenList(), { flipped: S.flipped, intro: true });
+      renderMarks();
+      if (!S.view && S.over && S.over.winner) V3.lay(S.game.kingSq(other(S.over.winner)));
+    } catch (err) {
+      console.error(err);
+      toast(esc(err.message || '3D could not start.'), { timeout: 5000 });
+      V3.stop();
+      document.body.classList.remove('d3');
+      prefs.view = '2d'; savePrefs(); paintSwitch();
+    } finally {
+      loading3D = false;
+      $('load3').classList.add('hidden');
+    }
+  }
+  V3.onCamera = (moved) => $('btnCam').classList.toggle('hidden', !moved);
+  V3.onLost = () => { toast('The graphics card dropped the 3D view, so this is 2D again.', { timeout: 5000 }); set3D(false); };
+  $('viewSeg').onclick = (e) => { const b = e.target.closest('button'); if (b && b.dataset.v !== prefs.view) { Sound.pop(); set3D(b.dataset.v === '3d'); } };
+  $('btnCam').onclick = () => V3.resetCamera();
 
   /* ================= WIRING ================= */
   Icons.hydrate();
@@ -1945,6 +2080,7 @@
     if (e.target.closest('input, textarea')) return;
     if (e.key === 'Escape') { if (!els.modal.classList.contains('hidden') && !modalLocked) closeModal(); else clearSelection(); }
     if (e.key === 'f' || e.key === 'F') flip(true);
+    if ((e.key === 'v' || e.key === 'V') && !e.ctrlKey && !e.metaKey) set3D(prefs.view !== '3d');
     if (!els.modal.classList.contains('hidden')) return;
     if (e.key === 'ArrowLeft') { e.preventDefault(); stepView(-1); }
     if (e.key === 'ArrowRight') { e.preventDefault(); stepView(1); }
@@ -1960,6 +2096,8 @@
   applyPrefs();
   rebuildBoard(true);
   updateUI();
+  paintSwitch();
+  if (prefs.view === '3d') set3D(true);
   const lastRoom = readRoom('sessionStorage');
   const joinCode = new URLSearchParams(location.search).get('join');
   if (joinCode) {
