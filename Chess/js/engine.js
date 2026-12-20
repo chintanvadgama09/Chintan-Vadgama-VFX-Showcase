@@ -305,7 +305,8 @@ function ChessEngineModule(scope) {
     const pos = new Pos(input);
     const start = Date.now();
     nodes = 0; killers = []; history = new Int32Array(120 * 120);
-    deadline = start + lv.time;
+    const limit = Math.min(lv.time, input.maxTime || Infinity); // play faster when the clock is low
+    deadline = start + limit;
     let rootMoves = [];
     for (const m of pos.gen(false)) { const ok = pos.make(m); pos.unmake(); if (ok) rootMoves.push({ m, score: 0 }); }
     if (!rootMoves.length) return null;
@@ -321,7 +322,7 @@ function ChessEngineModule(scope) {
         while (pos.hist.length) pos.unmake();
         break;
       }
-      if (Date.now() - start > lv.time * 0.45) break;
+      if (Date.now() - start > limit * 0.45) break;
     }
     let pick = completed[0];
     if (lv.noise > 0) {

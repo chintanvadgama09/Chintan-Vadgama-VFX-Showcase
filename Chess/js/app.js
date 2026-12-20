@@ -26,7 +26,7 @@
   };
 
   /* ---------------- preferences ---------------- */
-  const DEFAULT_PREFS = { name: '', mode: 'light', board: 'classic', sound: true, autoFlip: false, coords: true, hints: true, reduceFx: false, speed: 1, aiLevel: 2, aiSide: 'w', hl: 10 };
+  const DEFAULT_PREFS = { name: '', mode: 'light', board: 'classic', sound: true, autoFlip: false, coords: true, hints: true, reduceFx: false, speed: 1, aiLevel: 2, aiSide: 'w', hl: 10, time: '' };
   let prefs = { ...DEFAULT_PREFS };
   try { prefs = { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem('chessArena.prefs2') || '{}') }; } catch (e) { /* storage blocked */ }
   if (!BOARDS.some((b) => b[0] === prefs.board)) prefs.board = 'classic';
@@ -65,7 +65,12 @@
     hostColorPref: 'w',
     rematchAsked: false,
     renderedMoves: 0,
+    view: null,             // looking back: { n: plies shown, game }
+    tc: '', clock: null,    // time control such as '5+0', and the running clock
+    guestId: null, rejoin: 0,
   };
+  /** the position on screen: the live game, or an older one while looking back */
+  const shown = () => (S.view ? S.view.game : S.game);
   const ms = (t) => t * prefs.speed;
   const humanColor = () => (S.mode === 'online' ? S.my : S.mode === 'ai' ? other(S.ai.color) : null);
 
@@ -97,7 +102,8 @@
       w.postMessage({ id, input });
     } else setTimeout(() => cb(ChessAI.think(input)), 30);
   }
-  const engineInput = (level) => ({ board: S.game.board.slice(), turn: S.game.turn, castle: { ...S.game.castle }, ep: S.game.ep, level });
+  const aiBudget = () => (S.clock ? Math.max(60, S.clock.left[S.game.turn] / 25 + S.clock.inc / 2) : 1e9);
+  const engineInput = (level) => ({ maxTime: aiBudget(), board: S.game.board.slice(), turn: S.game.turn, castle: { ...S.game.castle }, ep: S.game.ep, level });
 
   function maybeAI(delay) {
     if (S.mode !== 'ai' || S.over || S.game.turn !== S.ai.color) return;
@@ -108,19 +114,19 @@
       if (id !== S.searchId) return;
       runEngine(engineInput(S.ai.level), (res) => {
         if (id !== S.searchId || S.mode !== 'ai' || S.over) return;
-        const wait = Math.max(0, 500 - (Date.now() - t0));
+        const wait = Math.max(0, Math.min(500, aiBudget()) - (Date.now() - t0));
         setTimeout(() => {
           if (id !== S.searchId) return;
           S.thinking = false;
           const rec = res && S.game.move(res.from, res.to, res.promo);
-          if (rec) afterMove(rec, { remote: true }); else updateUI();
+          if (rec) { pressClock(rec.color); afterMove(rec, { remote: true }); } else updateUI();
         }, wait);
       });
     }, delay || 0);
   }
 
   function hint() {
-    if (S.over || S.mode === 'online' || S.thinking || S.hinting || S.promoting) return;
+    if (S.over || S.view || S.mode === 'online' || S.thinking || S.hinting || S.promoting) return;
     if (S.mode === 'ai' && S.game.turn === S.ai.color) return;
     S.hinting = true;
     $('btnHint').disabled = true;
@@ -128,7 +134,7 @@
     runEngine(engineInput(4), (res) => {
       S.hinting = false;
       updateUI();
-      if (!res || S.game.history.length !== ply) return;
+      if (!res || S.view || S.game.history.length !== ply) return;
       clearHint();
       sqEls[res.from].classList.add('hint');
       sqEls[res.to].classList.add('hint');
@@ -339,7 +345,7 @@
 
   /** Bring piece elements in line with the game board, animating the difference. */
   function syncPieces(hint, opts = {}) {
-    const board = S.game.board;
+    const board = shown().board;
     const land = opts.land || 0;
     const taken = new Set(), next = [];
     let rest = [];
@@ -420,8 +426,8 @@
   }
 
   function renderMarks() {
-    const last = S.game.history[S.game.history.length - 1];
-    const checkSq = S.game.inCheck() ? S.game.kingSq(S.game.turn) : -1;
+    const g = shown(), last = g.history[g.history.length - 1];
+    const checkSq = g.inCheck() ? g.kingSq(g.turn) : -1;
     sqEls.forEach((el, i) => {
       el.classList.toggle('last', !!last && (i === last.from || i === last.to));
       el.classList.toggle('sel', i === S.sel);
@@ -457,7 +463,7 @@
 
   /* ================= SELECTION & INPUT ================= */
   function canMove(color) {
-    if (S.over || S.promoting) return false;
+    if (S.over || S.promoting || S.view) return false;
     if (S.mode === 'local') return color === S.game.turn;
     if (S.mode === 'ai') return !S.thinking && color === S.game.turn && color !== S.ai.color;
     return S.connected && S.started && color === S.my && S.game.turn === S.my;
@@ -497,6 +503,7 @@
   els.board.addEventListener('pointerdown', (e) => {
     if (e.button > 0 || S.promoting || e.target.closest('#promo')) return;
     Sound.init();
+    if (S.view) { setView(Infinity); return; } // touching the board returns to the live game
     const sq = sqFromPoint(e.clientX, e.clientY);
     if (sq < 0) return;
     if (S.sel >= 0 && S.legal.some((m) => m.to === sq)) { tryMove(S.sel, sq); return; }
@@ -585,7 +592,8 @@
     if (m.promo && !opts.promo) { askPromotion(from, to, m.piece[0], opts); return; }
     const rec = S.game.move(from, to, opts.promo);
     if (!rec) return;
-    if (S.mode === 'online') send({ t: 'move', uci: rec.uci, n: S.game.history.length });
+    pressClock(rec.color);
+    if (S.mode === 'online') send({ t: 'move', uci: rec.uci, n: S.game.history.length, left: S.clock ? Math.round(S.clock.left[rec.color]) : undefined });
     afterMove(rec, opts);
   }
 
@@ -612,11 +620,28 @@
     };
   }
 
+  function cancelPromotion() {
+    if (!S.promoting) return;
+    S.promoting = false;
+    els.promo.classList.add('hidden');
+    pieces.forEach((p) => { p.dragFrac = null; placeEl(p, true); });
+  }
+
   function afterMove(rec, opts = {}) {
     clearSelection(true);
     clearHint();
     const st = S.game.status();
     const mate = st.over && st.reason === 'checkmate';
+    if (S.view) {
+      if (!st.over) { // you are looking back: leave your view alone and just report the move
+        updateUI(true);
+        Sound.move();
+        toast(`${esc(S.names[rec.color])} played ${esc(rec.san)}`, { timeout: 6000, actions: [{ label: 'Back to game', cls: 'primary', fn: () => setView(Infinity) }] });
+        return;
+      }
+      S.view = null;
+      syncPieces(null, { instant: true });
+    }
     const da = disp(rec.from), db = disp(rec.to);
     const land = moveDur(opts.dragged ? 0.3 : Math.hypot(db.c - da.c, db.r - da.r), opts.dragged, mate);
     const a = center(rec.from), b = center(rec.to);
@@ -682,13 +707,126 @@
     return false;
   }
 
+  /* ---------------- look back (only on this screen, the game is not touched) ---------------- */
+  function setView(n) {
+    const h = S.game.history, from = S.view ? S.view.n : h.length;
+    n = Math.max(0, Math.min(h.length, n));
+    if (S.promoting || n === from) return;
+    clearSelection(true);
+    clearHint();
+    setHoverPiece(null);
+    if (n === h.length) S.view = null;
+    else {
+      const g = new Game();
+      for (let i = 0; i < n; i++) g.moveUci(h[i].uci);
+      S.view = { n, game: g };
+    }
+    pieces.forEach((p) => p.el.classList.remove('toppled', 'victor'));
+    const rec = n === from + 1 ? h[from] : null; // one step forward plays like the real move
+    let land = 0;
+    if (rec) { const a = disp(rec.from), b = disp(rec.to); land = moveDur(Math.hypot(b.c - a.c, b.r - a.r)); }
+    syncPieces(rec, { land });
+    if (!S.view && S.over && S.over.winner) {
+      const k = pieceAt(S.game.kingSq(other(S.over.winner)));
+      if (k) k.el.classList.add('toppled');
+    }
+    Sound.move();
+    renderMarks();
+    updateUI();
+  }
+  const stepView = (d) => setView((S.view ? S.view.n : S.game.history.length) + d);
+
+  /* ================= CLOCK ================= */
+  const TIMES = ['', '1+0', '3+0', '3+2', '5+0', '10+0', '15+10', '30+0'];
+  function parseTc(tc) {
+    const m = /^(\d{1,3})\+(\d{1,2})$/.exec(String(tc || ''));
+    return m && +m[1] >= 1 && +m[1] <= 180 ? { base: m[1] * 60000, inc: m[2] * 1000 } : null;
+  }
+  const tcText = (tc) => { const p = parseTc(tc); return p ? `${p.base / 60000} min${p.inc ? ` +${p.inc / 1000}s` : ''}` : ''; };
+  function makeClock(tc, left) {
+    const p = parseTc(tc);
+    if (!p) return null;
+    const t = (c) => { const v = left ? +left[c] : p.base; return Number.isFinite(v) ? Math.max(0, Math.min(864e5, v)) : p.base; };
+    const l = { w: t('w'), b: t('b') };
+    return { tc, base: p.base, inc: p.inc, left: l, mark: { ...l }, log: [], run: null, at: 0, warned: {} };
+  }
+  function settleClock() {
+    const c = S.clock;
+    if (c && c.run) { const now = Date.now(); c.left[c.run] -= now - c.at; c.at = now; }
+  }
+  /** decide whose clock should be ticking right now (called from updateUI) */
+  function syncClock() {
+    const c = S.clock;
+    if (!c) return;
+    settleClock();
+    // each side's first move is free, and online both players have to be connected
+    const go = !S.over && S.game.history.length >= 2 && (S.mode !== 'online' || (S.connected && S.started));
+    c.run = go ? S.game.turn : null;
+    c.at = Date.now();
+  }
+  /** `color` just moved. Online, the mover's own device says how much time it has left. */
+  function pressClock(color, reported) {
+    const c = S.clock;
+    if (!c) return;
+    settleClock();
+    if (Number.isFinite(reported)) c.left[color] = Math.max(0, Math.min(864e5, reported));
+    else if (c.run === color) c.left[color] = Math.max(0, c.left[color]) + c.inc;
+    c.run = null;
+    c.log[S.game.history.length - 1] = c.mark;
+    c.mark = { ...c.left };
+  }
+  const clockState = () => { if (!S.clock) return null; settleClock(); return { tc: S.clock.tc, left: { w: Math.round(S.clock.left.w), b: Math.round(S.clock.left.b) } }; };
+  function fmtClock(t) {
+    t = Math.max(0, t);
+    if (t < 20000) return (Math.floor(t / 100) / 10).toFixed(1);
+    const s = Math.ceil(t / 1000);
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
+  function paintClocks() {
+    const c = S.clock;
+    if (!c) return;
+    document.querySelectorAll('.clock').forEach((el) => {
+      const k = el.dataset.c, text = fmtClock(c.left[k]);
+      if (el.textContent !== text) el.textContent = text;
+      el.classList.toggle('run', c.run === k);
+      el.classList.toggle('low', c.left[k] < 20000);
+    });
+  }
+  function flagFall(loser) {
+    if (S.over) return;
+    if (S.clock) { settleClock(); S.clock.left[loser] = 0; }
+    const w = other(loser);
+    const canMate = S.game.board.some((p) => p && p[0] === w && p[1] !== 'k'); // a bare king cannot win on time
+    endGame(canMate ? { over: true, winner: w, result: w === 'w' ? '1-0' : '0-1', reason: 'timeout' }
+      : { over: true, winner: null, result: '1/2-1/2', reason: 'timeout against a bare king' });
+  }
+  setInterval(() => {
+    const c = S.clock;
+    if (!c || !c.run || S.over) return;
+    settleClock();
+    const k = c.run, me = humanColor();
+    paintClocks();
+    if (c.left[k] < 10000 && !c.warned[k] && (!me || me === k)) { c.warned[k] = true; Sound.notify(); }
+    // Each device calls its own flag. Only step in for the opponent if theirs has gone silent.
+    if (c.left[k] <= (S.mode === 'online' && k !== S.my ? -20000 : 0)) {
+      if (S.mode === 'online') send({ t: 'flag', c: k });
+      flagFall(k);
+    }
+  }, 100);
+
   function undo() {
     if (!canUndo()) return;
+    S.view = null;
     if (S.mode === 'ai') {
       S.searchId++; S.thinking = false;
       S.game.undo();
       while (S.game.history.length && S.game.turn === S.ai.color) S.game.undo();
     } else S.game.undo();
+    if (S.clock) { // give back the time as it was at the start of that turn
+      const c = S.clock, n = S.game.history.length;
+      if (c.log[n]) { c.left = { ...c.log[n] }; c.mark = { ...c.log[n] }; c.log.length = n; }
+      c.run = null; c.warned = {};
+    }
     S.over = null;
     pieces.forEach((p) => p.el.classList.remove('toppled', 'victor'));
     clearSelection(true);
@@ -705,6 +843,8 @@
     S.searchId++; S.thinking = false;
     S.game = new Game();
     S.over = null;
+    S.view = null;
+    S.clock = makeClock(S.tc);
     S.rematchAsked = false;
     S.renderedMoves = 0;
     clearSelection(true);
@@ -719,6 +859,7 @@
   function startLocal() {
     leaveOnline();
     S.mode = 'local';
+    S.tc = prefs.time;
     S.names = { w: 'White', b: 'Black' };
     newGame({ flipped: false });
     closeModal();
@@ -727,6 +868,7 @@
   function startAI(level, side) {
     leaveOnline();
     S.mode = 'ai';
+    S.tc = prefs.time;
     let me = side === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : side;
     S.ai = { color: other(me), level };
     S.names = { w: 'White', b: 'Black' };
@@ -739,8 +881,11 @@
 
   function endGame(res, delay = 0) {
     if (S.over) return;
+    settleClock();
     S.over = res;
     S.searchId++; S.thinking = false;
+    cancelPromotion();
+    if (S.view) { S.view = null; syncPieces(null, { instant: true }); }
     clearSelection();
     updateUI(true);
     setTimeout(() => {
@@ -836,14 +981,25 @@
 
   /* ================= UI ================= */
   function updateUI(flash) {
+    syncClock();
+    saveRoom();
+    if (inProgress()) armBack();
     updateCards();
     updateStatus(flash);
     updateMoves();
     const m = S.mode;
     $('btnUndo').classList.toggle('hidden', m === 'online');
     $('btnUndo').disabled = !canUndo();
+    const plies = S.game.history.length, at = S.view ? S.view.n : plies;
+    $('btnLook').classList.toggle('hidden', m !== 'online');
+    $('btnLook').disabled = $('btnPrev').disabled = !at;
+    $('btnNext').disabled = !S.view;
+    $('btnLive').classList.toggle('hidden', !S.view);
+    $('reviewBar').classList.toggle('hidden', !S.view);
+    els.wrap.classList.toggle('viewing', !!S.view);
+    if (S.view) $('reviewText').textContent = at ? `${Math.ceil(at / 2)}${at % 2 ? '.' : '…'} ${S.game.history[at - 1].san}` : 'Start position';
     $('btnHint').classList.toggle('hidden', m === 'online');
-    $('btnHint').disabled = !!S.over || S.thinking || S.hinting || (m === 'ai' && S.game.turn === S.ai.color);
+    $('btnHint').disabled = !!S.over || !!S.view || S.thinking || S.hinting || (m === 'ai' && S.game.turn === S.ai.color);
     $('btnDraw').classList.toggle('hidden', m === 'ai');
     $('btnDraw').disabled = !!S.over || (m === 'online' && !S.connected);
     $('btnResign').disabled = !!S.over || (m === 'online' && !S.started);
@@ -872,7 +1028,7 @@
     return `<div class="avatar ${color}">${avatar}</div>
       <div class="pinfo"><div class="pname">${esc(name)}${meta ? `<small>${meta}</small>` : ''}</div>
       <div class="captured">${caps.map((c) => Pieces.svg(c)).join('')}${adv > 0 ? `<span class="adv">+${adv}</span>` : ''}</div></div>
-      <div class="turn">${pill}</div>`;
+      <div class="turn">${pill}</div>${S.clock ? `<div class="clock" data-c="${color}"></div>` : ''}`;
   }
 
   function updateCards() {
@@ -884,6 +1040,7 @@
     };
     set(els.cardTop, top);
     set(els.cardBottom, bottom);
+    paintClocks();
   }
 
   function updateStatus(flash) {
@@ -893,17 +1050,24 @@
     else if (S.mode === 'online') { els.chip.className = 'eyebrow online'; els.chip.textContent = S.linkKind === 'manual' ? 'Online · direct link' : `Online · room ${S.code || ''}`; }
     else { els.chip.className = 'eyebrow local'; els.chip.textContent = 'Pass & play'; }
 
-    if (S.over) {
+    if (S.view) {
+      text = 'Looking back';
+      sub = S.mode === 'online' ? 'Only you see this. The game is still going.' : 'Tap the board to return to the game.';
+      if (S.mode === 'online' && S.over) sub = 'Only you see this.';
+    } else if (S.over) {
       if (S.over.winner) text = me ? (S.over.winner === me ? 'You won' : 'You lost') : `${COLOR_NAME[S.over.winner]} wins`;
       else text = 'Draw';
       sub = `By ${S.over.reason}.`;
     } else {
       check = S.game.inCheck();
+      const away = S.mode === 'online' && S.started && !S.connected;
       if (S.mode === 'online' && !S.started) text = 'Waiting for opponent';
+      else if (away) { text = S.isHost ? 'Opponent is away' : 'Reconnecting'; check = false; }
       else if (S.mode === 'ai' && S.thinking) { text = 'Thinking<span class="dots"></span>'; html = true; }
       else if (me) text = turn === me ? (check ? 'Check! Your move' : 'Your move') : (check ? 'Check!' : 'Their move');
       else text = (check ? 'Check! ' : '') + `${COLOR_NAME[turn]} to move`;
       if (S.mode === 'ai') sub = `You play ${COLOR_NAME[me]}.`;
+      else if (away) sub = (S.code ? (S.isHost ? `They can rejoin with code ${S.code}.` : 'Your game is saved.') : 'The direct link dropped.') + (S.clock ? ' Clocks are paused.' : '');
       else if (S.mode === 'online') sub = `You are ${COLOR_NAME[S.my]}.`;
       else sub = 'Two players on this device.';
     }
@@ -926,15 +1090,22 @@
       for (const j of [i, i + 1]) {
         if (j >= h.length) { html += '<div></div>'; continue; }
         const cls = ['mv'];
-        if (j === h.length - 1) cls.push('cur');
+        if (j === (S.view ? S.view.n : h.length) - 1) cls.push('cur');
         if (j >= S.renderedMoves) cls.push('new');
-        html += `<div class="${cls.join(' ')}">${esc(h[j].san)}</div>`;
+        html += `<div class="${cls.join(' ')}" data-n="${j + 1}">${esc(h[j].san)}</div>`;
       }
       html += '</div>';
     }
+    const keep = els.moves.scrollTop;
     els.moves.innerHTML = html;
     S.renderedMoves = h.length;
-    els.moves.scrollTop = els.moves.scrollHeight;
+    if (!S.view) { els.moves.scrollTop = els.moves.scrollHeight; return; }
+    els.moves.scrollTop = keep;
+    const cur = els.moves.querySelector('.cur');
+    if (!cur) { els.moves.scrollTop = 0; return; }
+    const a = cur.getBoundingClientRect(), b = els.moves.getBoundingClientRect();
+    if (a.top < b.top) els.moves.scrollTop -= b.top - a.top + 6;
+    else if (a.bottom > b.bottom) els.moves.scrollTop += a.bottom - b.bottom + 10;
   }
 
   /* ---------------- toasts & modals ---------------- */
@@ -978,8 +1149,47 @@
   const head = (title, text, close = true) =>
     `<div class="m-head"><div><h2>${title}</h2>${text ? `<p>${text}</p>` : ''}</div>${close ? `<button class="m-close" data-close title="Close">${I('x')}</button>` : ''}</div>`;
 
-  function confirmBox(title, text, okLabel, fn) {
-    showModal(`${head(title, text, false)}<div class="row"><button class="btn" id="cNo">Cancel</button><button class="btn dark" id="cYes">${okLabel}</button></div>`, () => {
+  /* ---------------- leaving a game ---------------- */
+  function inProgress() {
+    if (S.over) return false;
+    return S.mode === 'online' ? S.started : !!S.room || S.game.history.length > 0;
+  }
+  /** Back to an empty table, so the game you left no longer counts as being in progress. */
+  function clearGame() {
+    S.searchId++; S.thinking = false;
+    cancelPromotion();
+    S.mode = 'local'; S.names = { w: 'White', b: 'Black' };
+    S.game = new Game(); S.over = null; S.view = null; S.tc = ''; S.clock = null;
+    S.sel = -1; S.legal = []; S.renderedMoves = 0; S.flipped = false;
+    rebuildBoard(false);
+    updateUI();
+  }
+  /** Run fn, asking first if that would end or disconnect a game. */
+  function leaveThen(go) {
+    const fn = () => { if (S.mode === 'online') leaveOnline(); else clearGame(); go(); };
+    if (S.mode === 'online' && (S.connected || inProgress())) {
+      confirmBox('Leave the online game?', S.over || !S.code ? 'You will disconnect from your opponent.'
+        : 'You will disconnect from your opponent. You can come back with “Rejoin” in the menu.', 'Leave', fn, 'Stay');
+    } else if (inProgress()) confirmBox('Leave this game?', 'The current game will be lost.', 'Leave', fn, 'Stay');
+    else go();
+  }
+  // The phone's back button must not throw you out of a game: keep one history entry to catch it.
+  let backArmed = !!(history.state && history.state.chessArena);
+  function armBack() {
+    if (backArmed) return;
+    try { history.pushState({ chessArena: 1 }, ''); backArmed = true; } catch (e) { /* ignore */ }
+  }
+  window.addEventListener('popstate', () => {
+    if (!backArmed) return;
+    backArmed = false;
+    if (!inProgress()) { history.back(); return; }
+    armBack();
+    if (modalLocked && !els.modal.classList.contains('hidden')) return;
+    leaveThen(openLobby);
+  });
+
+  function confirmBox(title, text, okLabel, fn, noLabel = 'Cancel') {
+    showModal(`${head(title, text, false)}<div class="row"><button class="btn" id="cNo">${noLabel}</button><button class="btn dark" id="cYes">${okLabel}</button></div>`, () => {
       $('cNo').onclick = closeModal;
       $('cYes').onclick = () => { closeModal(); fn(); };
     }, { narrow: true });
@@ -1008,10 +1218,12 @@
   }
 
   function openLobby() {
-    const inOnline = S.mode === 'online' && (S.link || S.room);
+    const inOnline = S.mode === 'online';
+    const rec = inOnline ? null : savedRoom();
     showModal(`
       ${head('Let’s play.', 'Pick a mode. Everything runs right here in your browser.')}
       <div class="stack">
+        ${rec ? `<button class="btn accent" id="mRejoin">${I('refresh')}Rejoin your game with ${esc(rec.opp)}</button>` : ''}
         ${nameField()}
         <div class="bento">
           <button class="tile big peach" id="mAI">
@@ -1039,12 +1251,12 @@
         ${inOnline ? `<button class="btn" id="mBack">${I('back')}Back to the current online game</button>` : ''}
       </div>`, () => {
       bindName();
-      const leaveThen = (fn) => () => { if (inOnline) confirmBox('Leave the online game?', 'You will disconnect from your opponent.', 'Leave', fn); else fn(); };
-      $('mAI').onclick = leaveThen(openAISetup);
-      $('mLocal').onclick = leaveThen(startLocal);
-      $('mHost').onclick = () => openHost();
-      $('mJoin').onclick = () => openJoin('');
-      $('mManual').onclick = () => openManual();
+      $('mAI').onclick = () => leaveThen(openAISetup);
+      $('mLocal').onclick = () => leaveThen(openLocalSetup);
+      $('mHost').onclick = () => leaveThen(openHost);
+      $('mJoin').onclick = () => leaveThen(() => openJoin(''));
+      $('mManual').onclick = () => leaveThen(openManual);
+      if (rec) $('mRejoin').onclick = () => leaveThen(() => resumeRoom(rec));
       if (inOnline) $('mBack').onclick = closeModal;
     });
   }
@@ -1064,6 +1276,28 @@
     };
   }
 
+  function timePicker(id) {
+    if (!TIMES.includes(prefs.time)) prefs.time = '';
+    return `<div class="label">Timer (each player)</div><div class="times" id="${id}">${TIMES.map((t) => {
+      const p = parseTc(t);
+      return `<button class="${t === prefs.time ? 'on' : ''}" data-v="${t}">${p ? `${p.base / 60000} min${p.inc ? `<small>+${p.inc / 1000}s</small>` : ''}` : 'Off'}</button>`;
+    }).join('')}</div>`;
+  }
+  const bindTime = (id) => bindPicker(id, (v) => { prefs.time = v; savePrefs(); });
+
+  function openLocalSetup() {
+    showModal(`
+      ${head('Pass &amp; play', 'Two players, one screen.')}
+      <div class="stack">
+        ${timePicker('loTime')}
+        <div class="row" style="margin-top:6px"><button class="btn" id="loBack">${I('back')}Back</button><button class="btn accent" id="loGo">Start game${I('arrow')}</button></div>
+      </div>`, () => {
+      bindTime('loTime');
+      $('loBack').onclick = openLobby;
+      $('loGo').onclick = startLocal;
+    }, { narrow: true });
+  }
+
   function openAISetup() {
     let level = prefs.aiLevel, side = prefs.aiSide;
     const lvlHTML = Object.keys(LEVELS).map((n) => `<button class="lvl ${+n === level ? 'on' : ''}" data-v="${n}">
@@ -1077,10 +1311,12 @@
         <div class="lvl-desc" id="lvlDesc">${LEVELS[level].desc}</div>
         <div class="label">You play</div>
         ${sidesPicker('aiSide', side)}
+        ${timePicker('aiTime')}
         <div class="row" style="margin-top:6px"><button class="btn" id="aiBack">${I('back')}Back</button><button class="btn accent" id="aiGo">Start game${I('arrow')}</button></div>
       </div>`, () => {
       bindPicker('lvlPick', (v) => { level = +v; $('lvlDesc').textContent = LEVELS[level].desc; });
       bindPicker('aiSide', (v) => { side = v; });
+      bindTime('aiTime');
       $('aiBack').onclick = openLobby;
       $('aiGo').onclick = () => { prefs.aiLevel = level; prefs.aiSide = side; savePrefs(); startAI(level, side); };
     });
@@ -1094,10 +1330,12 @@
       <div class="stack">
         <div class="label">You play</div>
         ${sidesPicker('hostSide', S.hostColorPref)}
+        ${timePicker('hostTime')}
         <div id="hostBody"><div class="waiting"><div class="spinner"></div>Creating a room</div></div>
         <button class="btn" id="hCancel">Cancel</button>
       </div>`, () => {
       bindPicker('hostSide', (v) => { S.hostColorPref = v; });
+      bindTime('hostTime');
       $('hCancel').onclick = () => { cancelled = true; leaveOnline(); openLobby(); };
     }, { locked: true });
     try {
@@ -1165,7 +1403,7 @@
         const link = await Net.join(c);
         S.code = c; S.isHost = false; S.linkKind = 'room';
         attachLink(link);
-        send({ t: 'hello', name: myName(), v: 1, cid: Net.clientId });
+        sayHello();
         if ($('joinMsg')) $('joinMsg').innerHTML = '<div class="waiting"><div class="spinner"></div>Connected. Starting the game</div>';
       } catch (err) {
         busy = false;
@@ -1199,8 +1437,9 @@
 
     async function hostView() {
       const body = $('mBody');
-      body.innerHTML = `<div class="stack"><div class="label">You play</div>${sidesPicker('mSide', S.hostColorPref)}<div class="waiting" id="mWait"><div class="spinner"></div>Preparing your code</div></div>`;
+      body.innerHTML = `<div class="stack"><div class="label">You play</div>${sidesPicker('mSide', S.hostColorPref)}${timePicker('mTime')}<div class="waiting" id="mWait"><div class="spinner"></div>Preparing your code</div></div>`;
       bindPicker('mSide', (v) => { S.hostColorPref = v; });
+      bindTime('mTime');
       try {
         const s = await Net.manualHost();
         if ($('mBody') !== body) { s.cancel(); return; }
@@ -1313,12 +1552,95 @@
 
   function send(msg) { if (S.link && !S.link._closed) S.link.send(msg); }
 
+  /* A game in a room is saved on this device after every change, so either player can come back
+     after a refresh, a crash or leaving by mistake. sessionStorage = this tab was in the game (resume
+     by itself); localStorage = offer "Rejoin" in the menu. */
+  const ROOM_KEY = 'chessArena.room', ROOM_MAX_AGE = 6 * 3600e3;
+  function saveRoom() {
+    if (S.mode !== 'online' || !S.started || !S.code) return;
+    try {
+      if (S.over) {
+        sessionStorage.removeItem(ROOM_KEY);
+        const r = readRoom('localStorage', deviceKey(S.isHost));
+        if (r && r.code === S.code) localStorage.removeItem(deviceKey(S.isHost));
+        return;
+      }
+      const rec = JSON.stringify({ code: S.code, host: S.isHost, my: S.my, opp: S.names[other(S.my)], guestId: S.guestId,
+        moves: S.game.history.map((h) => h.uci), clock: clockState(), at: Date.now() });
+      sessionStorage.setItem(ROOM_KEY, rec);
+      localStorage.setItem(deviceKey(S.isHost), rec);
+      sessionStorage.setItem(ROOM_KEY + '.role', S.isHost ? 'host' : 'guest');
+    } catch (e) { /* storage blocked */ }
+  }
+  // host and guest may be two windows of the same browser, so each role has its own record
+  const deviceKey = (host) => ROOM_KEY + (host ? '.host' : '.guest');
+  /** the game to offer under "Rejoin": the one this tab was in, otherwise the latest */
+  function savedRoom() {
+    const all = [true, false].map((h) => readRoom('localStorage', deviceKey(h))).filter(Boolean).sort((a, b) => b.at - a.at);
+    let role = null;
+    try { role = sessionStorage.getItem(ROOM_KEY + '.role'); } catch (e) { /* ignore */ }
+    return all.find((r) => role === (r.host ? 'host' : 'guest')) || all[0] || null;
+  }
+  function readRoom(store, key = ROOM_KEY) {
+    try {
+      const r = JSON.parse(window[store].getItem(key) || 'null');
+      return r && /^[A-Z0-9]{5}$/.test(r.code) && Array.isArray(r.moves) && Date.now() - r.at < ROOM_MAX_AGE ? r : null;
+    } catch (e) { return null; }
+  }
+
+  /** Put a saved room game back on the board and reconnect. */
+  function resumeRoom(rec) {
+    leaveOnline();
+    closeModal();
+    S.searchId++; S.thinking = false;
+    S.sel = -1; S.legal = []; S.view = null; S.over = null; S.rematchAsked = false; S.renderedMoves = 0;
+    S.mode = 'online'; S.started = true; S.linkKind = 'room';
+    S.code = rec.code; S.isHost = !!rec.host; S.guestId = rec.guestId || null;
+    S.my = rec.my === 'b' ? 'b' : 'w';
+    S.oppName = String(rec.opp || 'Opponent').slice(0, 16);
+    S.names = { w: 'White', b: 'Black' };
+    S.names[S.my] = myName();
+    S.names[other(S.my)] = S.oppName;
+    S.game = new Game();
+    for (const u of rec.moves) if (!S.game.moveUci(String(u))) break;
+    S.tc = rec.clock ? rec.clock.tc : '';
+    S.clock = rec.clock ? makeClock(rec.clock.tc, rec.clock.left) : null;
+    S.flipped = S.my === 'b';
+    FX.clear();
+    rebuildBoard(false);
+    updateUI();
+    if (S.isHost) reopenRoom(); else reconnect();
+  }
+
+  async function reopenRoom() {
+    const code = S.code, run = ++S.rejoin;
+    setConn('wait', 'Reopening room');
+    try {
+      const room = await Net.host(onHostLink, (msg) => toast(msg), code);
+      if (S.rejoin !== run) { room.destroy(); return; }
+      S.room = room;
+      if (!S.connected) setConn('wait', `Room ${code} · waiting`);
+      updateUI();
+    } catch (e) {
+      if (S.rejoin !== run) return;
+      setConn('bad', 'Disconnected');
+      toast(esc(e.message), { timeout: 0, actions: [{ label: 'Retry', cls: 'primary', fn: () => { if (S.rejoin === run) reopenRoom(); } }] });
+    }
+  }
+
+  const sayHello = () => send({ t: 'hello', name: myName(), v: 1, cid: Net.clientId,
+    moves: S.mode === 'online' && S.started ? S.game.history.map((h) => h.uci) : undefined });
+
   function leaveOnline() {
+    saveRoom();
+    try { sessionStorage.removeItem(ROOM_KEY); } catch (e) { /* ignore */ }
+    S.rejoin++;
     if (S.link) { const l = S.link; S.link = null; l.onclose = null; l.close(); }
     if (S.room) { S.room.destroy(); S.room = null; }
     S.connected = false; S.started = false; S.code = null; S.linkKind = null;
     setConn(null);
-    if (S.mode === 'online') { S.mode = 'local'; S.names = { w: 'White', b: 'Black' }; updateUI(); }
+    S.isHost = false; S.guestId = null;
+    if (S.mode === 'online') clearGame();
   }
 
   function attachLink(link) {
@@ -1326,14 +1648,21 @@
     S.connected = true;
     link.onmessage = onMessage;
     link.onclose = () => {
+      link.onmessage = null;
       if (S.link !== link) return;
+      if (S.clock) { // we cannot tell when exactly they dropped, so their turn starts over when they return
+        settleClock();
+        const k = other(S.my);
+        if (S.clock.run === k) S.clock.left[k] = S.clock.mark[k];
+        S.clock.run = null;
+      }
       S.connected = false;
       Sound.notify();
       if (S.isHost && S.room) {
         setConn('bad', `Room ${S.code} · opponent left`);
         toast('Opponent disconnected. They can rejoin with the same code.', { timeout: 5000 });
       } else if (!S.isHost && S.code) {
-        toast('Connection lost. Reconnecting.', { timeout: 3000 });
+        toast('Connection lost. Reconnecting by itself.', { timeout: 3000 });
         reconnect();
       } else {
         setConn('bad', 'Disconnected');
@@ -1343,29 +1672,50 @@
     };
   }
 
+  /** Keep trying to get back into the room, for up to 10 minutes. */
   async function reconnect() {
-    const code = S.code;
+    const code = S.code, run = ++S.rejoin, until = Date.now() + (S.over ? 30e3 : 600e3);
     setConn('wait', 'Reconnecting');
-    try {
-      const link = await Net.join(code);
-      if (S.code !== code || S.isHost) { link.close(); return; } // left while we were reconnecting
-      attachLink(link);
-      send({ t: 'hello', name: myName(), v: 1, cid: Net.clientId });
-    } catch (e) {
-      if (S.code !== code || S.isHost) return;
-      setConn('bad', 'Disconnected');
-      toast(esc(e.message), { timeout: 0, actions: [{ label: 'Retry', cls: 'primary', fn: reconnect }] });
+    while (Date.now() < until) {
+      try {
+        const link = await Net.join(code);
+        if (S.rejoin !== run) { link.close(); return; } // left while we were reconnecting
+        attachLink(link);
+        sayHello();
+        return;
+      } catch (e) { /* try again */ }
+      if (S.rejoin !== run) return;
+      setConn('wait', 'Opponent away · retrying');
+      await new Promise((r) => setTimeout(r, 2500));
+      if (S.rejoin !== run) return;
     }
+    setConn('bad', 'Disconnected');
+    toast('Could not get back into the room.', { timeout: 0, actions: [{ label: 'Retry', cls: 'primary', fn: () => { if (S.rejoin === run) reconnect(); } }] });
   }
 
   function onHostLink(link, hello) {
     const cid = hello && hello.cid;
-    if (S.link && !S.link._closed && cid && cid === S.guestId) { // same player on a new connection: drop the dead one
-      const old = S.link; old.onclose = null; S.link = null; old.close();
-    }
-    if (S.link && !S.link._closed) { link.send({ t: 'busy' }); setTimeout(() => link.close(), 400); return; }
-    S.guestId = cid || null;
-    attachLink(link);
+    const admit = () => {
+      const old = S.link;
+      if (old && !old._closed) { // replaced by a newer connection
+        old.onclose = null; old.onmessage = null;
+        old.send({ t: 'moved' });
+        setTimeout(() => old.close(), 400);
+      }
+      S.guestId = cid || null;
+      attachLink(link);
+      if (hello) onMessage(hello);
+    };
+    const cur = S.link;
+    if (!cur || cur._closed || (cid && cid === S.guestId)) { admit(); return; }
+    // Someone is already here. If they do not answer, their connection is dead and the seat is free.
+    cur.pong = false;
+    cur.send({ t: 'ping' });
+    setTimeout(() => {
+      if (S.link === cur && !cur._closed && cur.pong) { link.send({ t: 'busy' }); setTimeout(() => link.close(), 400); }
+      else if (!S.link || S.link === cur || S.link._closed) admit();
+      else link.close();
+    }, 3000);
   }
   const connLabel = () => (S.code ? `Room ${S.code} · ${S.link && S.link.kind === 'relay' ? 'connected via relay' : 'connected'}` : 'Direct link · connected');
 
@@ -1374,6 +1724,7 @@
       t: 'state', fresh, hostColor: S.my,
       moves: S.game.history.map((h) => h.uci),
       hostName: myName(),
+      clock: clockState(),
       over: S.over ? { winner: S.over.winner, result: S.over.result, reason: S.over.reason } : null,
     });
   }
@@ -1388,8 +1739,9 @@
     newGame({ flipped: S.my === 'b' });
     sendState(true);
     closeModal();
-    toast(`Game on. You play ${COLOR_NAME[S.my]}.`, { timeout: 2400 });
+    gameOnToast();
   }
+  const gameOnToast = () => toast(`Game on. You play ${COLOR_NAME[S.my]}.${S.clock ? ` ${tcText(S.tc)} each.` : ''}`, { timeout: 2600 });
 
   function applyState(msg) {
     S.mode = 'online';
@@ -1400,12 +1752,16 @@
     S.names[other(S.my)] = String(msg.hostName || 'Opponent').slice(0, 16);
     const g = new Game();
     for (const u of msg.moves || []) if (!g.moveUci(String(u))) break;
+    cancelPromotion();
+    S.view = null;
+    S.tc = msg.clock && parseTc(msg.clock.tc) ? msg.clock.tc : '';
+    S.clock = S.tc ? makeClock(S.tc, msg.clock.left) : null;
     if (msg.fresh) {
       S.game = g; S.over = null; S.rematchAsked = false;
       FX.clear(); S.flipped = S.my === 'b'; S.renderedMoves = 0;
       rebuildBoard(true);
       setTimeout(() => Sound.start(), ms(250));
-      toast(`Game on. You play ${COLOR_NAME[S.my]}.`, { timeout: 2400 });
+      gameOnToast();
     } else {
       S.game = g; S.over = msg.over ? Object.assign({ over: true }, msg.over) : null;
       S.flipped = S.my === 'b';
@@ -1441,6 +1797,12 @@
         const label = connLabel();
         if (S.mode === 'online' && S.started) {
           S.names[other(S.my)] = name;
+          // a move they made just as the connection dropped may never have reached us
+          const h = S.game.history, m = msg.moves;
+          if (!S.over && Array.isArray(m) && m.length === h.length + 1 && S.game.turn !== S.my && h.every((x, i) => x.uci === m[i])) {
+            const rec = S.game.moveUci(String(m[h.length]));
+            if (rec) { pressClock(rec.color); afterMove(rec, { remote: true }); }
+          }
           sendState(false);
           setConn('ok', label);
           toast(`${esc(name)} is back`, { timeout: 2000 });
@@ -1451,6 +1813,7 @@
           if (c === 'r') c = Math.random() < 0.5 ? 'w' : 'b';
           setConn('ok', label);
           Sound.notify();
+          S.tc = prefs.time;
           startOnlineGame(c);
         }
         break;
@@ -1463,6 +1826,20 @@
       case 'busy':
         toast('That room already has two players.', { timeout: 4000 });
         leaveOnline();
+        if ($('joinMsg')) openJoin('');
+        break;
+      case 'moved':
+        toast('You opened this game somewhere else, so it stopped here.', { timeout: 6000 });
+        leaveOnline();
+        break;
+      case 'ping':
+        send({ t: 'pong' });
+        break;
+      case 'pong':
+        if (S.link) S.link.pong = true;
+        break;
+      case 'flag':
+        if (S.mode === 'online' && (msg.c === 'w' || msg.c === 'b')) flagFall(msg.c);
         break;
       case 'move': {
         if (S.mode !== 'online' || S.over) return;
@@ -1471,6 +1848,7 @@
         const u = String(msg.uci || '');
         const rec = S.game.move(u.slice(0, 2), u.slice(2, 4), u[4]);
         if (!rec) { if (S.isHost) sendState(false); else send({ t: 'sync?' }); return; }
+        pressClock(rec.color, typeof msg.left === 'number' ? msg.left : undefined);
         afterMove(rec, { remote: true });
         break;
       }
@@ -1536,6 +1914,14 @@
   Icons.hydrate();
   $('brandMark').innerHTML = Pieces.glyph('n');
   $('btnUndo').onclick = undo;
+  $('btnLook').onclick = () => stepView(-1);
+  [$('reviewBar'), $('mvNav')].forEach((el) => {
+    el.onclick = (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if ('live' in b.dataset) setView(Infinity); else stepView(+b.dataset.step);
+    };
+  });
+  els.moves.onclick = (e) => { const m = e.target.closest('.mv[data-n]'); if (m) setView(+m.dataset.n); };
   $('btnHint').onclick = hint;
   $('btnFlip').onclick = () => flip(true);
   $('btnDraw').onclick = offerDraw;
@@ -1559,20 +1945,28 @@
     if (e.target.closest('input, textarea')) return;
     if (e.key === 'Escape') { if (!els.modal.classList.contains('hidden') && !modalLocked) closeModal(); else clearSelection(); }
     if (e.key === 'f' || e.key === 'F') flip(true);
-    if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); }
+    if (!els.modal.classList.contains('hidden')) return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); stepView(-1); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); stepView(1); }
+    if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); if (S.mode === 'online') stepView(-1); else undo(); }
   });
   document.addEventListener('pointerdown', () => Sound.init(), { once: true });
-  window.addEventListener('beforeunload', () => { if (S.link) S.link.close(); if (S.room) S.room.destroy(); });
+  // Closing or refreshing the tab mid-game asks first. The connection is only closed once the page really goes.
+  window.addEventListener('beforeunload', (e) => { if (inProgress()) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('pagehide', () => { saveRoom(); if (S.link) S.link.close(); if (S.room) S.room.destroy(); });
+  window.addEventListener('pageshow', (e) => { if (e.persisted && (S.mode === 'online' || S.room)) location.reload(); });
 
   /* ================= BOOT ================= */
   applyPrefs();
   rebuildBoard(true);
   updateUI();
+  const lastRoom = readRoom('sessionStorage');
   const joinCode = new URLSearchParams(location.search).get('join');
   if (joinCode) {
     history.replaceState(null, '', location.pathname);
     setTimeout(() => openJoin(joinCode, true), 300);
-  } else setTimeout(openLobby, 800);
+  } else if (lastRoom) setTimeout(() => resumeRoom(lastRoom), 300); // refreshed in the middle of a game
+  else setTimeout(openLobby, 800);
 
   window.__chessArena = { S };
 })();

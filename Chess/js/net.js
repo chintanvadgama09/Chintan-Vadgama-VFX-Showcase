@@ -11,11 +11,11 @@
   const RTC_CONFIG = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] };
 
   const Link = Relay.Link;
-  // Stays the same across a page refresh, so the host can tell "my opponent is back" from "a stranger".
+  // Remembered on this device, so the host can tell "my opponent is back" from "a stranger".
   const clientId = (() => {
     let id = null;
-    try { id = sessionStorage.getItem('chessArena.cid'); } catch (e) { /* ignore */ }
-    if (!id) { id = Relay.randomId(); try { sessionStorage.setItem('chessArena.cid', id); } catch (e) { /* ignore */ } }
+    try { id = localStorage.getItem('chessArena.cid'); } catch (e) { /* ignore */ }
+    if (!id) { id = Relay.randomId(); try { localStorage.setItem('chessArena.cid', id); } catch (e) { /* ignore */ } }
     return id;
   })();
 
@@ -88,15 +88,21 @@
 
   /** Host a room, reachable both directly (WebRTC) and through the internet relay.
       onLink(link, hello) fires once a guest has picked a route and sent its first message,
-      so a guest that tries both routes still only counts as one player. */
-  async function host(onLink, onError) {
-    const admit = (link) => { link.onmessage = (first) => { link.onmessage = null; onLink(link, first); link._msg(first); }; };
+      so a guest that tries both routes still only counts as one player.
+      Pass `fixedCode` to reopen a room after a refresh or crash. */
+  async function host(onLink, onError, fixedCode) {
+    const admit = (link) => { link.onmessage = (first) => { link.onmessage = null; onLink(link, first); }; };
     let lastErr;
     for (let i = 0; i < 4; i++) {
-      const code = makeCode();
+      const code = fixedCode || makeCode();
       let peer = null, dead = false;
       const relay = Relay.host(code, admit);
-      const direct = loadPeer().then(() => openPeer(PREFIX + code)).then((p) => {
+      // when reopening, the pairing server may hold on to our old session for a moment: keep asking
+      const claim = () => openPeer(PREFIX + code).catch((e) => {
+        if (!fixedCode || dead || e.type !== 'unavailable-id') throw e;
+        return wait(4000).then(claim);
+      });
+      const direct = loadPeer().then(claim).then((p) => {
         if (dead) { p.destroy(); return; }
         peer = p;
         p.on('connection', (conn) => conn.on('open', () => admit(wrapPeerConn(conn))));
@@ -108,13 +114,14 @@
       const relayOk = relay.ready.then(() => true, () => false);
       // Normally both routes come up. If one is blocked, the other is enough.
       const ok = await Promise.race([
+        fixedCode ? Promise.race([directOk, relayOk]).then((x) => x || Promise.all([directOk, relayOk]).then(([d, r]) => d || r)) : new Promise(() => {}),
         Promise.all([directOk, relayOk]).then(([d, r]) => (lastErr && lastErr.type === 'unavailable-id' ? false : d || r)),
         wait(7000).then(() => Promise.race([
           directOk.then((d) => d || relayOk), relayOk.then((r) => r || directOk), wait(13000).then(() => false)])),
       ]);
       if (ok) return { code, destroy };
       destroy();
-      if (!lastErr || lastErr.type !== 'unavailable-id') break;
+      if (fixedCode || !lastErr || lastErr.type !== 'unavailable-id') break;
       lastErr = null;
     }
     throw new Error(lastErr ? niceError(lastErr) : 'Could not reach the pairing servers. Check your internet connection.');

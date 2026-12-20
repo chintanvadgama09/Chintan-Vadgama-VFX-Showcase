@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=5">
+  <link rel="stylesheet" href="css/style.css?v=9">
 </head>
 <body>
   <!-- piece shading + motion-blur filters (filled in by app.js) -->
@@ -49,6 +49,12 @@
           <div id="promo" class="promo hidden"></div>
         </div>
       </div>
+      <div id="reviewBar" class="review-bar hidden">
+        <button class="rv" data-step="-1" title="Previous move"><i class="ico" data-i="prev"></i></button>
+        <span id="reviewText"></span>
+        <button class="rv" data-step="1" title="Next move"><i class="ico" data-i="next"></i></button>
+        <button class="rv-live" data-live>Back to game</button>
+      </div>
       <div class="player" id="cardBottom"></div>
     </section>
 
@@ -59,7 +65,15 @@
         <div id="statusSub" class="status-sub"></div>
       </div>
       <div class="card moves-card">
-        <div class="card-head"><span>Moves</span><span id="moveCount"></span></div>
+        <div class="card-head">
+          <span>Moves</span>
+          <div class="mv-nav" id="mvNav">
+            <button class="rv-live hidden" id="btnLive" data-live>Back to game</button>
+            <button class="rv" id="btnPrev" data-step="-1" title="Look back one move (←)"><i class="ico" data-i="prev"></i></button>
+            <button class="rv" id="btnNext" data-step="1" title="Forward one move (→)"><i class="ico" data-i="next"></i></button>
+          </div>
+          <span id="moveCount"></span>
+        </div>
         <div id="moveList" class="move-list"></div>
       </div>
       <div class="card reactions hidden" id="reactions">
@@ -68,6 +82,7 @@
       </div>
       <div class="tools">
         <button id="btnUndo" class="tool"><i class="ico" data-i="undo"></i><span>Undo</span></button>
+        <button id="btnLook" class="tool hidden" title="Step back through the moves. Only you see it."><i class="ico" data-i="eye"></i><span>Look back</span></button>
         <button id="btnHint" class="tool"><i class="ico" data-i="bulb"></i><span>Hint</span></button>
         <button id="btnFlip" class="tool"><i class="ico" data-i="flip"></i><span>Flip</span></button>
         <button id="btnDraw" class="tool"><i class="ico" data-i="equal"></i><span>Draw</span></button>
@@ -81,13 +96,13 @@
   <div id="toasts"></div>
   <div id="modal" class="modal-backdrop hidden"><div class="modal" id="modalBox"></div></div>
 
-  <script src="js/chess.js?v=5"></script>
-  <script src="js/engine.js?v=5"></script>
-  <script src="js/pieces.js?v=5"></script>
-  <script src="js/icons.js?v=5"></script>
-  <script src="js/fx.js?v=5"></script>
-  <script src="js/relay.js?v=5"></script>
-  <script src="js/net.js?v=5"></script>
-  <script src="js/app.js?v=5"></script>
+  <script src="js/chess.js?v=9"></script>
+  <script src="js/engine.js?v=9"></script>
+  <script src="js/pieces.js?v=9"></script>
+  <script src="js/icons.js?v=9"></script>
+  <script src="js/fx.js?v=9"></script>
+  <script src="js/relay.js?v=9"></script>
+  <script src="js/net.js?v=9"></script>
+  <script src="js/app.js?v=9"></script>
 </body>
 </html>
