@@ -1,6 +1,6 @@
-/* Networking: peer-to-peer WebRTC data channels.
-   1) Room codes  — PeerJS's free public broker only introduces the two browsers; after that,
-                    moves go directly device-to-device (over your LAN when you share one).
+/* Networking.
+   1) Room codes  — PeerJS's free public broker introduces the two browsers and moves go directly
+                    device-to-device. If the networks block that, relay.js carries them instead.
    2) Manual pair — no server at all: swap two codes (copy/paste) between the devices.
    Both produce a Link: { send(obj), onmessage(obj), onclose(), close() }. */
 (function () {
@@ -8,13 +8,16 @@
   const PEERJS_URL = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
   const PREFIX = 'chess-arena-lan-v1-';
   const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const RTC_CONFIG = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+  const RTC_CONFIG = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] };
 
-  class Link {
-    constructor(kind) { this.kind = kind; this.onmessage = null; this.onclose = null; this._closed = false; }
-    _msg(d) { if (this.onmessage) this.onmessage(d); }
-    _close() { if (this._closed) return; this._closed = true; if (this.onclose) this.onclose(); }
-  }
+  const Link = Relay.Link;
+  // Stays the same across a page refresh, so the host can tell "my opponent is back" from "a stranger".
+  const clientId = (() => {
+    let id = null;
+    try { id = sessionStorage.getItem('chessArena.cid'); } catch (e) { /* ignore */ }
+    if (!id) { id = Relay.randomId(); try { sessionStorage.setItem('chessArena.cid', id); } catch (e) { /* ignore */ } }
+    return id;
+  })();
 
   function wrapPeerConn(conn) {
     const l = new Link('room');
@@ -81,47 +84,99 @@
     return (e && e.message) || 'Connection failed.';
   }
 
-  /** Host a room. onLink(link) fires for every guest that connects (also reconnects). */
+  const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+
+  /** Host a room, reachable both directly (WebRTC) and through the internet relay.
+      onLink(link, hello) fires once a guest has picked a route and sent its first message,
+      so a guest that tries both routes still only counts as one player. */
   async function host(onLink, onError) {
-    await loadPeer();
+    const admit = (link) => { link.onmessage = (first) => { link.onmessage = null; onLink(link, first); link._msg(first); }; };
     let lastErr;
     for (let i = 0; i < 4; i++) {
       const code = makeCode();
-      try {
-        const peer = await openPeer(PREFIX + code);
-        peer.on('connection', (conn) => conn.on('open', () => onLink(wrapPeerConn(conn))));
-        peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => { try { peer.reconnect(); } catch (e) { /* ignore */ } }, 1500); });
-        peer.on('error', (e) => { if (onError && e.type !== 'peer-unavailable') onError(niceError(e)); });
-        return { code, destroy: () => { try { peer.destroy(); } catch (e) { /* ignore */ } } };
-      } catch (e) {
-        lastErr = e;
-        if (e.type !== 'unavailable-id') break;
-      }
+      let peer = null, dead = false;
+      const relay = Relay.host(code, admit);
+      const direct = loadPeer().then(() => openPeer(PREFIX + code)).then((p) => {
+        if (dead) { p.destroy(); return; }
+        peer = p;
+        p.on('connection', (conn) => conn.on('open', () => admit(wrapPeerConn(conn))));
+        p.on('disconnected', () => { if (!p.destroyed) setTimeout(() => { try { p.reconnect(); } catch (e) { /* ignore */ } }, 1500); });
+        p.on('error', (e) => { if (onError && e.type !== 'peer-unavailable' && !relay.isUp()) onError(niceError(e)); });
+      });
+      const destroy = () => { dead = true; relay.destroy(); if (peer) { try { peer.destroy(); } catch (e) { /* ignore */ } } };
+      const directOk = direct.then(() => true, (e) => { lastErr = e; return false; });
+      const relayOk = relay.ready.then(() => true, () => false);
+      // Normally both routes come up. If one is blocked, the other is enough.
+      const ok = await Promise.race([
+        Promise.all([directOk, relayOk]).then(([d, r]) => (lastErr && lastErr.type === 'unavailable-id' ? false : d || r)),
+        wait(7000).then(() => Promise.race([
+          directOk.then((d) => d || relayOk), relayOk.then((r) => r || directOk), wait(13000).then(() => false)])),
+      ]);
+      if (ok) return { code, destroy };
+      destroy();
+      if (!lastErr || lastErr.type !== 'unavailable-id') break;
+      lastErr = null;
     }
-    throw new Error(niceError(lastErr));
+    throw new Error(lastErr ? niceError(lastErr) : 'Could not reach the pairing servers. Check your internet connection.');
   }
 
-  /** Join a room by code. Resolves with a Link. */
-  async function join(code) {
-    await loadPeer();
-    code = cleanCode(code);
-    let peer;
-    try { peer = await openPeer(); } catch (e) { throw new Error(niceError(e)); }
-    return new Promise((res, rej) => {
-      const fail = (msg) => { clearTimeout(timer); try { peer.destroy(); } catch (e) { /* ignore */ } rej(new Error(msg)); };
-      const timer = setTimeout(() => fail('Timed out. Are both devices online, and is the code right?'), 20000);
-      const conn = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
+  /** Direct WebRTC attempt. */
+  function joinDirect(code) {
+    let peer = null, dead = false;
+    const kill = () => { dead = true; if (peer) { try { peer.destroy(); } catch (e) { /* ignore */ } } };
+    const linked = loadPeer().then(() => openPeer()).then((p) => new Promise((res, rej) => {
+      peer = p;
+      if (dead) { kill(); return; }
+      const conn = p.connect(PREFIX + code, { reliable: true, serialization: 'json' });
       conn.on('open', () => {
-        clearTimeout(timer);
-        const l = wrapPeerConn(conn);
-        const baseClose = l.close;
-        l.close = () => { baseClose(); try { peer.destroy(); } catch (e) { /* ignore */ } };
+        const l = wrapPeerConn(conn), baseClose = l.close;
+        l.close = () => { baseClose(); kill(); };
         res(l);
       });
-      peer.on('error', (e) => fail(niceError(e)));
-    });
+      conn.on('error', rej);
+      p.on('error', rej);
+    }));
+    return { linked, cancel: kill };
   }
 
+  /** Join a room by code. Tries a direct connection first and falls back to the relay. */
+  function join(code) {
+    code = cleanCode(code);
+    return new Promise((res, rej) => {
+      const t0 = Date.now();
+      let done = false, relay = null, directErr = null, relayLink = null;
+      const direct = joinDirect(code);
+      const timers = [];
+      const finish = (link, err) => {
+        if (done) return;
+        done = true;
+        timers.forEach(clearTimeout);
+        if (!link || link !== relayLink) { if (relay) relay.cancel(); }
+        if (!link || link === relayLink) direct.cancel();
+        if (link) res(link); else rej(new Error(err));
+      };
+      const startRelay = () => {
+        if (relay || done) return;
+        relay = Relay.join(code, clientId);
+        // both routes work but nobody answers on either: the code is wrong
+        relay.ready.then(() => timers.push(setTimeout(() => {
+          if (directErr && directErr.type === 'peer-unavailable') finish(null, niceError(directErr));
+        }, 6000))).catch(() => {});
+        relay.linked.then((l) => {
+          relayLink = l;
+          // a direct link is faster, so give it until 5 s before settling for the relay
+          if (directErr) finish(l); else timers.push(setTimeout(() => finish(l), Math.max(0, 5000 - (Date.now() - t0))));
+        });
+      };
+      direct.linked.then((l) => finish(l), (e) => {
+        directErr = e;
+        if (relayLink) finish(relayLink); else startRelay();
+      });
+      timers.push(setTimeout(startRelay, 1200));
+      timers.push(setTimeout(() => finish(null, directErr && directErr.type === 'peer-unavailable'
+        ? niceError(directErr) : 'Could not connect. Check the code, and make sure the host still has the page open.'), 25000));
+    });
+  }
   /* ---------- manual (serverless) pairing ---------- */
   function waitIce(pc) {
     return new Promise((res) => {
@@ -178,5 +233,5 @@
     return { code: await encode(pc.localDescription), linkReady, cancel() { try { pc.close(); } catch (e) { /* ignore */ } } };
   }
 
-  window.Net = { host, join, manualHost, manualJoin, cleanCode, loadPeer };
+  window.Net = { clientId, host, join, manualHost, manualJoin, cleanCode, loadPeer };
 })();

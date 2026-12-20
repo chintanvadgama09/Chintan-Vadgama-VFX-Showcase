@@ -1090,7 +1090,7 @@
     leaveOnline();
     let cancelled = false;
     showModal(`
-      ${head('Host a game', 'Your friend joins with a code. After pairing, moves go straight between your two devices.', false)}
+      ${head('Host a game', 'Your friend joins with a code. It works on the same Wi-Fi or from anywhere on the internet.', false)}
       <div class="stack">
         <div class="label">You play</div>
         ${sidesPicker('hostSide', S.hostColorPref)}
@@ -1165,7 +1165,7 @@
         const link = await Net.join(c);
         S.code = c; S.isHost = false; S.linkKind = 'room';
         attachLink(link);
-        send({ t: 'hello', name: myName(), v: 1 });
+        send({ t: 'hello', name: myName(), v: 1, cid: Net.clientId });
         if ($('joinMsg')) $('joinMsg').innerHTML = '<div class="waiting"><div class="spinner"></div>Connected. Starting the game</div>';
       } catch (err) {
         busy = false;
@@ -1333,8 +1333,8 @@
         setConn('bad', `Room ${S.code} · opponent left`);
         toast('Opponent disconnected. They can rejoin with the same code.', { timeout: 5000 });
       } else if (!S.isHost && S.code) {
-        setConn('bad', 'Disconnected');
-        toast('Connection lost', { timeout: 0, actions: [{ label: 'Reconnect', cls: 'primary', fn: reconnect }] });
+        toast('Connection lost. Reconnecting.', { timeout: 3000 });
+        reconnect();
       } else {
         setConn('bad', 'Disconnected');
         toast('Connection lost', { timeout: 5000 });
@@ -1348,18 +1348,26 @@
     setConn('wait', 'Reconnecting');
     try {
       const link = await Net.join(code);
+      if (S.code !== code || S.isHost) { link.close(); return; } // left while we were reconnecting
       attachLink(link);
-      send({ t: 'hello', name: myName(), v: 1 });
+      send({ t: 'hello', name: myName(), v: 1, cid: Net.clientId });
     } catch (e) {
+      if (S.code !== code || S.isHost) return;
       setConn('bad', 'Disconnected');
       toast(esc(e.message), { timeout: 0, actions: [{ label: 'Retry', cls: 'primary', fn: reconnect }] });
     }
   }
 
-  function onHostLink(link) {
+  function onHostLink(link, hello) {
+    const cid = hello && hello.cid;
+    if (S.link && !S.link._closed && cid && cid === S.guestId) { // same player on a new connection: drop the dead one
+      const old = S.link; old.onclose = null; S.link = null; old.close();
+    }
     if (S.link && !S.link._closed) { link.send({ t: 'busy' }); setTimeout(() => link.close(), 400); return; }
+    S.guestId = cid || null;
     attachLink(link);
   }
+  const connLabel = () => (S.code ? `Room ${S.code} · ${S.link && S.link.kind === 'relay' ? 'connected via relay' : 'connected'}` : 'Direct link · connected');
 
   function sendState(fresh) {
     send({
@@ -1430,7 +1438,7 @@
         if (!S.isHost) return;
         const name = String(msg.name || 'Opponent').slice(0, 16);
         S.oppName = name;
-        const label = S.code ? `Room ${S.code} · connected` : 'Direct link · connected';
+        const label = connLabel();
         if (S.mode === 'online' && S.started) {
           S.names[other(S.my)] = name;
           sendState(false);
@@ -1449,7 +1457,7 @@
       }
       case 'state':
         if (S.isHost) return;
-        setConn('ok', S.code ? `Room ${S.code} · connected` : 'Direct link · connected');
+        setConn('ok', connLabel());
         applyState(msg);
         break;
       case 'busy':

@@ -1,6 +1,6 @@
 # ♞ Chess Arena
 
-A 2D chess game for the browser. Play a friend on the same Wi-Fi/LAN, or pass one device back and forth.
+A 2D chess game for the browser. Play a friend on the same Wi-Fi or anywhere on the internet, or pass one device back and forth.
 It is all static files (HTML/CSS/JS), so it runs on GitHub Pages with no build step and no server.
 
 ## Play modes
@@ -9,7 +9,7 @@ It is all static files (HTML/CSS/JS), so it runs on GitHub Pages with no build s
 |---|---|
 | **Play the computer** | Built-in chess engine (alpha-beta search, runs in a background Web Worker). 5 levels: Rookie, Casual, Club, Expert, Master. Also powers the **Hint** button. |
 | **Pass & Play** | Two players on one device. Undo and optional auto-flip are available. |
-| **Host / Join (room code)** | The host gets a 5-letter code and a share link. The friend types the code or opens the link. The free PeerJS broker only introduces the two browsers. After that, moves go **directly device-to-device** over WebRTC, so they stay on your LAN when you share one. |
+| **Host / Join (room code)** | The host gets a 5-letter code and a share link. The friend types the code or opens the link. Works on the same Wi-Fi or across different networks. Moves go **directly device-to-device** over WebRTC when the networks allow it. When they do not (mobile data, strict routers), the game switches to an **encrypted relay** through two free public MQTT brokers (EMQX and HiveMQ, no account needed). |
 | **Offline pairing** | No internet or broker. The host copies a code to the friend, and the friend sends a reply code back. Both devices must be on the same network. |
 
 If the guest drops, they can reconnect with the same code and the game resumes.
@@ -32,4 +32,4 @@ Double-click `index.html`, or serve the folder:
 ```
 python -m http.server 8000
 ```
-For LAN play, open the hosted GitHub Pages URL on both devices. Opening `localhost` on the other device won't work.
+To play online or over LAN, open the hosted GitHub Pages URL on both devices. After changing any JS or CSS, raise the `?v=` number in `index.html` so browsers do not keep using old files. Opening `localhost` on the other device won't work.
