@@ -453,7 +453,8 @@
     p.mats.body.color.set(l.color); p.mats.body.roughness = l.roughness; p.mats.body.clearcoat = l.clearcoat || 0; p.mats.body.metalness = l.metalness || 0;
     p.mats.black.color.set('#17120E'); p.mats.black.emissive.set(0);
     p.mats.body.userData.smear.value.set(0, 0, 0);
-    p.mood = 'calm'; p.look = null; p.busy = false; p.drag = null; p.held = false; p.fear = 0; p.sel = false; p.gl = 0; p.moodT = 0;
+    p.mood = 'calm'; p.look = null; p.busy = false; p.drag = null; p.held = false; p.fear = 0; p.sel = false; p.gl = 0; p.moodT = 0; p.act = null;
+    for (const g of [p.inner, p.face.group]) for (const c of [...g.children]) if (c.userData.worn) drop(c); // hats, noses and tomatoes
   }
   function place(p) {
     clean(p);
@@ -529,10 +530,16 @@
       } else if (party.winner) { rx += 0.2; rz += Math.sin(t * 2 + p.seed) * 0.05; if (Math.random() < dt * 0.35) tear(p); }
       else rz += Math.sin(q * 0.5 + p.seed) * 0.09;
     }
+    let ay = 0;
+    if (p.act) { // acting out a reaction (see act() in gags3d.js)
+      const q = (t - p.act.t) / p.act.d;
+      if (q >= 1) p.act = null;
+      else if (q >= 0) { const o = p.act.fn(q); x += o.x || 0; ay = o.y || 0; rx += o.rx || 0; ry += o.ry || 0; rz += o.rz || 0; sy *= o.sy || 1; }
+    }
     p.up += (up - p.up) * (1 - Math.exp(-dt * 16));
     const sx = 1 / Math.sqrt(sy);
     p.inner.scale.set(sx, sy, sx);
-    p.inner.position.set(x, p.up, 0);
+    p.inner.position.set(x, p.up + ay, 0);
     p.inner.rotation.set(rx, ry, rz);
     if (p.drag) {
       const q = p.root.position, k = 1 - Math.exp(-dt * 20);
@@ -766,7 +773,7 @@
     let busy = tweens.size > 0 || !!party;
     busy = stepTiles(dt) || busy;
     busy = stepLoose(dt) || busy;
-    for (const p of all) { stepPiece(p, Math.min(dt, 0.1), time); if (p.drag || p.sel || p.fear) busy = true; }
+    for (const p of all) { stepPiece(p, Math.min(dt, 0.1), time); if (p.drag || p.sel || p.fear || p.act) busy = true; }
     for (const p of Object.values(POOLS)) busy = p.step(dt) || busy;
     if (flash.intensity > 0) flash.intensity = Math.max(0, flash.intensity - dt * flash.userData.fade);
     stepShadows();
@@ -1012,7 +1019,7 @@
     orbitStart(e, tap) { orbit = { x: e.clientX, y: e.clientY, moved: false, tap }; },
     flip(f) { setSide(f); wakeUp(); },
     resetCamera,
-    emote(color, emoji) { const k = map.find((p) => p && p.code === color + 'k'); if (k) G.emote(k, emoji); wakeUp(); },
+    emote(color, emoji) { const k = map.find((p) => p && p.code === color + 'k'); if (k) { wakeUp(); G.emote(k, emoji).catch((e) => console.error(e)); } },
 
     /** The closing scene. Resolves when it is time to show the result. */
     finale(res) {

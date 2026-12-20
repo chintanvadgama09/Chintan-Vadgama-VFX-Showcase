@@ -27,6 +27,15 @@ Switch any time with the **2D / 3D** buttons next to the game status, or press *
 
 The models (`models3d.js`), board (`view3d.js`) and gags (`gags3d.js`) are all code, with no model files. Drawing uses [Three.js](https://threejs.org) r160 (free, MIT licence), loaded from a public CDN the first time 3D is opened and checked against a fixed fingerprint. 2D does not need it.
 
+## Chat and reactions
+Both work in every mode: against the computer, pass & play, offline pairing and online.
+
+- Open chat with the **Chat** tab or button, or press **C**. There are ready-made phrases for quick replies. While chat is closed, messages show up as speech bubbles on the board.
+- The computer answers messages and reactions and comments on the game. Its lines are written in advance (`banter.js`), so there is no AI service and it works offline. Turn it off in Settings with **Computer chats back**.
+- In pass & play, the side to move is the one talking. Tap the king next to the message box to switch.
+- 24 reactions, each with its own animation and sound. In 2D they play over the board (`react2d.js`). In 3D the pieces act them out (`gags3d.js`): sunglasses, party hats, clown noses, a flying tomato, the whole army fainting.
+- The six reactions in the quick row are the last ones you used.
+
 ## Features
 - Full chess rules: castling, en passant, promotion picker, check, checkmate, stalemate, 50-move rule, threefold repetition, insufficient material. The move generator passes the standard perft test positions.
 - Original vector pieces with drag & drop or tap-to-move, and legal-move hints.
@@ -36,8 +45,9 @@ The models (`models3d.js`), board (`view3d.js`) and gags (`gags3d.js`) are all c
 - Leaving a game in progress asks for confirmation, including closing the tab and the phone's back button.
 - The move highlight defaults to 10% strength, adjustable in Settings.
 - Sound effects made with WebAudio (no audio files).
-- Online extras: emoji reactions, draw offers, resign, and rematch with colours swapped.
-- 6 board themes, 3 animation speeds, a reduced-effects mode, and a layout that works on phones.
+- Online extras: draw offers, resign, and rematch with colours swapped.
+- 6 board themes, 3 animation speeds, a reduced-effects mode, and dark mode.
+- On phones and tablets everything fits on one screen without scrolling, upright or sideways. Extra buttons are under **More**, and chat slides in over the board.
 
 ## Hosting on GitHub Pages
 The game lives in the `Chess/` folder of this site, so once it's pushed it is served at `https://<your-site>/Chess/`.

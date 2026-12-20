@@ -28,18 +28,25 @@
 
   function add(p) {
     parts.push(Object.assign({ vx: 0, vy: 0, g: 0, drag: 0.97, life: 60, age: 0, delay: 0, size: 4, rot: 0, vr: 0, color: PAL.ink, type: 'dot', shrink: true }, p));
-    if (!running) { running = true; requestAnimationFrame(loop); }
+    if (!running) { running = true; last = performance.now(); spare = 17; requestAnimationFrame(loop); }
   }
 
-  function loop() {
+  // Lives and speeds below are counted in 1/60 s. Screens run at anything from 30 to 144 Hz, so go by the clock, not by frames.
+  let last = 0, spare = 0;
+  function loop(now) {
+    spare = Math.min(120, spare + Math.max(0, now - last)); last = now;
+    const steps = Math.floor(spare / 16.67); spare -= steps * 16.67;
     ctx.clearRect(0, 0, W, H);
     for (let i = parts.length - 1; i >= 0; i--) {
       const p = parts[i];
-      if (p.delay > 0) { p.delay--; continue; }
-      p.age++;
+      for (let k = 0; k < steps; k++) {
+        if (p.delay > 0) { p.delay--; continue; }
+        p.age++;
+        p.vx *= p.drag; p.vy *= p.drag; p.vy += p.g;
+        p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+      }
       if (p.age > p.life) { parts.splice(i, 1); continue; }
-      p.vx *= p.drag; p.vy *= p.drag; p.vy += p.g;
-      p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+      if (!p.age) continue; // still waiting for its delay
       const t = p.age / p.life;
       const s = p.shrink ? p.size * (1 - easeOut(t) * 0.85) : p.size;
       ctx.globalAlpha = 1;
@@ -195,6 +202,19 @@
       }
     },
 
+    /* ---- for the reactions; s = size in px ---- */
+    rays(x, y, s, color) { for (let k = 0; k < 9; k++) add({ type: 'ray', x, y, angle: (k / 9) * Math.PI * 2 + 0.3, r0: s * 0.5, r1: s * 1.05, len: s * 0.34, width: s * 0.06, life: 20, color }); },
+    rings(x, y, s, colors) { colors.forEach((color, i) => add({ type: 'ring', x, y, r0: s * 0.3, r1: s * (1.5 + i * 0.45), width: s * 0.1, life: 34 + i * 5, delay: i * 5, color })); },
+    pow(x, y, s, colors) {
+      this.rings(x, y, s * 0.8, colors.slice(0, 2)); this.rays(x, y, s, colors[1] || colors[0]);
+      burst(x, y, s, 16, colors, 8, ['tri', 'square', 'dot']);
+    },
+    /** a confetti cannon pointing along angle a */
+    cannon(x, y, s, a) {
+      const n = this.reduced ? 10 : 46, cols = [PAL.accent, PAL.butter, PAL.mint, PAL.lilac, PAL.sky];
+      for (let i = 0; i < n; i++) { const q = a + rand(-0.36, 0.36), v = rand(0.08, 0.3) * s; add({ type: 'confetti', x, y, vx: Math.cos(q) * v, vy: Math.sin(q) * v, g: 0.14, drag: 0.965, life: rand(90, 150), size: rand(8, 13), color: pick(cols), phase: rand(0, 6), vr: rand(-0.15, 0.15), rot: rand(0, 6), shrink: false, round: Math.random() < 0.3 }); }
+    },
+
     clear() { parts.length = 0; },
   };
 
@@ -326,6 +346,17 @@
     alarm() { for (let i = 0; i < 10; i++) this.tone(i % 2 ? 1760 : 1480, 0.05, { type: 'square', vol: 0.06, when: i * 0.08 }); },
     wobble(d) { let t = 0, g = 0.19; while (t < d) { this.tone(230, 0.06, { type: 'triangle', vol: 0.16, to: 170, when: t }); t += g; g = Math.max(0.04, g * 0.82); } },
     angel() { [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, 1.1, { vol: 0.06, when: i * 0.13, attack: 0.05 })); },
+    clap() { this.noise(0.05, { vol: 1.3, freq: 1500, q: 0.9 }); this.noise(0.09, { vol: 0.7, freq: 2600, q: 0.8, when: 0.012 }); },
+    laugh() { for (let i = 0; i < 7; i++) this.wob(560 - i * 34, 0.11, { type: 'triangle', vol: 0.12, to: 400 - i * 26, rate: 18, depth: 24, when: 0.16 + i * 0.16 }); },
+    heart() { this.tone(82, 0.16, { vol: 0.6, to: 46 }); this.tone(70, 0.16, { vol: 0.38, to: 40, when: 0.13 }); },
+    sad() { [[311, 0], [294, 0.3], [277, 0.6]].forEach(([f, w]) => this.wob(f, 0.26, { type: 'sawtooth', vol: 0.055, rate: 6, depth: 4, when: w })); this.wob(261, 1.05, { type: 'sawtooth', vol: 0.06, to: 228, rate: 6, depth: 13, when: 0.9 }); },
+    hum(up) { this.wob(up ? 170 : 205, 0.42, { type: 'triangle', vol: 0.16, to: up ? 262 : 176, rate: 5, depth: 4 }); },
+    scream() { this.wob(760, 1.35, { type: 'sawtooth', vol: 0.06, to: 1280, rate: 13, rateTo: 19, depth: 62 }); this.air(1.3, { from: 1500, to: 3200, vol: 0.22, flat: true, peak: 0.2 }); },
+    snore() { this.air(0.75, { from: 220, to: 560, vol: 0.7, q: 2.2, trem: 22, flat: true, peak: 0.7 }); this.tone(900, 0.5, { vol: 0.035, to: 380, when: 0.82, attack: 0.08 }); },
+    horn() { [[0, 'square', 392], [0, 'square', 494], [0.18, 'square', 523], [0.18, 'square', 659]].forEach(([w, type, f]) => this.wob(f, w ? 0.6 : 0.14, { type, vol: 0.045, rate: 22, depth: 9, when: w })); },
+    honk() { this.wob(330, 0.12, { type: 'sawtooth', vol: 0.1, to: 300, rate: 40, depth: 22 }); this.wob(430, 0.17, { type: 'sawtooth', vol: 0.1, to: 350, rate: 40, depth: 26, when: 0.13 }); },
+    cluck(big) { this.wob(big ? 640 : 480, big ? 0.34 : 0.07, { type: 'sawtooth', vol: 0.07, to: big ? 1050 : 700, rate: 28, depth: 60 }); if (!big) this.tone(760, 0.05, { type: 'square', vol: 0.03, to: 420, when: 0.07 }); },
+    msg() { this.tone(660, 0.09, { vol: 0.11, to: 720 }); this.tone(990, 0.14, { vol: 0.1, when: 0.08 }); },
     sneeze() { this.air(0.12, { from: 900, to: 1500, vol: 0.18 }); this.noise(0.14, { vol: 0.9, freq: 2600, q: 0.7, when: 0.14 }); this.tone(620, 0.09, { vol: 0.08, to: 300, when: 0.14 }); },
   };
 

@@ -8,7 +8,7 @@
   const I = (n, c) => Icons.get(n, c);
   const V3 = window.View3D;
   const COLOR_NAME = { w: 'White', b: 'Black' };
-  const EMOJIS = ['👍', '🔥', '😮', '😂', '😢', '🤝'];
+  const EMOJIS = Reactions.LIST;
   const LEVELS = {
     1: { name: 'Rookie', desc: 'Makes plenty of mistakes. Good for learning the ropes.' },
     2: { name: 'Casual', desc: 'Spots simple tactics but still slips up.' },
@@ -24,11 +24,12 @@
     cardTop: $('cardTop'), cardBottom: $('cardBottom'), status: $('statusText'), sub: $('statusSub'), chip: $('modeChip'),
     moves: $('moveList'), moveCount: $('moveCount'), reactions: $('reactions'), conn: $('conn'), connText: $('connText'),
     modal: $('modal'), modalBox: $('modalBox'), toasts: $('toasts'),
+    side: $('side'), chat: $('chat'), chatLog: $('chatLog'), chatIn: $('chatIn'), more: $('more'),
   };
 
   /* ---------------- preferences ---------------- */
   const DEFAULT_PREFS = { name: '', mode: 'light', board: 'classic', sound: true, autoFlip: false, coords: true, hints: true, reduceFx: false, speed: 1, aiLevel: 2, aiSide: 'w', hl: 10, time: '',
-    view: '2d', finish: 'toy', faces: true, gags: true, cine: true };
+    view: '2d', finish: 'toy', faces: true, gags: true, cine: true, banter: true, rx: ['👍', '😂', '🔥', '😮', '❤️', '🍅'] };
   let prefs = { ...DEFAULT_PREFS };
   try { prefs = { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem('chessArena.prefs2') || '{}') }; } catch (e) { /* storage blocked */ }
   if (!BOARDS.some((b) => b[0] === prefs.board)) prefs.board = 'classic';
@@ -149,6 +150,7 @@
       if (V3.on) V3.hint(res.from, res.to);
       Sound.pop();
       hintTimer = setTimeout(clearHint, 3000);
+      banter('hint', 0.35);
     });
   }
   let hintTimer = 0;
@@ -682,6 +684,8 @@
     clearHint();
     const st = S.game.status();
     const mate = st.over && st.reason === 'checkmate';
+    chat.talk = null;
+    if (S.mode === 'ai' && !st.over) banterMove(rec);
     if (S.view) {
       if (!st.over) { // you are looking back: leave your view alone and just report the move
         updateUI(true);
@@ -895,7 +899,7 @@
     renderMarks();
     updateUI(true);
     Sound.move();
-    if (S.mode === 'ai') maybeAI(400);
+    if (S.mode === 'ai') { banter('undo', 0.6); maybeAI(400); }
   }
 
   /* ================= GAME LIFECYCLE ================= */
@@ -918,6 +922,7 @@
 
   function startLocal() {
     leaveOnline();
+    clearChat();
     S.mode = 'local';
     S.tc = prefs.time;
     S.names = { w: 'White', b: 'Black' };
@@ -927,6 +932,8 @@
 
   function startAI(level, side) {
     leaveOnline();
+    const again = S.mode === 'ai'; // a rematch keeps the conversation
+    if (!again) clearChat();
     S.mode = 'ai';
     S.tc = prefs.time;
     let me = side === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : side;
@@ -937,6 +944,7 @@
     newGame({ flipped: me === 'b' });
     closeModal();
     toast(`You play ${COLOR_NAME[me]} against ${LEVELS[level].name}`, { timeout: 2200 });
+    if (!again) setTimeout(() => banter('start', 1), 2600);
   }
 
   function endGame(res, delay = 0) {
@@ -949,6 +957,7 @@
     clearSelection();
     updateUI(true);
     const party = () => {
+      if (S.mode === 'ai') banter(!res.winner ? 'draw' : res.winner === S.ai.color ? 'win' : 'lose', 1);
       if (!res.winner) { FX.confetti([FX.PAL.mint, FX.PAL.sky, FX.PAL.cream, FX.PAL.ink]); Sound.draw(); return; }
       const me = humanColor();
       if (!me || res.winner === me) { FX.confetti(); FX.pops(); Sound.win(); } else Sound.lose();
@@ -1072,7 +1081,8 @@
     $('btnDraw').disabled = !!S.over || (m === 'online' && !S.connected);
     $('btnResign').disabled = !!S.over || (m === 'online' && !S.started);
     $('btnNew').querySelector('span').textContent = m === 'online' ? 'Rematch / new game' : 'New game';
-    els.reactions.classList.toggle('hidden', m !== 'online');
+    $('btnNew2').querySelector('span').textContent = m === 'online' ? 'Rematch' : 'New game';
+    paintChat();
   }
 
   function capturedBy(color) {
@@ -1167,10 +1177,11 @@
     const keep = els.moves.scrollTop;
     els.moves.innerHTML = html;
     S.renderedMoves = h.length;
-    if (!S.view) { els.moves.scrollTop = els.moves.scrollHeight; return; }
+    if (!S.view) { els.moves.scrollTop = els.moves.scrollHeight; els.moves.scrollLeft = els.moves.scrollWidth; return; }
     els.moves.scrollTop = keep;
     const cur = els.moves.querySelector('.cur');
-    if (!cur) { els.moves.scrollTop = 0; return; }
+    if (!cur) { els.moves.scrollTop = els.moves.scrollLeft = 0; return; }
+    if (els.side.classList.contains('strip')) { els.moves.scrollLeft = cur.offsetLeft - els.moves.clientWidth / 2; return; }
     const a = cur.getBoundingClientRect(), b = els.moves.getBoundingClientRect();
     if (a.top < b.top) els.moves.scrollTop -= b.top - a.top + 6;
     else if (a.bottom > b.bottom) els.moves.scrollTop += a.bottom - b.bottom + 10;
@@ -1224,6 +1235,7 @@
   }
   /** Back to an empty table, so the game you left no longer counts as being in progress. */
   function clearGame() {
+    clearChat();
     S.searchId++; S.thinking = false;
     cancelPromotion();
     S.mode = 'local'; S.names = { w: 'White', b: 'Black' };
@@ -1252,6 +1264,7 @@
     backArmed = false;
     if (!inProgress()) { history.back(); return; }
     armBack();
+    if (chat.open && compact.matches) { openChat(false); return; }
     if (modalLocked && !els.modal.classList.contains('hidden')) return;
     leaveThen(openLobby);
   });
@@ -1585,6 +1598,7 @@
           ${tog('tCoords', 'Board coordinates', prefs.coords)}
           ${tog('tFlip', 'Auto-flip board in pass &amp; play', prefs.autoFlip)}
           ${tog('tFx', 'Reduce effects', prefs.reduceFx)}
+          ${tog('tTalk', 'Computer chats back', prefs.banter)}
         </div>
         <div class="label">3D pieces</div>
         <div class="seg" id="fin">${[['toy', 'Toy'], ['wood', 'Wood'], ['metal', 'Metal'], ['jelly', 'Jelly']].map(([v, l]) => `<button data-v="${v}" class="${prefs.finish === v ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -1614,6 +1628,7 @@
       bindT('tCoords', (v) => { prefs.coords = v; });
       bindT('tFlip', (v) => { prefs.autoFlip = v; });
       bindT('tFx', (v) => { prefs.reduceFx = v; });
+      bindT('tTalk', (v) => { prefs.banter = v; });
       $('tView').onchange = (e) => set3D(e.target.checked);
       bindT('tFaces', (v) => { prefs.faces = v; });
       bindT('tGags', (v) => { prefs.gags = v; });
@@ -1651,7 +1666,7 @@
         return;
       }
       const rec = JSON.stringify({ code: S.code, host: S.isHost, my: S.my, opp: S.names[other(S.my)], guestId: S.guestId,
-        moves: S.game.history.map((h) => h.uci), clock: clockState(), at: Date.now() });
+        moves: S.game.history.map((h) => h.uci), clock: clockState(), chat: chat.log.slice(-40), at: Date.now() });
       sessionStorage.setItem(ROOM_KEY, rec);
       localStorage.setItem(deviceKey(S.isHost), rec);
       sessionStorage.setItem(ROOM_KEY + '.role', S.isHost ? 'host' : 'guest');
@@ -1691,6 +1706,8 @@
     S.tc = rec.clock ? rec.clock.tc : '';
     S.clock = rec.clock ? makeClock(rec.clock.tc, rec.clock.left) : null;
     S.flipped = S.my === 'b';
+    chat.log = (Array.isArray(rec.chat) ? rec.chat : []).filter((m) => m && (m.from === 'me' || m.from === 'opp') && typeof m.text === 'string').map((m) => ({ from: m.from, text: m.text.slice(0, 200) }));
+    renderChat();
     FX.clear();
     rebuildBoard(false);
     updateUI();
@@ -1978,22 +1995,196 @@
         toast('Rematch declined', { timeout: 2000 });
         break;
       case 'emoji':
-        if (EMOJIS.includes(msg.e)) showEmoji(msg.e, false);
+        if (EMOJIS.includes(msg.e) && S.started && notTooFast()) showEmoji(msg.e, other(S.my));
         break;
+      case 'chat': {
+        const text = typeof msg.m === 'string' ? msg.m.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+        if (!text || S.mode !== 'online' || !S.started || !notTooFast()) return;
+        Sound.msg();
+        post('opp', text);
+        if (EMOJIS.includes(text)) showEmoji(text, other(S.my));
+        break;
+      }
     }
   }
 
-  function showEmoji(e, mine) {
-    if (V3.on) { Sound.pop(); V3.emote(mine ? S.my : other(S.my), e); return; }
-    const s = document.createElement('div');
-    s.className = 'float-emoji';
-    s.textContent = e;
-    s.style.left = 10 + Math.random() * 70 + '%';
-    s.style.top = (mine ? 70 : 30) + '%';
-    s.style.setProperty('--rot', (Math.random() * 40 - 20).toFixed(0) + 'deg');
-    els.emoji.appendChild(s);
+  /* ================= CHAT & REACTIONS ================= */
+  /* Both work in every mode. A message is { from, text }: from is 'me' or 'opp' against the computer and online,
+     and 'w' or 'b' in pass & play, where two people share one screen. */
+  const compact = window.matchMedia('(max-width: 1000px), (max-height: 560px)'); // same as the phone part of style.css
+  const chat = { log: [], unread: 0, open: false, talk: null, typing: false, run: 0, got: [], sent: 0 };
+  const QUICK = {
+    ai: ['Hi!', 'Good luck!', 'Nice move!', 'Oops', 'Any tips?', 'Easy!', 'Tell me a joke', 'GG!'],
+    online: ['Hi!', 'Good luck!', 'Nice move!', 'Oops', 'Thanks!', 'One sec', 'Your turn!', 'Good game!'],
+    local: ['Your turn!', 'Nice move!', 'Oops', 'Hurry up!', 'No take-backs!', 'Watch this', 'Good game!'],
+  };
+  const ONLY_EMOJI = /^[\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d\ufe0f\s]{1,14}$/u;
+  const canTalk = () => S.mode !== 'online' || (S.connected && S.started);
+  /** who is talking in pass & play: whoever's turn it is, until you switch */
+  const speaker = () => chat.talk || S.game.turn;
+  const colorOf = (from) => (from === 'me' ? humanColor() : from === 'opp' ? other(humanColor()) : from);
+  /** the other side cannot flood this screen */
+  function notTooFast() {
+    const now = Date.now();
+    chat.got = chat.got.filter((t) => now - t < 5000);
+    return chat.got.length < 10 && !!chat.got.push(now);
+  }
+
+  function renderChat(fresh) {
+    const L = els.chatLog, stick = fresh === 'me' || L.scrollHeight - L.scrollTop - L.clientHeight < 90;
+    const rows = chat.log.map((m, i) => `<div class="msg ${m.from === 'me' || m.from === 'b' ? 'r' : 'l'}${m.from === 'w' ? ' w' : ''}${ONLY_EMOJI.test(m.text) ? ' big' : ''}${fresh && i === chat.log.length - 1 ? ' new' : ''}">${esc(m.text)}</div>`);
+    if (chat.typing) rows.push('<div class="msg l typing"><i></i><i></i><i></i></div>');
+    L.innerHTML = rows.join('') || `<div class="chat-empty">${S.mode === 'ai' ? 'Say hi. The computer talks back.' : S.mode === 'online' ? 'Say hi to your opponent.' : 'One screen, two players. Tap the king to switch who is talking.'}</div>`;
+    if (stick) L.scrollTop = L.scrollHeight;
+  }
+  function paintChat() {
+    const on = canTalk(), local = S.mode === 'local', who = speaker(), opp = S.mode === 'ai' ? 'the computer' : S.names[other(S.my)];
+    els.chat.classList.toggle('off', !on);
+    els.chatIn.disabled = $('chatSend').disabled = !on;
+    els.chatIn.placeholder = !on ? (S.started ? 'Your opponent is away' : 'Waiting for your opponent') : local ? `Message from ${COLOR_NAME[who]}` : `Message ${opp}`;
+    $('chatWith').textContent = local ? 'on this screen' : `with ${opp}`;
+    document.querySelectorAll('.who').forEach((b) => { b.className = `who ${who}${local ? '' : ' hidden'}`; b.title = `${COLOR_NAME[who]} is talking. Tap to switch.`; });
+    $('rxFrom').classList.toggle('hidden', !local);
+    $('rxFrom').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.c === who));
+    document.querySelectorAll('.badge').forEach((b) => { b.textContent = chat.unread > 9 ? '9+' : chat.unread; b.classList.toggle('hidden', !chat.unread); });
+    $('tabs').querySelectorAll('button').forEach((b) => b.classList.toggle('on', (b.dataset.tab === 'chat') === (chat.open && !compact.matches)));
+    const q = $('chatQuick');
+    if (q.dataset.m !== S.mode) { q.dataset.m = S.mode; q.innerHTML = QUICK[S.mode].map((t) => `<button type="button">${t}</button>`).join(''); q.scrollLeft = 0; renderChat(); }
+  }
+  function openChat(on) {
+    closePops();
+    chat.open = on;
+    document.body.classList.toggle('chat-open', on);
+    if (on) {
+      chat.unread = 0;
+      hush();
+      renderChat();
+      els.chatLog.scrollTop = els.chatLog.scrollHeight;
+      if (!compact.matches) els.chatIn.focus(); // on a phone this would throw the keyboard up at once
+    } else { els.chatIn.blur(); updateMoves(); }
+    paintChat();
+  }
+  function clearChat() {
+    chat.run++; chat.log = []; chat.unread = 0; chat.typing = false; chat.talk = null; chat.got = [];
+    hush(); renderChat(); paintChat();
+  }
+
+  /** a speech bubble next to the player's card, for when the chat is closed */
+  const bubbles = [$('sayTop'), $('sayBottom')];
+  const hush = () => bubbles.forEach((b) => b.classList.remove('on'));
+  function bubble(color, text) {
+    const b = bubbles[(S.flipped ? 'b' : 'w') === color ? 1 : 0];
+    clearTimeout(b.timer);
+    b.classList.remove('on'); void b.offsetWidth;
+    b.textContent = text.length > 110 ? text.slice(0, 108) + '…' : text;
+    b.classList.add('on');
+    b.timer = setTimeout(() => b.classList.remove('on'), Math.min(6500, 2200 + text.length * 45));
+  }
+  function post(from, text) {
+    chat.log.push({ from, text });
+    if (chat.log.length > 200) chat.log.shift();
+    renderChat(from);
+    if (!chat.open) {
+      if (from === 'opp') chat.unread++;
+      bubble(colorOf(from), text);
+      if (from === 'opp' && S.mode === 'online' && !els.modal.classList.contains('hidden')) {
+        toast(`<b>${esc(S.names[other(S.my)])}:</b> ${esc(text.length > 60 ? text.slice(0, 58) + '…' : text)}`, { timeout: 5000, actions: [{ label: 'Reply', cls: 'primary', fn: () => { closeModal(); openChat(true); } }] });
+      }
+    }
+    paintChat();
+    saveRoom();
+  }
+  /** you (or whoever holds the device) said something */
+  function talk(text) {
+    text = String(text).replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (!text || !canTalk() || Date.now() - chat.sent < 250) return false;
+    chat.sent = Date.now();
     Sound.pop();
-    setTimeout(() => s.remove(), 2100);
+    post(S.mode === 'local' ? speaker() : 'me', text);
+    if (S.mode === 'online') send({ t: 'chat', m: text });
+    if (EMOJIS.includes(text)) showEmoji(text, S.mode === 'local' ? speaker() : humanColor());
+    if (S.mode === 'ai' && prefs.banter) {
+      const a = Banter.reply(text);
+      aiSay(a.text, 350);
+      if (a.emoji && Math.random() < 0.4) aiReact(a.emoji, 1900);
+    }
+    return true;
+  }
+
+  /* ---- the computer's side of the conversation ---- */
+  let lastBanter = 0, lastMoveAt = Date.now(), nagged = false;
+  function aiSay(text, delay = 0) {
+    const run = ++chat.run;
+    if (!text) return;
+    setTimeout(() => {
+      if (run !== chat.run || S.mode !== 'ai') return;
+      chat.typing = true; renderChat();
+      setTimeout(() => {
+        if (run !== chat.run || S.mode !== 'ai') return;
+        chat.typing = false; lastBanter = Date.now();
+        Sound.msg(); post('opp', text);
+      }, Math.min(1500, 450 + text.length * 14));
+    }, delay);
+  }
+  function aiReact(e, delay) {
+    const g = S.game;
+    setTimeout(() => { if (S.mode === 'ai' && S.game === g && !document.hidden && els.modal.classList.contains('hidden')) showEmoji(e, S.ai.color); }, delay);
+  }
+  /** say something about what just happened, but not all the time */
+  function banter(event, chance, delay) {
+    if (S.mode !== 'ai' || !prefs.banter || Math.random() > chance) return;
+    if (chance < 0.8 && Date.now() - lastBanter < 12000) return;
+    lastBanter = Date.now();
+    aiSay(Banter.line(event), delay);
+  }
+  function banterMove(rec) {
+    lastMoveAt = Date.now(); nagged = false;
+    const ai = rec.color === S.ai.color, big = rec.captured && 'qr'.includes(rec.captured[1]), wait = V3.on ? V3.estimate(rec) : ms(600);
+    if (rec.promo) banter(ai ? 'promo' : 'promoed', 0.9, wait);
+    else if (big) {
+      banter(ai ? 'tookBig' : 'lostBig', 0.8, wait);
+      if (prefs.banter && Math.random() < 0.45) aiReact(ai ? (Math.random() < 0.5 ? '😎' : '😂') : ['😱', '😡', '😢'][(Math.random() * 3) | 0], wait + 900);
+    } else if (rec.check) banter(ai ? 'check' : 'checked', 0.4, wait);
+    else if (rec.castle) { if (ai) banter('castle', 0.5, wait); } else if (rec.captured) banter(ai ? 'took' : 'lost', 0.2, wait);
+  }
+  setInterval(() => {
+    if (S.mode !== 'ai' || S.over || S.thinking || nagged || document.hidden || !S.game.history.length || Date.now() - lastMoveAt < 60000) return;
+    nagged = true; banter('slow', 0.7);
+  }, 5000);
+
+  /* ---- reactions ---- */
+  let lastRx = 0, lastBack = 0;
+  function react(e) {
+    if (!EMOJIS.includes(e)) return;
+    if (!canTalk()) { nudge(S.started ? 'Your opponent is away' : 'Waiting for your opponent'); return; }
+    if (Date.now() - lastRx < 700) return;
+    lastRx = Date.now();
+    showEmoji(e, S.mode === 'local' ? speaker() : humanColor());
+    if (S.mode === 'online') send({ t: 'emoji', e });
+    if (S.mode === 'ai' && prefs.banter && !S.over && Date.now() - lastBack > 5000 && Math.random() < 0.8) { lastBack = Date.now(); aiReact(Banter.react(e), 2300); }
+    if (!prefs.rx.includes(e)) { prefs.rx = [...prefs.rx.slice(0, 5), e]; savePrefs(); drawQuick(); }
+  }
+  function showEmoji(e, color) {
+    if (V3.on) { V3.emote(color, e); return; }
+    const king = (c) => { const p = disp(shown().kingSq(c)); return { x: p.c * 12.5 + 6.25, y: p.r * 12.5 + 6.25 }; };
+    Reactions.play(e, { layer: els.emoji, king: king(color), foe: king(other(color)), up: (S.flipped ? 'b' : 'w') === color, shake,
+      px: (x, y) => { const b = els.board.getBoundingClientRect(); return { x: b.left + (b.width * x) / 100, y: b.top + (b.height * y) / 100, s: b.width / 8 }; } });
+  }
+  const rxButton = (e, i) => `<button class="rx-b" data-e="${e}" style="--i:${i}" title="${Reactions.NAMES[e]}">${e}</button>`;
+  function drawQuick() {
+    prefs.rx = [...new Set((Array.isArray(prefs.rx) ? prefs.rx : []).filter((e) => EMOJIS.includes(e)).concat(DEFAULT_PREFS.rx))].slice(0, 6);
+    $('rxQuick').innerHTML = `<button type="button" class="who">${Pieces.glyph('k')}</button>${prefs.rx.map(rxButton).join('')}<button class="rx-b" data-all title="All reactions">${I('smile')}</button>`;
+    paintChat();
+  }
+  function closePops() {
+    els.reactions.classList.remove('open'); els.more.classList.remove('open');
+    $('btnReact').classList.remove('on'); $('btnMore').classList.remove('on');
+  }
+  function togglePop(el, btn) {
+    const open = !el.classList.contains('open');
+    closePops();
+    el.classList.toggle('open', open);
+    if (btn) btn.classList.toggle('on', open);
   }
 
   /* ================= 2D / 3D SWITCH ================= */
@@ -2062,25 +2253,66 @@
   $('btnDraw').onclick = offerDraw;
   $('btnResign').onclick = resign;
   $('btnResign').classList.add('danger');
-  $('btnNew').onclick = () => newGameButton(false);
+  $('btnNew').onclick = $('btnNew2').onclick = () => newGameButton(false);
   $('btnMenu').onclick = openLobby;
   $('btnHome').onclick = openLobby;
   $('btnSettings').onclick = openSettings;
   $('btnSound').onclick = () => { prefs.sound = !prefs.sound; savePrefs(); applyPrefs(); if (prefs.sound) Sound.pop(); };
   $('btnMode').onclick = () => { prefs.mode = prefs.mode === 'dark' ? 'light' : 'dark'; savePrefs(); applyPrefs(); };
-  let lastEmoji = 0;
+
+  /* ---- chat and reactions ---- */
+  const setSpeaker = (c) => { chat.talk = c; Sound.select(); paintChat(); };
+  els.chat.querySelector('.who').innerHTML = Pieces.glyph('k');
+  $('rxGrid').innerHTML = EMOJIS.map(rxButton).join('');
+  drawQuick();
   els.reactions.onclick = (e) => {
-    const b = e.target.closest('button'); if (!b || !S.connected) return;
-    if (Date.now() - lastEmoji < 600) return;
-    lastEmoji = Date.now();
-    showEmoji(b.dataset.e, true);
-    send({ t: 'emoji', e: b.dataset.e });
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.classList.contains('who')) setSpeaker(other(speaker()));
+    else if (b.dataset.c) setSpeaker(b.dataset.c);
+    else if ('all' in b.dataset) togglePop(els.reactions);
+    else { closePops(); react(b.dataset.e); }
   };
+  $('btnReact').onclick = () => togglePop(els.reactions, $('btnReact'));
+  $('btnMore').onclick = () => togglePop(els.more, $('btnMore'));
+  els.more.addEventListener('click', closePops);
+  document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#reactions, #more, #btnReact, #btnMore')) closePops(); });
+  $('btnChat').onclick = () => openChat(!chat.open);
+  $('chatClose').onclick = () => openChat(false);
+  $('tabs').onclick = (e) => { const b = e.target.closest('button'); if (b && (b.dataset.tab === 'chat') !== chat.open) openChat(!chat.open); };
+  els.chat.querySelector('.who').onclick = () => setSpeaker(other(speaker()));
+  $('chatQuick').onclick = (e) => { const b = e.target.closest('button'); if (b) talk(b.textContent); };
+  $('chatForm').onsubmit = (e) => { e.preventDefault(); if (talk(els.chatIn.value)) els.chatIn.value = ''; };
+  $('chatSend').addEventListener('pointerdown', (e) => { e.preventDefault(); }); // keeps the phone keyboard open between messages
+  els.chatIn.addEventListener('keydown', (e) => { if (e.key === 'Escape') openChat(false); });
+
+  /* ---- fitting the screen ---- */
+  // On phones the chat is a sheet over the whole page; on big screens it shares a card with the move list.
+  function placeChat() { (compact.matches ? document.body : els.side).appendChild(els.chat); closePops(); paintChat(); }
+  compact.addEventListener('change', placeChat);
+  placeChat();
+  // Too low for a move list? Then the moves run in a single line.
+  new ResizeObserver(() => {
+    const strip = compact.matches && els.side.clientHeight < 104;
+    if (strip !== els.side.classList.contains('strip')) { els.side.classList.toggle('strip', strip); updateMoves(); }
+  }).observe(els.side);
+  // The on-screen keyboard covers the page without resizing it, so lift the chat above it.
+  const vv = window.visualViewport;
+  if (vv) {
+    const fit = () => {
+      if (vv.scale > 1.05) return; // zoomed in by hand
+      const st = document.documentElement.style, kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      st.setProperty('--kb', (kb > 60 ? kb : 0) + 'px'); st.setProperty('--vvh', vv.height + 'px'); st.setProperty('--vvt', vv.offsetTop + 'px');
+      if (chat.open && kb > 60) els.chatLog.scrollTop = els.chatLog.scrollHeight;
+    };
+    vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit();
+  }
+  document.addEventListener('focusout', () => { if (compact.matches) setTimeout(() => window.scrollTo(0, 0), 60); }); // iPhones leave the page shifted up
   document.addEventListener('keydown', (e) => {
     if (e.target.closest('input, textarea')) return;
     if (e.key === 'Escape') { if (!els.modal.classList.contains('hidden') && !modalLocked) closeModal(); else clearSelection(); }
     if (e.key === 'f' || e.key === 'F') flip(true);
     if ((e.key === 'v' || e.key === 'V') && !e.ctrlKey && !e.metaKey) set3D(prefs.view !== '3d');
+    if ((e.key === 'c' || e.key === 'C') && !e.ctrlKey && !e.metaKey && els.modal.classList.contains('hidden')) { e.preventDefault(); openChat(true); }
     if (!els.modal.classList.contains('hidden')) return;
     if (e.key === 'ArrowLeft') { e.preventDefault(); stepView(-1); }
     if (e.key === 'ArrowRight') { e.preventDefault(); stepView(1); }

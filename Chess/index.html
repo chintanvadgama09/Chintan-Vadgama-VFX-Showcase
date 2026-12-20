@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=21">
+  <link rel="stylesheet" href="css/style.css?v=25">
 </head>
 <body>
   <!-- piece shading + motion-blur filters (filled in by app.js) -->
@@ -50,6 +50,8 @@
           <div id="promo" class="promo hidden"></div>
           <div id="load3" class="load3 hidden"><i></i><span>Setting up the 3D board</span></div>
         </div>
+        <div id="sayTop" class="say top" aria-hidden="true"></div>
+        <div id="sayBottom" class="say bottom" aria-hidden="true"></div>
         <button id="btnCam" class="cam-reset hidden" title="Put the camera back"><i class="ico" data-i="refresh"></i><span>Reset view</span></button>
       </div>
       <div id="reviewBar" class="review-bar hidden">
@@ -70,31 +72,51 @@
         <div id="statusText" class="status-text">White to move</div>
         <div id="statusSub" class="status-sub"></div>
       </div>
-      <div class="card moves-card">
+      <div class="card side" id="side">
         <div class="card-head">
-          <span>Moves</span>
+          <div class="tabs" id="tabs"><button data-tab="moves" class="on">Moves<small id="moveCount"></small></button><button data-tab="chat">Chat<b class="badge hidden"></b></button></div>
           <div class="mv-nav" id="mvNav">
             <button class="rv-live hidden" id="btnLive" data-live>Back to game</button>
             <button class="rv" id="btnPrev" data-step="-1" title="Look back one move (←)"><i class="ico" data-i="prev"></i></button>
             <button class="rv" id="btnNext" data-step="1" title="Forward one move (→)"><i class="ico" data-i="next"></i></button>
           </div>
-          <span id="moveCount"></span>
         </div>
         <div id="moveList" class="move-list"></div>
+        <section id="chat" class="chat" aria-label="Chat">
+          <div class="chat-head"><b>Chat</b><span id="chatWith"></span><button class="m-close" id="chatClose" title="Close chat"><i class="ico" data-i="x"></i></button></div>
+          <div id="chatLog" class="chat-log" aria-live="polite"></div>
+          <div id="chatQuick" class="chat-quick"></div>
+          <form id="chatForm" class="chat-form">
+            <button type="button" class="who"></button>
+            <input id="chatIn" class="field" maxlength="200" placeholder="Message" enterkeyhint="send" autocomplete="off" aria-label="Message">
+            <button class="chat-send" id="chatSend" title="Send"><i class="ico" data-i="send"></i></button>
+          </form>
+        </section>
       </div>
-      <div class="card reactions hidden" id="reactions">
-        <button data-e="👍">👍</button><button data-e="🔥">🔥</button><button data-e="😮">😮</button>
-        <button data-e="😂">😂</button><button data-e="😢">😢</button><button data-e="🤝">🤝</button>
+      <div class="dock" id="dock">
+        <div class="card reactions" id="reactions">
+          <div class="rx-quick" id="rxQuick"></div>
+          <div class="rx-pop">
+            <div class="rx-from" id="rxFrom"><span>From</span><button data-c="w">White</button><button data-c="b">Black</button></div>
+            <div class="rx-grid" id="rxGrid"></div>
+          </div>
+        </div>
+        <div class="tools" id="tools">
+          <button id="btnUndo" class="tool"><i class="ico" data-i="undo"></i><span>Undo</span></button>
+          <button id="btnLook" class="tool hidden" title="Step back through the moves. Only you see it."><i class="ico" data-i="eye"></i><span>Look back</span></button>
+          <button id="btnHint" class="tool"><i class="ico" data-i="bulb"></i><span>Hint</span></button>
+          <button id="btnReact" class="tool small-only"><i class="ico" data-i="smile"></i><span>React</span></button>
+          <button id="btnChat" class="tool small-only"><i class="ico" data-i="chat"></i><span>Chat</span><b class="badge hidden"></b></button>
+          <button id="btnMore" class="tool small-only"><i class="ico" data-i="dots"></i><span>More</span></button>
+          <div class="more" id="more">
+            <button id="btnFlip" class="tool"><i class="ico" data-i="flip"></i><span>Flip</span></button>
+            <button id="btnDraw" class="tool"><i class="ico" data-i="equal"></i><span>Draw</span></button>
+            <button id="btnResign" class="tool"><i class="ico" data-i="flag"></i><span>Resign</span></button>
+            <button id="btnNew2" class="tool small-only"><i class="ico" data-i="plus"></i><span>New game</span></button>
+          </div>
+        </div>
+        <button id="btnNew" class="cta"><i class="ico" data-i="plus"></i><span>New game</span></button>
       </div>
-      <div class="tools">
-        <button id="btnUndo" class="tool"><i class="ico" data-i="undo"></i><span>Undo</span></button>
-        <button id="btnLook" class="tool hidden" title="Step back through the moves. Only you see it."><i class="ico" data-i="eye"></i><span>Look back</span></button>
-        <button id="btnHint" class="tool"><i class="ico" data-i="bulb"></i><span>Hint</span></button>
-        <button id="btnFlip" class="tool"><i class="ico" data-i="flip"></i><span>Flip</span></button>
-        <button id="btnDraw" class="tool"><i class="ico" data-i="equal"></i><span>Draw</span></button>
-        <button id="btnResign" class="tool"><i class="ico" data-i="flag"></i><span>Resign</span></button>
-      </div>
-      <button id="btnNew" class="cta"><i class="ico" data-i="plus"></i><span>New game</span></button>
     </aside>
   </main>
 
@@ -102,16 +124,18 @@
   <div id="toasts"></div>
   <div id="modal" class="modal-backdrop hidden"><div class="modal" id="modalBox"></div></div>
 
-  <script src="js/chess.js?v=21"></script>
-  <script src="js/engine.js?v=21"></script>
-  <script src="js/pieces.js?v=21"></script>
-  <script src="js/icons.js?v=21"></script>
-  <script src="js/fx.js?v=21"></script>
-  <script src="js/relay.js?v=21"></script>
-  <script src="js/net.js?v=21"></script>
-  <script src="js/models3d.js?v=21"></script>
-  <script src="js/gags3d.js?v=21"></script>
-  <script src="js/view3d.js?v=21"></script>
-  <script src="js/app.js?v=21"></script>
+  <script src="js/chess.js?v=25"></script>
+  <script src="js/engine.js?v=25"></script>
+  <script src="js/pieces.js?v=25"></script>
+  <script src="js/icons.js?v=25"></script>
+  <script src="js/fx.js?v=25"></script>
+  <script src="js/react2d.js?v=25"></script>
+  <script src="js/banter.js?v=25"></script>
+  <script src="js/relay.js?v=25"></script>
+  <script src="js/net.js?v=25"></script>
+  <script src="js/models3d.js?v=25"></script>
+  <script src="js/gags3d.js?v=25"></script>
+  <script src="js/view3d.js?v=25"></script>
+  <script src="js/app.js?v=25"></script>
 </body>
 </html>

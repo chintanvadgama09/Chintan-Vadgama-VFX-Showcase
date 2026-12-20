@@ -16,6 +16,8 @@ window.Gags3D = function (K) {
   const std = (color, roughness = 0.4, metalness = 0) => new T.MeshStandardMaterial({ color, roughness, metalness });
   const glowMat = (color, opacity = 1) => new T.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, toneMapped: false, side: T.DoubleSide });
 
+  const pick = (l) => l[(Math.random() * l.length) | 0];
+
   // seeded dice, so both players see the same joke
   let dice = 1;
   const roll = () => { dice = (dice * 1664525 + 1013904223) >>> 0; return dice / 4294967296; };
@@ -733,14 +735,256 @@ window.Gags3D = function (K) {
     return g;
   }
 
-  /** emoji reactions come out of the sender's king, and the army joins in */
+  /* ====================== REACTIONS ====================== */
+  /** Body language on top of whatever a piece is doing. fn(0..1) returns offsets that stepPiece adds: x, y, rx, ry, rz, sy. */
+  function act(p, ms, fn, delay = 0) { if (p && !p.busy) p.act = { t: K.time + delay / 1000, d: ms / 1000, fn }; }
+  const hump = (q) => Math.sin(PI * q);
+  /** in, hold, out: 0 -> 1 -> 0 */
+  const hold = (q, i = 0.15, o = 0.85) => ease.io(clamp(q < o ? q / i : (1 - q) / (1 - o), 0, 1));
+  /** something to wear; clean() in view3d.js takes it off again if the board is reset */
+  function wear(p, obj, face) {
+    let o = obj;
+    if (face) { o = new T.Group(); o.position.copy(p.face.group.position); o.rotation.copy(p.face.group.rotation); o.add(obj); obj.userData.peg = o; } // sits where the face is, also when faces are switched off
+    o.userData.worn = true; p.inner.add(o);
+    return obj;
+  }
+  const takeOff = (obj) => drop(obj.userData.peg || obj);
+  /** where the emoji bubble and the big words go, so that they neither cover the king's face nor leave the screen */
+  function spots(k) {
+    const head = over(k, 0), r = K.right(), far = head.clone().project(K.camera).y > 0.4;
+    if (!far) return { bubble: over(k, 1), word: over(k, 2.2) };
+    const near = K.camera.position.clone().sub(head).setY(0).normalize();
+    return { bubble: head.clone().addScaledVector(r, head.dot(r) > 0 ? -1 : 1), word: head.clone().setY(0.6).addScaledVector(near, 2.1) };
+  }
+  const ball = (r, mat, x = 0, y = 0, z = 0) => { const m = mesh(new T.SphereGeometry(r, 20, 14), mat, true); m.position.set(x, y, z); return m; };
+  function shades() {
+    const o = new T.Group(), m = std('#0E0C0B', 0.08, 0.3);
+    for (const s of [-1, 1]) { const l = mesh(new T.BoxGeometry(0.2, 0.135, 0.04), m, true), arm = mesh(new T.BoxGeometry(0.02, 0.03, 0.2), m); l.position.set(s * 0.112, 0, 0); arm.position.set(s * 0.215, 0.04, -0.1); o.add(l, arm); }
+    const bar = mesh(new T.BoxGeometry(0.1, 0.035, 0.04), m); bar.position.y = 0.045; o.add(bar);
+    return o;
+  }
+  function partyHat(i) {
+    const o = new T.Group(), col = ['#FF5A1F', '#8B78E6', '#3FAE7C', '#F5CF3D', '#4A98E8', '#FF6FB5'];
+    const c = mesh(new T.ConeGeometry(0.15, 0.36, 22).translate(0, 0.18, 0), std(col[i % 6], 0.5), true); o.add(c, ball(0.055, std('#FFFFFF', 0.8), 0, 0.37, 0));
+    for (let k = 0; k < 2; k++) { const r = mesh(new T.TorusGeometry(0.113 - k * 0.05, 0.014, 8, 24).rotateX(PI / 2), std(col[(i + 2) % 6], 0.5)); r.position.y = 0.09 + k * 0.12; o.add(r); }
+    return o;
+  }
+  function boltMesh(to) {
+    const pts = [V3(to.x + rand(-1.4, 1.4), 9.5, to.z + rand(-1, 1))], n = 8;
+    for (let i = 1; i < n; i++) { const k = i / n; pts.push(V3(mix(pts[0].x, to.x, k) + rand(-0.5, 0.5), mix(9.5, to.y, k), mix(pts[0].z, to.z, k) + rand(-0.3, 0.3))); }
+    pts.push(to.clone());
+    const path = new T.CurvePath(); for (let i = 0; i < n; i++) path.add(new T.LineCurve3(pts[i], pts[i + 1]));
+    const o = new T.Group(); o.add(mesh(new T.TubeGeometry(path, 90, 0.05, 6), glowMat('#FFFFFF')), mesh(new T.TubeGeometry(path, 90, 0.14, 6), glowMat('#FFE45C', 0.45)));
+    return o;
+  }
+  const FUN = ['#FF5A1F', '#F5CF3D', '#3FAE7C', '#8B78E6', '#4A98E8', '#FF6FB5'];
+
+  /** k: the sender's king, foe: the other one, mine/theirs: their armies, at: where k stands */
+  const SHOWS = {
+    async '👍'({ k, mine, at }) {
+      S.whoosh(0.35); act(k, 620, (q) => ({ y: hump(q) * 1.1, ry: 2 * PI * ease.io(q) }));
+      await wait(620); kick(k, -12); S.thud(0.8); S.ting(); shake(0.25); wave(at.x, at.z, 0.12); burst('glow', at.clone().setY(0.2), 18, { speed: 3.4, up: 2.4, size: 0.07, life: 0.7, color: ['#FFE27A', '#FFFFFF', '#FF5A1F'] });
+      mine.forEach((p) => { mood(p, 'happy', 1.5); act(p, 900, (q) => ({ rx: 0.34 * Math.max(0, Math.sin(q * 6 * PI)) }), rand(0, 140)); });
+    },
+    async '👏'({ mine }) {
+      mine.forEach((p) => { mood(p, 'happy', 1.8); const s = rand(-0.3, 0.3); act(p, 1700, (q) => ({ rz: Math.sin(q * 14 * PI + s) * 0.17 * hold(q, 0.08, 0.9), y: Math.abs(Math.sin(q * 14 * PI + s)) * 0.09 })); });
+      for (let i = 0; i < 9; i++) { S.clap(); if (i % 2) burst('bit', V3(rand(-3, 3), 1.2, mine.length ? pick(mine).root.position.z : 0), 5, { speed: 2, up: 3, size: 0.07, life: 1.1, gravity: 8, color: FUN }); await wait(rand(120, 190)); }
+    },
+    async '🔥'({ k, mine, at }) {
+      S.fuse(); S.whoosh(0.8); mood(k, 'angry', 1.8); mine.forEach((p) => mood(p, 'angry', 1.5));
+      K.flash(at.clone().setY(1.2), '#FF7A2A', 26, 14);
+      act(k, 1500, (q) => ({ x: Math.sin(q * 60) * 0.025 * hold(q), sy: 1 + 0.12 * hold(q) }));
+      for (let i = 0; i < 20; i++) {
+        burst('glow', at.clone().setY(0.1), 4, { speed: 0.5, up: 5.5, size: 0.1, life: 0.6, color: ['#FF5A1F', '#F5CF3D', '#FF8A3D'], area: 0.35 });
+        if (i % 2 && mine.length) burst('glow', pick(mine).root.position.clone().setY(0.1), 4, { speed: 0.3, up: 4, size: 0.07, life: 0.5, color: ['#FF5A1F', '#F5CF3D'], area: 0.3 });
+        await wait(70);
+      }
+    },
+    async '❤️'({ mine }) {
+      mine.forEach((p) => { mood(p, 'happy', 2.2); act(p, 2200, (q) => ({ rz: Math.sin(q * 5 * PI) * 0.2 * hold(q, 0.1, 0.9), y: Math.abs(Math.sin(q * 5 * PI)) * 0.05 })); });
+      for (let i = 0; i < 12; i++) { if (i % 3 === 0) { S.heart(); mine.forEach((p) => kick(p, 2.4)); } if (mine.length) say(pick(['❤️', '💖', '💕']), over(pick(mine), 0.15), { emoji: true, size: rand(0.35, 0.65), life: 900, up: 1.3 }); await wait(150); }
+      S.ting();
+    },
+    async '😂'({ k, mine }) {
+      S.laugh(); mood(k, 'happy', 2);
+      mine.forEach((p) => { mood(p, 'happy', 1.8); const s = rand(0, 3); act(p, 1700, (q) => ({ rx: (-0.2 + Math.sin(q * 30 + s) * 0.13) * hold(q, 0.08), rz: Math.sin(q * 9 + s) * 0.1 * hold(q), y: Math.abs(Math.sin(q * 30 + s)) * 0.06 })); });
+      for (let i = 0; i < 11; i++) { K.tear(k); if (mine.length) K.tear(pick(mine)); if (i % 4 === 1) say(pick(['HA!', 'HAHA', 'HEHE']), over(pick(mine.length ? mine : [k]), 0.1), { color: pick(['#F5A623', '#FF5A1F', '#8B78E6']), size: 0.45, life: 380 }); await wait(140); }
+    },
+    async '😮'({ k, mine, at, word }) {
+      S.whistleUp(0.45);
+      mine.forEach((p) => { const d = p.root.position.distanceTo(at) * 85; wait(d).then(() => { mood(p, 'scream', 1.3); kick(p, 8); }); act(p, 420, (q) => ({ y: hump(q) * 0.5 }), d); });
+      await wait(300); say(pick(['WOW!', 'WHOA!']), word, { color: '#FF5A1F', size: 0.9, life: 700 });
+    },
+    async '😢'({ k, mine, at }) {
+      S.sad(); mine.forEach((p) => { mood(p, 'sad', 2.3); act(p, 2300, (q) => ({ rx: 0.3 * hold(q), rz: Math.sin(q * 12) * 0.04 })); });
+      const pool = K.add(mesh(new T.CircleGeometry(0.7, 40).rotateX(-PI / 2), new T.MeshStandardMaterial({ color: '#58B4F5', roughness: 0.08, transparent: true, opacity: 0.8 }))); pool.position.copy(at).setY(0.015); pool.scale.setScalar(0.01);
+      tw(1700, (q) => pool.scale.setScalar(Math.max(0.01, q)), ease.out);
+      for (let i = 0; i < 20; i++) { if (mine.length) K.tear(pick(mine)); K.tear(k); K.tear(k); await wait(90); }
+      await tw(400, (q) => pool.scale.setScalar(Math.max(0.01, 1 - q))); drop(pool);
+    },
+    async '😡'({ k, mine, theirs, at }) {
+      S.charge(0.5); mood(k, 'angry', 2.4); mine.forEach((p) => mood(p, 'angry', 2.4));
+      await wait(380);
+      for (let i = 0; i < 3; i++) {
+        mine.forEach((p) => act(p, 240, (q) => ({ y: hump(q) * 0.34 })));
+        await wait(240);
+        mine.forEach((p) => kick(p, -8)); theirs.forEach((p) => { kick(p, rand(2, 5)); mood(p, 'scared', 0.7); });
+        S.thud(1); S.pfft(0.2); shake(0.3); wave(at.x, at.z, 0.14);
+        for (const s of [-1, 1]) burst('puff', headPos(k), 4, { dir: K.right().multiplyScalar(s).setY(0.25), speed: 2.6, spread: 0.2, size: 0.09, life: 0.5, color: '#FFFFFF' });
+        say('💢', over(k, 0.2).addScaledVector(K.right(), i % 2 ? 0.5 : -0.5), { emoji: true, size: 0.5, life: 260 });
+        await wait(170);
+      }
+    },
+    async '😎'({ k, mine, word }) {
+      k.gl = 4; mood(k, 'smug', 3.6);
+      const o = wear(k, shades(), true); S.slide();
+      await tw(950, (q) => o.position.set(0, mix(2.6, 0.005, q), 0.115), ease.io);
+      S.shing(); kick(k, 5); burst('glow', headPos(k).add(V3(0, 0.1, 0)), 12, { speed: 2, up: 1, size: 0.05, life: 0.5, color: '#FFFFFF' });
+      say('DEAL WITH IT', word, { color: '#1C1A17', size: 0.75, life: 1300 });
+      mine.forEach((p) => { mood(p, 'smug', 2.2); act(p, 1300, (q) => ({ rx: -0.14 * hold(q), rz: Math.sin(q * 4 * PI) * 0.1 })); });
+      await wait(2300); S.pop(); const x = rand(-2, 2);
+      await tw(420, (q) => { o.position.set(x * q, 0.005 + 2.4 * q * (1 - q) + q, 0.115 + q); o.rotation.z = 9 * q; o.scale.setScalar(Math.max(0.01, 1 - q)); }); takeOff(o);
+    },
+    async '🤔'({ k, mine }) {
+      S.hum(false); mood(k, 'smug', 2.2); act(k, 2200, (q) => ({ rz: (q < 0.5 ? 0.3 : -0.3) * hold(q < 0.5 ? q * 2 : q * 2 - 1, 0.25, 0.75) }));
+      mine.forEach((p) => { if (p !== k) { const s = rand(-1, 1) < 0 ? -1 : 1; mood(p, pick(['smug', 'calm', 'puff']), 1.9); act(p, rand(1500, 2000), (q) => ({ rz: s * 0.2 * hold(q, 0.25, 0.75) }), rand(0, 300)); } });
+      for (let i = 0; i < 6; i++) { S.tick(0.6); if (mine.length) say('?', over(pick(mine), 0.1), { color: pick(FUN), size: rand(0.45, 0.8), life: 650, up: 0.5 }); await wait(270); }
+      S.hum(true);
+    },
+    async '😱'({ mine, theirs, word }) {
+      S.scream(); theirs.forEach((p) => mood(p, 'dizzy', 1.2));
+      mine.forEach((p) => { mood(p, 'scream', 1.8); const s = rand(0, 9); act(p, 1650, (q) => ({ x: Math.sin(q * 110 + s) * 0.045 * hold(q), rz: Math.sin(q * 90 + s) * 0.07 * hold(q), sy: 1 + 0.22 * hold(q) })); });
+      say('AAAAAH!', word, { color: '#8B78E6', size: 1, life: 1300, up: 0.5 });
+      for (let i = 0; i < 6; i++) { shake(0.17); if (mine.length) burst('puff', headPos(pick(mine)), 2, { speed: 1.6, up: 2, size: 0.05, life: 0.5, color: '#9FD6FF' }); await wait(230); }
+    },
+    async '😴'({ k, mine }) {
+      mine.forEach((p) => { mood(p, 'sleepy', 3.2); const s = rand(-1, 1) < 0 ? -1 : 1, o = rand(0, 0.6); act(p, 3300, (q) => ({ rz: s * 0.16 * hold(q), sy: 1 + 0.07 * Math.sin(q * 6 * PI + o) })); });
+      tw(600, (q) => K.dim(0.55 * q)); S.snore();
+      for (let i = 0; i < 11; i++) { say('z', over(i % 3 || !mine.length ? pick(mine.length ? mine : [k]) : k, 0.1).add(V3(0.15, 0, 0)), { color: '#8B78E6', size: rand(0.35, 0.65), life: 900, up: 0.9 }); if (i === 6) S.snore(); await wait(230); }
+      await tw(500, (q) => K.dim(0.55 * (1 - q)));
+    },
+    async '🤯'({ k, at }) {
+      S.charge(0.95); mood(k, 'scream', 1);
+      act(k, 1000, (q) => ({ x: Math.sin(q * 80) * 0.05 * q, sy: 1 + 0.45 * q * q, rz: Math.sin(q * 63) * 0.08 * q }));
+      await wait(980);
+      const h = over(k, 0.1); S.boom(); shake(0.75); hit(60); kick(k, -22); K.flash(h, '#FFE0A0', 70, 120); wave(at.x, at.z, 0.22); startle(at, 4); mood(k, 'dizzy', 1.8);
+      burst('glow', h, 26, { speed: 3.4, up: 6, size: 0.1, life: 0.8, gravity: 6, color: ['#FF5A1F', '#F5CF3D', '#FFFFFF'] }); burst('bit', h, 22, { speed: 4, up: 7, size: 0.1, life: 1.5, gravity: 9, color: FUN });
+      for (let i = 0; i < 9; i++) { burst('puff', h.clone().add(V3(0, i * 0.16, 0)), i > 5 ? 7 : 2, { speed: i > 5 ? 1.7 : 0.3, up: 1.6, size: i > 5 ? 0.26 : 0.15, life: 1, color: ['#FFF6EA', '#E6D9C7'] }); await wait(45); } // a small mushroom cloud
+    },
+    async '🥳'({ mine }) {
+      const hats = mine.map((p, i) => { const o = wear(p, partyHat(i)); o.position.y = p.h - (p.type === 'k' ? 0.2 : p.type === 'q' ? 0.1 : 0.06); o.rotation.z = rand(-0.2, 0.2); o.scale.setScalar(0.01); wait(rand(0, 260)).then(() => tw(240, (q) => o.scale.setScalar(Math.max(0.01, q)), ease.back)); return o; });
+      S.pop(); await wait(420); S.horn();
+      mine.forEach((p) => { mood(p, 'happy', 3); act(p, 2700, (q) => ({ y: Math.abs(Math.sin(q * 7 * PI)) * 0.34 * hold(q, 0.05, 0.95), ry: Math.sin(q * 5) * 0.7, rz: Math.sin(q * 7 * PI) * 0.12 })); });
+      for (let i = 0; i < 6; i++) { const s = i % 2 ? 1 : -1; S.clap(); burst('bit', V3(s * 4.4, 0.2, rand(-3, 3)), 20, { dir: V3(-s * 0.5, 1.5, 0), speed: 6, spread: 0.5, size: 0.09, life: 1.8, gravity: 6, drag: 0.9, color: FUN }); await wait(330); }
+      await wait(900); await tw(240, (q) => hats.forEach((o) => o.scale.setScalar(Math.max(0.01, 1 - q))), ease.in); hats.forEach(drop);
+    },
+    async '💀'({ k, mine, at }) {
+      S.wobble(0.5);
+      const list = mine.slice().sort((a, b) => a.root.position.distanceTo(at) - b.root.position.distanceTo(at)); // they topple outwards from the king
+      const total = 2500;
+      list.forEach((p, i) => {
+        const s = p.root.position.x >= at.x ? -1 : 1, d = i * 70, side = p.color === 'w' ? s : -s;
+        act(p, total, (q) => { const f = q < 0.14 ? ease.bounce(q / 0.14) : q > 0.88 ? 1 - ease.back((q - 0.88) / 0.12) : 1; return { rz: side * -1.45 * f, y: 0.24 * clamp(f, 0, 1) }; }, d);
+        wait(d + 60).then(() => { if (!p.busy) mood(p, 'dead', total / 1000 - 0.35); }); wait(d + 150).then(() => { S.tick(0.8); dust(p.root.position, 4, 0.1); });
+      });
+      await wait(250); shake(0.2); S.thud(0.8);
+      const g = K.add(ghost(k)); S.angel();
+      await tw(1500, (q, t) => { g.position.set(at.x + Math.sin(t * 7) * 0.18, 0.2 + 3 * q, at.z); g.quaternion.copy(K.camera.quaternion); g.traverse((o) => { if (o.material) o.material.opacity = o.userData.o * hump(Math.min(1, t * 1.02 + 0.04)); }); }, ease.io); drop(g);
+      await wait(list.length * 70); list.forEach((p) => { kick(p, 5); }); S.boing(1.2);
+    },
+    async '🤡'({ k, mine, theirs }) {
+      k.gl = 3; const noses = mine.map((p) => { const o = wear(p, ball(p === k ? 0.085 : 0.062, std('#E5241F', 0.25), 0, p.type === 'n' ? -0.16 : -0.075, p.type === 'n' ? 0.3 : 0.13), true); o.scale.setScalar(0.01); tw(260, (q) => o.scale.setScalar(Math.max(0.01, q)), ease.back); return o; });
+      S.twirl(0.35); act(k, 500, (q) => ({ ry: 4 * PI * ease.io(q), y: hump(q) * 0.4 })); await wait(520);
+      for (let i = 0; i < 3; i++) { S.honk(); mine.forEach((p) => { kick(p, -9); mood(p, 'happy', 1); }); noses.forEach(kickObj); say('HONK', over(k, 0.5).addScaledVector(K.right(), i % 2 ? 1.1 : -1.1), { color: '#E5383B', size: 0.6, life: 300 }); theirs.forEach((p) => { p.look = k.root.position; mood(p, 'smug', 1.2); }); await wait(480); }
+      await wait(500); theirs.forEach((p) => { p.look = null; }); await tw(200, (q) => noses.forEach((o) => o.scale.setScalar(Math.max(0.01, 1 - q)))); noses.forEach(takeOff); S.pop();
+    },
+    async '🐔'({ at }) {
+      const s = K.add(K.sprite('🐓', { emoji: true, size: 1.5 })), r = K.right(), row = V3(0, 0, at.z * 0.28), w = s.userData.w, h = s.userData.h, seen = new Set(), eggs = [];
+      let next = 0.04, lay = 0.2;
+      await tw(2700, (q) => {
+        const x = mix(5.9, -5.9, q), hop = Math.abs(Math.sin(q * 11 * PI));
+        s.position.copy(row).addScaledVector(r, x); s.position.y = 0.6 + hop * 0.42; s.material.rotation = Math.sin(q * 11 * PI) * 0.22; s.scale.set(w * (1.06 - 0.1 * hop), h * (0.92 + 0.12 * hop), 1);
+        if (q > next) { next += 1 / 11; S.cluck(Math.random() < 0.2); burst('puff', s.position.clone().setY(0.1), 3, { speed: 1, up: 1, size: 0.07, life: 0.5, color: '#FFFFFF' }); }
+        if (q > lay && lay < 0.9) { lay += 0.19; const e = K.add(mesh(new T.SphereGeometry(0.13, 18, 14).scale(1, 1.32, 1), std('#FFF4E2', 0.35), true)); e.position.copy(s.position).setY(0.16); eggs.push(e); S.pop(); }
+        for (const p of K.map) if (p && !p.busy && !seen.has(p)) { const d = V3(p.root.position.x - s.position.x, 0, p.root.position.z - s.position.z).length(); if (d < 1.25) { seen.add(p); kick(p, 9); mood(p, 'scream', 0.9); act(p, 300, (u) => ({ y: hump(u) * 0.4 })); } }
+      });
+      drop(s);
+      for (const e of eggs) { await wait(110); S.squeak(); burst('bit', e.position, 7, { speed: 1.5, up: 1.6, size: 0.05, life: 0.6, gravity: 7, color: ['#FFF4E2', '#F5CF3D'] }); say('🐣', e.position.clone().setY(0.6), { emoji: true, size: 0.6, life: 500 }); drop(e); }
+    },
+    async '🍅'({ k, foe, theirs }) {
+      if (!foe) return;
+      mood(k, 'angry', 1.4); act(k, 420, (q) => ({ rx: q < 0.6 ? -0.4 * ease.io(q / 0.6) : mix(-0.4, 0.45, (q - 0.6) / 0.4) })); await wait(300);
+      const o = K.add(new T.Group()), from = over(k, -0.2), to = headPos(foe); o.add(ball(0.2, std('#E5382F', 0.25))); for (let i = 0; i < 5; i++) { const l = mesh(new T.ConeGeometry(0.035, 0.15, 6).rotateZ(1.3).translate(0.07, 0.19, 0), std('#3C9A4E', 0.6)); l.rotation.y = (i / 5) * 2 * PI; o.add(l); }
+      S.whoosh(0.5); foe.look = o.position; mood(foe, 'scared', 0.7);
+      await tw(680, (q) => { o.position.lerpVectors(from, to, q); o.position.y += hump(q) * 1.9; o.rotation.set(q * 11, q * 4, 0); });
+      drop(o); foe.look = null; S.splat(); shake(0.3); hit(45); kick(foe, -16); mood(foe, 'dizzy', 2); act(foe, 500, (q) => ({ rx: -0.5 * hump(q) }));
+      burst('bit', to, 20, { speed: 3.2, up: 2.6, size: 0.09, life: 0.9, gravity: 9, color: ['#E5382F', '#F2574F', '#C9231C'] }); burst('puff', to, 8, { speed: 2, up: 1, size: 0.1, life: 0.4, color: '#E5382F', solid: true });
+      say('SPLAT!', over(foe, 0.5), { color: '#E5383B', size: 0.95 });
+      const goo = new T.Group(), red = std('#DB2D25', 0.2); for (let i = 0; i < 7; i++) { const d = mesh(new T.SphereGeometry(i ? rand(0.03, 0.07) : 0.12, 14, 10).scale(1, 1, 0.45), red); d.position.set(i ? rand(-0.16, 0.16) : 0.02, i ? rand(-0.2, 0.15) : 0.03, 0.1); goo.add(d); }
+      wear(foe, goo, true); theirs.forEach((p) => { if (p !== foe) { p.look = foe.root.position; mood(p, 'scream', 1); } });
+      await tw(1900, (q) => { goo.position.y = -0.28 * q * q; goo.scale.set(1, 1 + 0.5 * q, 1 - 0.4 * q); }, ease.in); takeOff(goo); theirs.forEach((p) => { p.look = null; });
+    },
+    async '🚀'({ k, at }) {
+      const o = K.add(rocketModel()), p0 = at.clone().addScaledVector(K.right(), at.x * K.right().x > 2 ? -0.55 : 0.55); o.position.copy(p0); o.scale.setScalar(0.01); S.pop();
+      await tw(260, (q) => o.scale.setScalar(Math.max(0.01, 1.35 * q)), ease.back);
+      for (const p of K.map) if (p && !p.busy) p.look = o.position;
+      for (const n of ['3', '2', '1']) { S.blip(false); say(n, p0.clone().setY(2.2), { color: '#FF5A1F', size: 0.8, life: 170 }); await tw(300, (q) => { o.position.x = p0.x + Math.sin(q * 70) * 0.02; }); }
+      o.userData.fire.visible = true; S.rocket(1.1); S.boom(); shake(0.5); wave(at.x, at.z, 0.15); startle(p0, 2.5);
+      let n = 0;
+      await tw(1150, (q, t) => { o.position.set(p0.x + Math.sin(t * 22) * 0.05, 11 * q, p0.z); o.rotation.y = t * 9; if (t > n) { n += 0.035; burst('puff', V3(p0.x, Math.max(0.1, 11 * q - 0.3), p0.z), 3, { speed: 0.7, up: -0.4, size: 0.15, life: 0.9, color: ['#FFFFFF', '#E8DFD2'] }); burst('glow', V3(p0.x, Math.max(0.1, 11 * q - 0.1), p0.z), 2, { speed: 0.5, up: -2, size: 0.08, life: 0.35, color: ['#FF8A3D', '#FFE27A'] }); } }, ease.in);
+      drop(o); await star(K.sky(0.15, 0.82, 12)); for (const p of K.map) if (p && !p.busy) { p.look = null; mood(p, 'happy', 0.8); } k.gl = 1;
+    },
+    async '👑'({ k, mine, at, word }) {
+      S.angel(); mood(k, 'smug', 2.8); k.gl = 2.6; K.flash(at.clone().setY(2.6), '#FFD45E', 34, 14);
+      const ring = K.add(mesh(new T.RingGeometry(0.42, 0.54, 60).rotateX(-PI / 2), glowMat('#FFD84D', 0.9))); ring.position.copy(at).setY(0.02); tw(1900, (q, t) => { ring.scale.setScalar(1 + 0.18 * Math.sin(t * 12)); ring.material.opacity = 0.9 * hold(t); }).then(() => drop(ring));
+      act(k, 1900, (q) => ({ y: 0.35 * hold(q), ry: 2 * PI * ease.io(clamp(q * 1.4, 0, 1)) }));
+      mine.forEach((p) => { if (p !== k) { const d = p.root.position.distanceTo(at) * 60; act(p, 1500, (q) => ({ rx: 0.62 * hold(q, 0.2, 0.8) }), d); wait(d).then(() => mood(p, 'happy', 1.5)); } });
+      say('ALL HAIL!', word, { color: '#E0A100', size: 0.85, life: 1100 });
+      for (let i = 0; i < 24; i++) { const t = i * 0.55; burst('glow', at.clone().add(V3(Math.cos(t) * 0.6, i * 0.085, Math.sin(t) * 0.6)), 2, { speed: 0.2, up: 1, size: 0.055, life: 0.8, color: ['#FFE27A', '#FFFFFF', '#FFC83D'] }); await wait(65); }
+    },
+    async '🍿'({ k, mine, theirs }) {
+      mine.forEach((p) => { p.look = theirs.length ? pick(theirs).root.position : null; mood(p, 'happy', 2); });
+      act(k, 1900, (q) => ({ x: Math.sin(q * 90) * 0.02, y: Math.abs(Math.sin(q * 40)) * 0.06 }));
+      for (let i = 0; i < 26; i++) { S.tick(rand(0.5, 1.1)); burst('puff', over(k, 0.2), 2, { speed: 2.4, up: 3.4, size: 0.085, life: 1.2, gravity: 8, drag: 0.4, solid: true, color: ['#FFF6DC', '#FFE9A8', '#FFFFFF'] }); if (i % 5 === 0 && mine.length) kick(pick(mine), 6); await wait(rand(45, 105)); }
+      mine.forEach((p) => { p.look = null; });
+    },
+    async '👀'({ mine, foe, k }) {
+      if (!foe) return;
+      const to = foe.root.position; S.squeak();
+      mine.forEach((p) => { p.look = to; mood(p, 'smug', 2.4); act(p, 2300, (q) => ({ rx: 0.2 * hold(q, 0.2, 0.88), y: 0.05 * hold(q) }), rand(0, 160)); });
+      await wait(650); mood(foe, 'scared', 1.6); act(foe, 1500, (q) => ({ x: Math.sin(q * 90) * 0.03, sy: 1 - 0.2 * hold(q) })); foe.look = k.root.position; S.gulp(); say('…', over(foe, 0.2), { color: '#4A98E8', size: 0.7, life: 700 });
+      for (let i = 0; i < 6; i++) { K.tear(foe); await wait(240); }
+      mine.forEach((p) => { p.look = null; }); foe.look = null;
+    },
+    async '🤝'({ k, foe, mine, theirs }) {
+      say('🤝', V3(0, 1.7, 0), { emoji: true, size: 2, life: 1300, up: 0.2 }); S.clap(); S.ting(); burst('glow', V3(0, 1.4, 0), 20, { speed: 3.4, up: 1.6, size: 0.07, life: 0.7, color: ['#FFE27A', '#FFFFFF', '#3FAE7C'] });
+      for (const p of [k, foe]) if (p) { p.gl = 2; mood(p, 'happy', 2); act(p, 800, (q) => ({ y: Math.abs(Math.sin(q * 2 * PI)) * 0.55 })); }
+      for (const p of [...mine, ...theirs]) { if (p === k || p === foe) continue; mood(p, 'happy', 2); act(p, 420, (q) => ({ y: hump(q) * 0.45 }), 250 + (p.root.position.x + 4) * 130); } // a stadium wave
+      for (let i = 0; i < 8; i++) { S.tick(0.5); await wait(130); }
+    },
+    async '⚡'({ k, foe, theirs }) {
+      if (!foe) return;
+      tw(260, (q) => K.dim(0.75 * q)); S.charge(0.5); mood(k, 'angry', 1.4); mood(foe, 'scared', 0.6); act(k, 500, (q) => ({ y: 0.25 * hump(q) })); await wait(470);
+      const top = over(foe, 0), spot = foe.root.position.clone(), m = foe.mats.body, c0 = new T.Color(m.userData.look.color), soot = new T.Color('#1B1714');
+      for (let i = 0; i < 2; i++) {
+        const o = K.add(boltMesh(top)); S.zap(0.14); S.boom(); shake(0.6); hit(50); K.flash(top, '#FFF6C0', 90, 260); burst('glow', top, 14, { speed: 4, up: 2, size: 0.07, life: 0.4, color: ['#FFFFFF', '#FFE45C'] }); kick(foe, -14); wave(spot.x, spot.z, 0.16); m.color.copy(soot);
+        await tw(120, (q) => o.children.forEach((b, j) => { b.material.opacity = (j ? 0.45 : 1) * (Math.random() < 0.3 ? 0.3 : 1 - q * 0.4); })); drop(o); await wait(110);
+      }
+      startle(spot, 3); mood(foe, 'dizzy', 2); theirs.forEach((p) => { if (p !== foe) mood(p, 'scream', 0.9); }); S.cough(); say('*cough*', over(foe, 0.3), { color: '#6D675F', size: 0.5, life: 800 });
+      tw(400, (q) => K.dim(0.75 * (1 - q)));
+      for (let i = 0; i < 8; i++) { burst('puff', headPos(foe), 2, { speed: 0.4, up: 2, size: 0.12, life: 0.9, color: ['#4A443D', '#8A8178'] }); await wait(90); }
+      await tw(900, (q) => m.color.lerpColors(soot, c0, q)); m.color.copy(c0);
+    },
+  };
+
+  /** A reaction comes out of the sender's king, and the pieces act it out. */
   async function emote(k, emoji) {
-    say(emoji, over(k, 0.75), { emoji: true, bubble: true, size: 1.35, life: 1300, up: 0.1 });
-    kick(k, 7); k.gl = 1.6;
-    const mine = K.map.filter((p) => p && p.color === k.color && !p.busy);
-    if (cfg.reduced) return;
-    if (emoji === '😂') for (let i = 0; i < 5; i++) { mine.forEach((p) => { kick(p, rand(2, 6)); mood(p, 'happy', 0.8); }); await wait(170); } else if (emoji === '🔥') { mood(k, 'angry', 1.6); for (let i = 0; i < 12; i++) { burst('glow', k.root.position.clone().setY(0.1), 3, { speed: 0.4, up: 5, size: 0.08, life: 0.6, color: ['#FF5A1F', '#F5CF3D', '#FF8A3D'], area: 0.35 }); await wait(70); } } else if (emoji === '😢') { mine.forEach((p) => mood(p, 'sad', 1.8)); for (let i = 0; i < 14; i++) { K.tear(mine[(Math.random() * mine.length) | 0]); K.tear(k); await wait(90); } } else if (emoji === '😮') mine.forEach((p) => { mood(p, 'scream', 1.2); kick(p, rand(3, 7)); });
-    else { for (const p of mine) { kick(p, rand(4, 8)); mood(p, 'happy', 1.2); } }
+    const at = k.root.position.clone().setY(0), spot = spots(k);
+    K.word(emoji, spot.bubble, { emoji: true, bubble: true, size: 1.1, life: cfg.reduced ? 1500 : 1300, up: 0.1 });
+    S.pop(); kick(k, 7); k.gl = Math.max(k.gl, 1.6);
+    const free = K.map.filter((p) => p && !p.busy), show = SHOWS[emoji];
+    if (cfg.reduced || !show) return;
+    await show({ k, at, word: spot.word, foe: K.map.find((p) => p && p.type === 'k' && p.color !== k.color), mine: free.filter((p) => p.color === k.color), theirs: free.filter((p) => p.color !== k.color) });
   }
 
   return { travel, drop: fall, capture, castle, promote, check, relocate, intro, idle, cheer, finale, emote, names: Object.keys(GAGS) };
