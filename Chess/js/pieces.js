@@ -57,5 +57,5 @@
   }
 
   const NAMES = { p: 'Pawn', n: 'Knight', b: 'Bishop', r: 'Rook', q: 'Queen', k: 'King' };
-  window.Pieces = { svg: pieceSVG, glyph, NAMES };
+  window.Pieces = { svg: pieceSVG, glyph, shape: (t) => SHAPES[t], NAMES };
 })();

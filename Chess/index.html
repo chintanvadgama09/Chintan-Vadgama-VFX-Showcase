@@ -1,26 +1,31 @@
 <!DOCTYPE html>
-<html lang="en" data-mode="light" data-board="classic">
+<html lang="en" data-mode="light" data-board="classic" data-set="classic">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Chess Arena</title>
   <meta name="description" content="2D and 3D chess you can play against the computer, a friend on the same Wi-Fi, or on one device.">
   <meta name="theme-color" content="#F2EEE6">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%231C1A17'/%3E%3Cpath fill='%23F2EEE6' transform='translate(12 10) scale(.78)' d='M35 80 C32 67 35 57 44 50 L31 55.5 C24.5 58 18.5 53.5 20.5 47 L36 24 C40 18 46 14 54 13 L58.5 4.5 L64.5 14 C75.5 20.5 80.5 34 79 50 C78 63 74.5 72 72.5 80 Z M21 84 h58 v8 h-58 Z'/%3E%3C/svg%3E">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Chess Arena">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=25">
+  <link rel="stylesheet" href="css/style.css?v=26">
+  <link rel="stylesheet" href="css/features.css?v=26">
 </head>
 <body>
   <!-- piece shading + motion-blur filters (filled in by app.js) -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs id="fxDefs">
       <linearGradient id="pW" x1="0" y1="0" x2="1" y2="0.25">
-        <stop offset="0" stop-color="#FFFFFF"/><stop offset="0.45" stop-color="#F6F4F1"/><stop offset="0.78" stop-color="#E3E0DB"/><stop offset="1" stop-color="#C8C3BD"/>
+        <stop offset="0" style="stop-color:var(--w1)"/><stop offset="0.42" style="stop-color:var(--w2)"/><stop offset="0.78" style="stop-color:var(--w3)"/><stop offset="1" style="stop-color:var(--w4)"/>
       </linearGradient>
       <linearGradient id="pB" x1="0" y1="0" x2="1" y2="0.25">
-        <stop offset="0" stop-color="#7D7975"/><stop offset="0.4" stop-color="#5F5B58"/><stop offset="0.78" stop-color="#4A4744"/><stop offset="1" stop-color="#353330"/>
+        <stop offset="0" style="stop-color:var(--b1)"/><stop offset="0.42" style="stop-color:var(--b2)"/><stop offset="0.78" style="stop-color:var(--b3)"/><stop offset="1" style="stop-color:var(--b4)"/>
       </linearGradient>
     </defs>
   </svg>
@@ -39,13 +44,16 @@
   </header>
 
   <main class="layout">
+    <aside class="cast" id="cast" aria-hidden="true"></aside>
     <section class="stage">
       <div class="player" id="cardTop"></div>
       <div id="boardWrap" class="board-wrap">
         <div id="board" class="board">
           <div id="squares"></div>
           <div id="pieces"></div>
+          <svg id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg>
           <div id="board3d"></div>
+          <div id="badge" class="stamp hidden" aria-hidden="true"></div>
           <div id="emojiLayer"></div>
           <div id="promo" class="promo hidden"></div>
           <div id="load3" class="load3 hidden"><i></i><span>Setting up the 3D board</span></div>
@@ -58,6 +66,7 @@
         <button class="rv" data-step="-1" title="Previous move"><i class="ico" data-i="prev"></i></button>
         <span id="reviewText"></span>
         <button class="rv" data-step="1" title="Next move"><i class="ico" data-i="next"></i></button>
+        <button class="rv hidden" data-auto title="Play the moves by themselves"><i class="ico" data-i="play"></i></button>
         <button class="rv-live" data-live>Back to game</button>
       </div>
       <div class="player" id="cardBottom"></div>
@@ -79,8 +88,10 @@
             <button class="rv-live hidden" id="btnLive" data-live>Back to game</button>
             <button class="rv" id="btnPrev" data-step="-1" title="Look back one move (←)"><i class="ico" data-i="prev"></i></button>
             <button class="rv" id="btnNext" data-step="1" title="Forward one move (→)"><i class="ico" data-i="next"></i></button>
+            <button class="rv hidden" data-auto title="Play the moves by themselves (Space)"><i class="ico" data-i="play"></i></button>
           </div>
         </div>
+        <div id="graph" class="graph hidden" title="Who was better. Click to jump there."></div>
         <div id="moveList" class="move-list"></div>
         <section id="chat" class="chat" aria-label="Chat">
           <div class="chat-head"><b>Chat</b><span id="chatWith"></span><button class="m-close" id="chatClose" title="Close chat"><i class="ico" data-i="x"></i></button></div>
@@ -104,6 +115,7 @@
         <div class="tools" id="tools">
           <button id="btnUndo" class="tool"><i class="ico" data-i="undo"></i><span>Undo</span></button>
           <button id="btnLook" class="tool hidden" title="Step back through the moves. Only you see it."><i class="ico" data-i="eye"></i><span>Look back</span></button>
+          <button id="btnReview" class="tool go hidden"><i class="ico" data-i="star"></i><span>Review</span></button>
           <button id="btnHint" class="tool"><i class="ico" data-i="bulb"></i><span>Hint</span></button>
           <button id="btnReact" class="tool small-only"><i class="ico" data-i="smile"></i><span>React</span></button>
           <button id="btnChat" class="tool small-only"><i class="ico" data-i="chat"></i><span>Chat</span><b class="badge hidden"></b></button>
@@ -112,10 +124,10 @@
             <button id="btnFlip" class="tool"><i class="ico" data-i="flip"></i><span>Flip</span></button>
             <button id="btnDraw" class="tool"><i class="ico" data-i="equal"></i><span>Draw</span></button>
             <button id="btnResign" class="tool"><i class="ico" data-i="flag"></i><span>Resign</span></button>
-            <button id="btnNew2" class="tool small-only"><i class="ico" data-i="plus"></i><span>New game</span></button>
+            <button id="btnNew2" class="tool small-only"><b class="ib"></b><span>New game</span></button>
           </div>
         </div>
-        <button id="btnNew" class="cta"><i class="ico" data-i="plus"></i><span>New game</span></button>
+        <button id="btnNew" class="cta"><b class="ib"></b><span>New game</span></button>
       </div>
     </aside>
   </main>
@@ -124,18 +136,23 @@
   <div id="toasts"></div>
   <div id="modal" class="modal-backdrop hidden"><div class="modal" id="modalBox"></div></div>
 
-  <script src="js/chess.js?v=25"></script>
-  <script src="js/engine.js?v=25"></script>
-  <script src="js/pieces.js?v=25"></script>
-  <script src="js/icons.js?v=25"></script>
-  <script src="js/fx.js?v=25"></script>
-  <script src="js/react2d.js?v=25"></script>
-  <script src="js/banter.js?v=25"></script>
-  <script src="js/relay.js?v=25"></script>
-  <script src="js/net.js?v=25"></script>
-  <script src="js/models3d.js?v=25"></script>
-  <script src="js/gags3d.js?v=25"></script>
-  <script src="js/view3d.js?v=25"></script>
-  <script src="js/app.js?v=25"></script>
+  <script src="js/chess.js?v=26"></script>
+  <script src="js/engine.js?v=26"></script>
+  <script src="js/pieces.js?v=26"></script>
+  <script src="js/icons.js?v=26"></script>
+  <script src="js/faces.js?v=26"></script>
+  <script src="js/puzzles.js?v=26"></script>
+  <script src="js/me.js?v=26"></script>
+  <script src="js/review.js?v=26"></script>
+  <script src="js/fx.js?v=26"></script>
+  <script src="js/react2d.js?v=26"></script>
+  <script src="js/banter.js?v=26"></script>
+  <script src="js/relay.js?v=26"></script>
+  <script src="js/net.js?v=26"></script>
+  <script src="js/models3d.js?v=26"></script>
+  <script src="js/gags3d.js?v=26"></script>
+  <script src="js/view3d.js?v=26"></script>
+  <script src="js/screens.js?v=26"></script>
+  <script src="js/app.js?v=26"></script>
 </body>
 </html>

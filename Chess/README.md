@@ -7,12 +7,27 @@ It is all static files (HTML/CSS/JS), so it runs on GitHub Pages with no build s
 
 | Mode | How it works |
 |---|---|
-| **Play the computer** | Built-in chess engine (alpha-beta search, runs in a background Web Worker). 5 levels: Rookie, Casual, Club, Expert, Master. Also powers the **Hint** button. |
+| **Play the computer** | Built-in chess engine (alpha-beta search, runs in a background Web Worker). Eight characters, from Pip (beginner) to Rex, each with its own strength, face and lines. Also powers the **Hint** button, the game review and the puzzles. |
 | **Pass & Play** | Two players on one device. Undo and optional auto-flip are available. |
 | **Host / Join (room code)** | The host gets a 5-letter code and a share link. The friend types the code or opens the link. Works on the same Wi-Fi or across different networks. Moves go **directly device-to-device** over WebRTC when the networks allow it. When they do not (mobile data, strict routers), the game switches to an **encrypted relay** through two free public MQTT brokers (EMQX and HiveMQ, no account needed). |
 | **Offline pairing** | No internet or broker. The host copies a code to the friend, and the friend sends a reply code back. Both devices must be on the same network. |
 
 If a connection drops, both sides reconnect by themselves and the game carries on. After a refresh, the game comes back on its own. After closing the page or leaving by mistake, either player (host or guest) can use **Rejoin** in the menu on the same device for up to 6 hours. The guest can also type the room code again on any device.
+
+## Characters, review and puzzles
+- **Characters** (`faces.js`): your opponent stands beside the board on wide screens, follows your mouse with its eyes and reacts to the game. Under **You** in the menu you build your own face from six pieces, nine colours and five things to wear. Friends online see it.
+- **Game review** (`review.js`): after each game the engine checks every move and gives both sides an accuracy score, a graph of who was better, and marks from brilliant to blunder. Step through it with the arrows; a green arrow shows the better move. The same screen names the opening, makes a picture to share and copies the moves as PGN. The engine is a small one, so treat the marks as a good hint and not as the last word.
+- **Puzzles** (`puzzles.js`): 168 positions with one winning move, found by letting this engine play itself. A new one every day (the same for everybody), a path from easy to hard, and **Rush**: as many as you can in 3 minutes with 3 mistakes.
+- **Profile** (`me.js`): wins, streaks, 19 badges and your last 12 games, each of which you can review again. It is kept in this browser only.
+
+## On the board
+- **Plan a move** while the other side is thinking. It is played as soon as it is your turn, if it is still possible. Tap the board to cancel it.
+- **Right-click and drag** to draw arrows, right-click a square to circle it (2D).
+- Keys: ← → step through the moves, Home / End jump, Space plays a review by itself, F flip, V 2D / 3D, C chat, H hint, Esc back.
+- A game against the computer or on one screen is saved. **Continue** in the menu brings it back after a refresh or after leaving.
+
+## Install it
+Opened over https, the game can be installed like an app: **Install** in the menu (Chrome, Edge, Android), or Share → Add to Home Screen (iPhone, iPad). After that it also opens without internet (`sw.js`). 3D works offline once it has been opened online.
 
 ## 3D mode
 Switch any time with the **2D / 3D** buttons next to the game status, or press **V**. It only changes your own screen, so one player can use 3D while the other plays in 2D.
@@ -46,7 +61,7 @@ Both work in every mode: against the computer, pass & play, offline pairing and 
 - The move highlight defaults to 10% strength, adjustable in Settings.
 - Sound effects made with WebAudio (no audio files).
 - Online extras: draw offers, resign, and rematch with colours swapped.
-- 6 board themes, 3 animation speeds, a reduced-effects mode, and dark mode.
+- 10 boards, 5 piece sets (2D), 3 animation speeds, a reduced-effects mode, and dark mode.
 - On phones and tablets everything fits on one screen without scrolling, upright or sideways. Extra buttons are under **More**, and chat slides in over the board.
 
 ## Hosting on GitHub Pages

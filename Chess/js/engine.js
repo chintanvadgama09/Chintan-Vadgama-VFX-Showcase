@@ -300,15 +300,16 @@ function ChessEngineModule(scope) {
     5: { depth: 64, time: 3000, noise: 0 },
   };
 
+  /** input.lv = { depth, time, noise } sets the strength directly; input.skip = [from, to] leaves one move out (to see how good the next best is) */
   function think(input) {
-    const lv = LEVELS[input.level] || LEVELS[3];
+    const lv = input.lv || LEVELS[input.level] || LEVELS[3];
     const pos = new Pos(input);
     const start = Date.now();
     nodes = 0; killers = []; history = new Int32Array(120 * 120);
     const limit = Math.min(lv.time, input.maxTime || Infinity); // play faster when the clock is low
     deadline = start + limit;
     let rootMoves = [];
-    for (const m of pos.gen(false)) { const ok = pos.make(m); pos.unmake(); if (ok) rootMoves.push({ m, score: 0 }); }
+    for (const m of pos.gen(false)) { const ok = pos.make(m); pos.unmake(); if (ok && !(input.skip && MAP120[mFrom(m)] === input.skip[0] && MAP120[mTo(m)] === input.skip[1])) rootMoves.push({ m, score: 0 }); }
     if (!rootMoves.length) return null;
     let completed = rootMoves.slice(), depthDone = 0;
     for (let d = 1; d <= lv.depth; d++) {
@@ -339,6 +340,6 @@ function ChessEngineModule(scope) {
     };
   }
 
-  scope.ChessAI = { think, LEVELS };
+  scope.ChessAI = { think, LEVELS, MATE };
 }
 ChessEngineModule(typeof window !== 'undefined' ? window : self);
