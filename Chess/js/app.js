@@ -13,7 +13,7 @@
     ['sky', '#E2EDF7', '#739CC7'], ['rose', '#FBE6EA', '#DB8CA0'], ['grape', '#EBE4F7', '#8E79C4'], ['mint', '#E4F4EA', '#5FAF8B'], ['night', '#8C97AD', '#3E4860']];
   const SETS = [['classic', 'Classic'], ['flat', 'Flat'], ['candy', 'Candy'], ['royal', 'Royal'], ['forest', 'Forest']]; // colours are in style.css
   const faceOf = (c) => (S.mode === 'ai' ? (c === S.ai.color ? Faces.bot(S.ai.bot) : myFace()) : S.mode === 'online' ? (c === S.my ? myFace() : Faces.parse(S.oppAv) || (c === 'w' ? Faces.WHITE : Faces.BLACK))
-    : S.mode === 'puzzle' ? (c === S.puzzle.my ? myFace() : Faces.bot('marlow')) : (S.replay && (c === S.replay.my ? myFace() : S.replay[c])) || (c === 'w' ? Faces.WHITE : Faces.BLACK));
+    : S.mode === 'study' && S.study.my ? (c === S.study.my ? myFace() : Faces.PROF) : S.mode === 'puzzle' ? (c === S.puzzle.my ? myFace() : Faces.bot('marlow')) : (S.replay && (c === S.replay.my ? myFace() : S.replay[c])) || (c === 'w' ? Faces.WHITE : Faces.BLACK));
   const myFace = () => Faces.parse(prefs.av) || Faces.parse(Faces.DEFAULT);
 
   const els = {
@@ -36,6 +36,7 @@
     prefs = { ...DEFAULT_PREFS, ...old };
   } catch (e) { /* storage blocked */ }
   let UI = null; // the pop-up screens, see screens.js
+  let AC = null; // the hidden academy, see academy.js
   if (!BOARDS.some((b) => b[0] === prefs.board)) prefs.board = 'classic';
   const savePrefs = () => { try { localStorage.setItem('chessArena.prefs2', JSON.stringify(prefs)); } catch (e) { /* ignore */ } };
   function applyPrefs() {
@@ -64,7 +65,7 @@
   /* ---------------- state ---------------- */
   const S = {
     game: new Game(),
-    mode: 'local',          // 'local' | 'ai' | 'online' | 'puzzle'
+    mode: 'local',          // 'local' | 'ai' | 'online' | 'puzzle' | 'study'
     my: 'w',                // my colour when online
     ai: { color: 'b', bot: 'olive' },
     thinking: false, searchId: 0, hinting: false,
@@ -84,12 +85,13 @@
     guestId: null, rejoin: 0, oppAv: null,
     counted: false, review: null, reviewing: false, replay: null, // the engine's verdict on a finished game, and whether you are stepping through it
     puzzle: null, rush: null,
+    study: null,            // a lesson or a game with the teacher, owned by academy.js
     pre: null, arrows: [], rings: [], // a move planned ahead, and what you drew on the board with the right button
   };
   /** the position on screen: the live game, or an older one while looking back */
   const shown = () => (S.view ? S.view.game : S.game);
   const ms = (t) => t * prefs.speed;
-  const humanColor = () => (S.mode === 'online' ? S.my : S.mode === 'ai' ? other(S.ai.color) : S.mode === 'puzzle' ? S.puzzle.my : null);
+  const humanColor = () => (S.mode === 'online' ? S.my : S.mode === 'ai' ? other(S.ai.color) : S.mode === 'puzzle' ? S.puzzle.my : S.mode === 'study' ? S.study.my : null);
 
   /* ================= AI ENGINE (web worker with fallback) ================= */
   let worker = null, workerFailed = false, reqId = 0;
@@ -495,9 +497,12 @@
       if (V3.on) V3.hint(...(show ? [b.from, b.to] : []));
       if (n) mark = [S.game.history[n - 1].to, k];
     }
+    const M = S.mode === 'study' && !S.reviewing ? AC.marks() : null;
+    if (V3.on && S.mode === 'study' && !S.reviewing) V3.study(M ? [...M.sq, ...M.ar.flatMap(([a, b, c]) => [[a, c], [b, c]])] : []);
+    else if (M) h += M.sq.map(([sq, cls]) => { const [x, y] = at(sq); return `<rect class="${cls}" x="${x - 0.44}" y="${y - 0.44}" width=".88" height=".88" rx=".16"/>`; }).join('') + M.ar.map(([a, b, cls]) => arrow(a, b, cls)).join('');
     if (!V3.on) { h += S.rings.map((sq) => `<circle cx="${at(sq)[0]}" cy="${at(sq)[1]}" r=".44"/>`).join('') + S.arrows.map(([a, b]) => arrow(a, b, 'mine')).join(''); }
     els.arrows.innerHTML = V3.on ? '' : h;
-    if (S.mode !== 'puzzle') badge(mark ? mark[0] : -1, mark && mark[1]);
+    if (S.mode !== 'puzzle' && (S.mode !== 'study' || S.reviewing)) badge(mark ? mark[0] : -1, mark && mark[1]);
   }
   /** a round stamp on the corner of a square */
   function badge(sq, kind) {
@@ -568,6 +573,7 @@
     if (S.mode === 'local') return color === S.game.turn;
     if (S.mode === 'puzzle') return color === S.puzzle.my && color === S.game.turn && S.puzzle.state === 'play' && !S.puzzle.busy;
     if (S.mode === 'ai') return !S.thinking && color === S.game.turn && color !== S.ai.color;
+    if (S.mode === 'study') return AC.canMove(color);
     return S.connected && S.started && color === S.my && S.game.turn === S.my;
   }
 
@@ -621,6 +627,11 @@
     if (S.arrows.length || S.rings.length) { S.arrows = []; S.rings = []; drawOver(); }
     if (S.reviewing) { // tap the right half for the next move, the left half to go back
       const b = els.board.getBoundingClientRect(), step = () => { autoPlay(false); stepView(e.clientX > b.left + b.width / 2 ? 1 : -1); };
+      if (V3.on) V3.orbitStart(e, step); else step();
+      return;
+    }
+    if (S.view && S.view.demo) { // the teacher is showing a line: right half for the next move, left half to go back
+      const b = els.board.getBoundingClientRect(), step = () => AC.step(e.clientX > b.left + b.width / 2 ? 1 : -1);
       if (V3.on) V3.orbitStart(e, step); else step();
       return;
     }
@@ -783,7 +794,7 @@
     clearSelection(true);
     clearHint();
     S.arrows = []; S.rings = [];
-    const st = S.mode === 'puzzle' ? { over: false } : S.game.status();
+    const st = S.mode === 'puzzle' || (S.mode === 'study' && S.study.kind !== 'play') ? { over: false } : S.game.status();
     const mate = st.over && st.reason === 'checkmate';
     chat.talk = null;
     if (S.mode === 'ai' && !st.over) banterMove(rec);
@@ -805,6 +816,7 @@
       if (!st.over) { regrab(held); firePlan(140); }
       if (st.over) endGame(st);
       else if (S.mode === 'puzzle') { if (!opts.show) puzzleStep(rec, V3.estimate(rec)); }
+      else if (S.mode === 'study') AC.moved(rec, V3.estimate(rec));
       else if (S.mode === 'ai') maybeAI(Math.min(V3.estimate(rec), S.clock ? Math.max(300, S.clock.left[S.game.turn] / 40) : 1e9));
       else if (S.mode === 'local' && prefs.autoFlip) V3.idle().then(() => setTimeout(() => { if (!S.over && (S.flipped ? 'b' : 'w') !== S.game.turn) flip(true); }, ms(250)));
       return;
@@ -854,6 +866,7 @@
 
     if (st.over) { endGame(st, land + 250); return; }
     if (S.mode === 'puzzle') { if (!opts.show) puzzleStep(rec, land + 60); }
+    else if (S.mode === 'study') AC.moved(rec, land + 60);
     else if (S.mode === 'ai') maybeAI(land + 200);
     else if (S.mode === 'local' && prefs.autoFlip) {
       const bottom = S.flipped ? 'b' : 'w';
@@ -891,6 +904,8 @@
 
   /* ---------------- look back (only on this screen, the game is not touched) ---------------- */
   function setView(n) {
+    if (S.view && S.view.demo) { if (Math.abs(n - S.view.n) === 1) AC.step(n - S.view.n); else AC.endDemo(); return; }
+    if (S.mode === 'study') badge(-1);
     const h = S.game.history, from = S.view ? S.view.n : h.length;
     n = Math.max(0, Math.min(h.length, n));
     if (S.promoting || n === from) return;
@@ -904,11 +919,8 @@
       for (let i = 0; i < n; i++) g.moveUci(h[i].uci);
       S.view = { n, game: g };
     }
-    pieces.forEach((p) => p.el.classList.remove('toppled', 'victor'));
-    const rec = n === from + 1 ? h[from] : null; // one step forward plays like the real move
-    let land = 0;
-    if (rec) { const a = disp(rec.from), b = disp(rec.to); land = moveDur(Math.hypot(b.c - a.c, b.r - a.r)); }
-    syncPieces(rec, { land });
+    untopple();
+    slideTo(n === from + 1 ? h[from] : null); // one step forward plays like the real move
     if (!S.view && S.over && S.over.winner) {
       const k = pieceAt(S.game.kingSq(other(S.over.winner)));
       if (k) k.el.classList.add('toppled');
@@ -917,6 +929,12 @@
     if (!V3.on) Sound.move();
     renderMarks();
     updateUI();
+  }
+  const untopple = () => pieces.forEach((p) => p.el.classList.remove('toppled', 'victor'));
+  function slideTo(rec) {
+    let land = 0;
+    if (rec) { const a = disp(rec.from), b = disp(rec.to); land = moveDur(Math.hypot(b.c - a.c, b.r - a.r)); }
+    syncPieces(rec, { land });
   }
   const stepView = (d) => setView((S.view ? S.view.n : S.game.history.length) + d);
 
@@ -1029,6 +1047,7 @@
     S.over = null; S.review = null; S.reviewing = false; S.replay = null; S.pre = null; S.arrows = []; S.rings = []; S.fresh = null;
     S.counted = false;
     if (S.mode !== 'puzzle') { S.puzzle = null; S.rush = null; }
+    if (S.mode !== 'study') S.study = null;
     autoPlay(false); badge(-1);
     S.view = null;
     S.clock = makeClock(S.tc);
@@ -1081,7 +1100,7 @@
     S.pre = null;
     cancelPromotion();
     if (S.view) { S.view = null; syncPieces(null, { instant: true }); }
-    S.fresh = S.counted ? [] : Me.game({ mode: S.mode, my: humanColor(), bot: S.mode === 'ai' ? S.ai.bot : null, winner: res.winner, reason: res.reason, result: res.result, names: { ...S.names }, oppAv: S.oppAv, history: S.game.history, startFen: S.game.startFen, board: S.game.board, tc: S.tc });
+    S.fresh = S.counted || S.mode === 'study' ? [] : Me.game({ mode: S.mode, my: humanColor(), bot: S.mode === 'ai' ? S.ai.bot : null, winner: res.winner, reason: res.reason, result: res.result, names: { ...S.names }, oppAv: S.oppAv, history: S.game.history, startFen: S.game.startFen, board: S.game.board, tc: S.tc });
     S.counted = true; // taking a move back and finishing again does not count twice
     if (S.game.history.length >= 6) runReview();
     clearSelection();
@@ -1115,7 +1134,7 @@
     }, delay);
   }
 
-  function showGameOver(res) { UI.gameOver(res, S.fresh || []); S.fresh = null; }
+  function showGameOver(res) { if (S.mode === 'study') { AC.over(); return; } UI.gameOver(res, S.fresh || []); S.fresh = null; }
 
   /* ================= GAME REVIEW ================= */
   /** Let the engine look over the finished game in the background. The end screen fills in as it goes. */
@@ -1125,7 +1144,7 @@
     Review.analyse(g.startFen, g.history.map((h) => h.uci), { alive: () => S.review === V, progress: (p) => { V.p = p; UI.progress(); } }).then((R) => {
       if (S.review !== V) return;
       V.state = 'done'; V.R = R;
-      UI.progress(R ? Me.reviewed(R, V.my, V.at) : []);
+      UI.progress(R && S.mode !== 'study' ? Me.reviewed(R, V.my, V.at) : []);
       if (S.reviewing) { updateUI(); renderMarks(); }
     });
   }
@@ -1141,6 +1160,7 @@
     autoPlay(false);
     if (!S.reviewing) return;
     S.reviewing = false;
+    if (S.mode === 'study') badge(-1);
     if (S.view) setView(Infinity); else { updateUI(); renderMarks(); }
   }
   let autoT = 0;
@@ -1281,6 +1301,7 @@
   }
 
   function newGameButton(fromGameOver) {
+    if (S.mode === 'study') { endReview(); AC.leave(); return; }
     if (S.mode === 'puzzle') { if (S.rush) endRush(); else if (S.puzzle.state === 'play') showSolution(); else nextPuzzle(); return; }
     if (S.mode === 'online') {
       if (!S.connected) { toast('Your opponent is not connected'); return; }
@@ -1301,13 +1322,13 @@
   function updateUI(flash) {
     syncClock();
     saveRoom(); saveSolo();
-    if (inProgress()) armBack();
+    if (inProgress() || S.mode === 'study') armBack();
     updateCards();
     updateStatus(flash);
     updateMoves();
-    const m = S.mode, z = S.puzzle, pz = m === 'puzzle', solved = pz && ['done', 'shown', 'over'].includes(z.state);
-    document.body.classList.toggle('puzzling', pz); document.body.classList.toggle('reviewing', S.reviewing);
-    $('btnUndo').classList.toggle('hidden', m === 'online' || pz || !!S.replay || S.reviewing);
+    const m = S.mode, z = S.puzzle, pz = m === 'puzzle', st = m === 'study', solved = pz && ['done', 'shown', 'over'].includes(z.state);
+    document.body.classList.toggle('puzzling', pz || st); document.body.classList.toggle('reviewing', S.reviewing); document.body.classList.toggle('studying', st && !S.reviewing);
+    $('btnUndo').classList.toggle('hidden', m === 'online' || pz || st || !!S.replay || S.reviewing);
     $('btnReview').classList.toggle('hidden', pz || !S.over || S.reviewing || S.game.history.length < 6);
     $('btnUndo').disabled = !canUndo();
     const plies = S.game.history.length, at = S.view ? S.view.n : plies;
@@ -1320,21 +1341,22 @@
     $('btnLive').classList.toggle('hidden', !back);
     $('reviewBar').classList.toggle('hidden', !back);
     els.wrap.classList.toggle('viewing', !!S.view && !S.reviewing);
-    if (back) $('reviewText').textContent = at ? `${Math.ceil(at / 2)}${at % 2 ? '.' : '…'} ${S.game.history[at - 1].san}` : 'Start position';
+    if (back) $('reviewText').textContent = at ? `${Math.ceil(at / 2)}${at % 2 ? '.' : '…'} ${shown().history[at - 1].san}` : 'Start position';
     $('btnHint').classList.toggle('hidden', m === 'online' || !!S.over);
     $('btnHint').classList.toggle('go', solved);
     part($('btnHint'), 'span', solved ? 'n' : 'h', solved ? 'Next' : 'Hint');
     $('btnHint').disabled = pz ? !!S.rush || (!solved && (z.busy || z.state !== 'play')) : !!S.over || !!S.view || S.thinking || S.hinting || (m === 'ai' && S.game.turn === S.ai.color);
-    $('btnDraw').classList.toggle('hidden', m === 'ai' || pz || !!S.replay);
+    $('btnDraw').classList.toggle('hidden', m === 'ai' || pz || st || !!S.replay);
     $('btnResign').classList.toggle('hidden', pz || !!S.over);
     $('btnDraw').disabled = !!S.over || (m === 'online' && !S.connected);
     $('btnResign').disabled = !!S.over || (m === 'online' && !S.started);
-    const next = pz ? (S.rush ? 'End the rush' : solved ? 'Next puzzle' : 'Show the answer') : '';
-    const icon = !pz ? (m === 'online' ? 'refresh' : 'plus') : S.rush ? 'x' : solved ? 'arrow' : 'eye';
+    const next = pz ? (S.rush ? 'End the rush' : solved ? 'Next puzzle' : 'Show the answer') : st ? 'Back to the academy' : '';
+    const icon = st ? 'back' : !pz ? (m === 'online' ? 'refresh' : 'plus') : S.rush ? 'x' : solved ? 'arrow' : 'eye';
     ['btnNew', 'btnNew2'].forEach((id) => part($(id), '.ib', icon, I(icon)));
     $('btnNew').querySelector('span').textContent = next || (m === 'online' ? 'Rematch / new game' : 'New game');
     $('btnNew2').querySelector('span').textContent = next || (m === 'online' ? 'Rematch' : 'New game');
     paintChat();
+    if (st) AC.paint();
   }
 
   function capturedBy(color) {
@@ -1344,6 +1366,7 @@
 
   /** how the character next to the board feels about the game */
   function moodOf(c) {
+    if (S.mode === 'study' && c !== S.study.my && S.study.my) return AC.mood();
     if (S.over) return !S.over.winner ? 'calm' : S.over.winner === c ? 'happy' : 'sad';
     if (S.mode === 'puzzle') { const st = S.puzzle.state; return c === S.puzzle.my ? (st === 'done' ? 'happy' : st === 'wrong' ? 'sad' : 'calm') : st === 'done' ? 'shock' : st === 'wrong' ? 'smug' : 'think'; }
     if (S.mode === 'ai' && c === S.ai.color && S.thinking) return 'think';
@@ -1363,6 +1386,7 @@
     if (S.mode === 'ai') meta = isAI ? ch.style : 'You';
     if (S.mode === 'online') meta = color === S.my ? 'You' : 'Opponent';
     if (S.mode === 'puzzle') meta = color === z.my ? 'You' : 'Keeper of the puzzles';
+    if (S.mode === 'study' && me) meta = color === me ? 'You' : 'Your teacher';
     const caps = S.mode === 'puzzle' ? [] : capturedBy(color), mat = S.game.material(), adv = S.mode === 'puzzle' ? 0 : mat[color] - mat[other(color)];
     const active = !S.over && S.game.turn === color && (S.mode !== 'online' || S.started) && !(S.mode === 'puzzle' && z.state !== 'play');
     let pill = COLOR_NAME[color];
@@ -1390,13 +1414,13 @@
   const castColor = () => (S.mode === 'local' && !S.replay ? S.game.turn : other(humanColor() || (S.replay && S.replay.my) || 'w'));
   function updateCast() {
     if (!wide.matches) return;
-    const el = els.cast, c = castColor(), ch = faceOf(c), mood = moodOf(c), op = S.mode !== 'puzzle' && S.game.startFen === Chess.START && Review.opening(S.game.history.map((h) => h.san));
+    const el = els.cast, c = castColor(), study = S.mode === 'study', ch = study ? AC.face : faceOf(c), mood = study ? AC.mood() : moodOf(c), name = study ? ch.name : S.names[c], op = S.mode !== 'puzzle' && S.game.startFen === Chess.START && Review.opening(S.game.history.map((h) => h.san));
     if (!el.firstChild) el.innerHTML = '<div class="cast-card"><div class="cast-say"></div><div class="cast-face"></div><div class="cast-txt"></div></div><div class="card cast-note"></div>';
     el.firstChild.style.background = Faces.pastel(ch);
     const r = S.mode === 'ai' && Me.data.bots[S.ai.bot];
-    const sub = S.mode === 'ai' ? ch.tag : S.mode === 'puzzle' ? 'Guards the puzzles and hopes you miss one.' : S.mode === 'online' ? (S.connected ? 'Your opponent' : 'Away for now') : S.over ? 'Good game.' : 'It’s your turn.';
+    const sub = S.mode === 'ai' || study ? ch.tag : S.mode === 'puzzle' ? 'Guards the puzzles and hopes you miss one.' : S.mode === 'online' ? (S.connected ? 'Your opponent' : 'Away for now') : S.over ? 'Good game.' : 'It’s your turn.';
     part(el, '.cast-face', Faces.code(ch) + (ch.id || '') + mood, () => Faces.svg(ch, mood, 'full'));
-    part(el, '.cast-txt', S.names[c] + sub + (r ? r.w + '-' + r.l : ''), `<b>${esc(S.names[c])}</b><span>${sub}</span>${r ? `<em>You ${r.w}, ${esc(S.names[c])} ${r.l}</em>` : ''}`);
+    part(el, '.cast-txt', name + sub + (r ? r.w + '-' + r.l : ''), `<b>${esc(name)}</b><span>${sub}</span>${r ? `<em>You ${r.w}, ${esc(S.names[c])} ${r.l}</em>` : ''}`);
     const z = Me.data.pz, note = S.mode === 'puzzle' ? ['Solved so far', `${z.done.length} of ${Puzzles.ALL.length}`] : ['Opening', op ? op.name : S.game.history.length ? 'Off the map' : 'Make a move'];
     part(el, '.cast-note', note.join(), `<small>${note[0]}</small><b>${note[1]}</b>`);
   }
@@ -1422,7 +1446,7 @@
     if (S.mode === 'ai') chip('ai', `Against ${S.names[S.ai.color]}`);
     else if (S.mode === 'online') chip('online', S.linkKind === 'manual' ? 'Online · direct link' : `Online · room ${S.code || ''}`);
     else if (S.mode === 'puzzle') chip('pz', z.kind === 'daily' ? 'Daily puzzle' : S.rush ? 'Rush' : `Puzzle ${z.p.n0} of ${Puzzles.ALL.length}`);
-    else chip('local', S.replay ? 'Replay' : 'Pass & play');
+    else chip('local', S.replay ? 'Replay' : S.mode === 'study' ? 'Academy' : 'Pass & play');
     if (S.reviewing) chip('ai', 'Game review');
 
     const op = () => { const o = S.game.startFen === Chess.START && S.game.history.length > 1 && Review.opening(S.game.history.map((h) => h.san)); return o && !wide.matches ? ` ${o.name}.` : ''; };
@@ -1556,6 +1580,7 @@
   /* ---------------- leaving a game ---------------- */
   function inProgress() {
     if (S.over || S.mode === 'puzzle') return false;
+    if (S.mode === 'study') return AC.busyGame;
     return S.mode === 'online' ? S.started : !!S.room || S.game.history.length > 0;
   }
   /** Back to an empty table, so the game you left no longer counts as being in progress. */
@@ -1563,6 +1588,8 @@
     clearChat();
     S.searchId++; S.thinking = false;
     cancelPromotion();
+    if (AC) AC.hush();
+    S.study = null; badge(-1);
     S.mode = 'local'; S.names = { w: 'White', b: 'Black' };
     S.review = null; S.reviewing = false; S.replay = null; S.puzzle = null; S.rush = null; S.pre = null; autoPlay(false);
     S.game = new Game(); S.over = null; S.view = null; S.tc = ''; S.clock = null;
@@ -1576,7 +1603,8 @@
     if (S.mode === 'online' && (S.connected || inProgress())) {
       confirmBox('Leave the online game?', S.over || !S.code ? 'You will disconnect from your opponent.'
         : 'You will disconnect from your opponent. You can come back with “Rejoin” in the menu.', 'Leave', fn, 'Stay');
-    } else if (inProgress()) confirmBox('Leave this game?', 'It is saved. You can continue it from the menu until you start another one.', 'Leave', fn, 'Stay');
+    } else if (inProgress() && S.mode === 'study') confirmBox('Leave this game?', 'A game with the teacher is not saved.', 'Leave', fn, 'Stay');
+    else if (inProgress()) confirmBox('Leave this game?', 'It is saved. You can continue it from the menu until you start another one.', 'Leave', fn, 'Stay');
     else go();
   }
   // The phone's back button must not throw you out of a game: keep one history entry to catch it.
@@ -1588,6 +1616,12 @@
   window.addEventListener('popstate', () => {
     if (!backArmed) return;
     backArmed = false;
+    if (S.mode === 'study' && !inProgress()) { // out of a lesson step by step: line shown, course page, home
+      armBack();
+      if (S.reviewing) endReview(); else if (S.view && S.view.demo) AC.endDemo();
+      else if (els.modal.classList.contains('hidden')) AC.leave(); else { clearGame(); openLobby(); }
+      return;
+    }
     if (!inProgress()) { history.back(); return; }
     armBack();
     if (chat.open && compact.matches) { openChat(false); return; }
@@ -2224,10 +2258,10 @@
     ai: ['Hi!', 'Good luck!', 'Nice move!', 'Oops', 'Any tips?', 'Easy!', 'Tell me a joke', 'GG!'],
     online: ['Hi!', 'Good luck!', 'Nice move!', 'Oops', 'Thanks!', 'One sec', 'Your turn!', 'Good game!'],
     local: ['Your turn!', 'Nice move!', 'Oops', 'Hurry up!', 'No take-backs!', 'Watch this', 'Good game!'],
-    puzzle: [],
+    puzzle: [], study: [],
   };
   const ONLY_EMOJI = /^[\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d\ufe0f\s]{1,14}$/u;
-  const canTalk = () => S.mode !== 'puzzle' && (S.mode !== 'online' || (S.connected && S.started));
+  const canTalk = () => S.mode !== 'puzzle' && S.mode !== 'study' && (S.mode !== 'online' || (S.connected && S.started));
   /** who is talking in pass & play: whoever's turn it is, until you switch */
   const speaker = () => chat.talk || S.game.turn;
   const colorOf = (from) => (from === 'me' ? humanColor() : from === 'opp' ? other(humanColor()) : from);
@@ -2528,11 +2562,11 @@
   }
   document.addEventListener('focusout', () => { if (compact.matches) setTimeout(() => window.scrollTo(0, 0), 60); }); // iPhones leave the page shifted up
   document.addEventListener('keydown', (e) => {
-    if (e.target.closest('input, textarea')) return;
+    if (e.target.closest('input, textarea, select')) return;
+    if (AC.key(e)) return;
     if (e.key === 'Escape') { if (!els.modal.classList.contains('hidden') && !modalLocked) closeModal(); else if (S.reviewing) endReview(); else if (!unplan()) clearSelection(); }
     if (e.key === 'f' || e.key === 'F') flip(true);
     if ((e.key === 'v' || e.key === 'V') && !e.ctrlKey && !e.metaKey) set3D(prefs.view !== '3d');
-    if ((e.key === 'c' || e.key === 'C') && !e.ctrlKey && !e.metaKey && els.modal.classList.contains('hidden')) { e.preventDefault(); openChat(true); }
     if (!els.modal.classList.contains('hidden')) return;
     if ((e.key === 'h' || e.key === 'H') && !$('btnHint').disabled && !$('btnHint').classList.contains('hidden')) hint();
     if (e.key === 'Home') { e.preventDefault(); setView(0); }
@@ -2594,8 +2628,12 @@
 
   UI = Screens({ $, esc, I, S, prefs, savePrefs, applyPrefs, showModal, closeModal, head, toast, leaveThen, startAI, openLocalSetup, openHost, openJoin, openManual, savedRoom, resumeRoom, savedSolo, resumeSolo,
     startPuzzle, startRush, sidesPicker, bindPicker, timePicker, bindTime, bindName, humanColor, faceOf, newGameButton, beginReview, copyText, loadGame, set3D, setMode, renderMarks, BOARDS, SETS, COLOR_NAME, myName, myFace,
-    install: offerInstall, flipped: () => S.flipped, box: () => els.modalBox, modalSignal: () => modalAbort.signal,
+    academy: () => AC, install: offerInstall, flipped: () => S.flipped, box: () => els.modalBox, modalSignal: () => modalAbort.signal,
     profileChanged() { const me = humanColor(); if (me) S.names[me] = myName(); updateUI(); } });
+  AC = Academy({ $, esc, I, S, prefs, showModal, closeModal, head, toast, bindPicker, confirmBox, leaveThen, leaveOnline, clearGame, clearChat, openLobby, openChat, chatOpen: () => chat.open, myName, box: () => els.modalBox, av: UI.av, mini: UI.mini,
+    newGame, afterMove, syncPieces, renderMarks, updateUI, badge, bubble, center, clearSelection, setView, set3D, flip, beginReview, untopple, wide: () => wide.matches,
+    show(rec) { slideTo(rec); if (!V3.on) Sound.move(); renderMarks(); updateUI(); } });
+  AC.handle($('btnHome'));
 
   /* ================= BOOT ================= */
   applyPrefs();

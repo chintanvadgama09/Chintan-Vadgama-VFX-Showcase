@@ -196,7 +196,7 @@
   }
 
   /* ---------------- tiles: colours, highlights and waves ---------------- */
-  let marks = { last: null, check: -1, sel: -1, legal: [] }, hintSq = [], targetSq = -1;
+  let marks = { last: null, check: -1, sel: -1, legal: [] }, hintSq = [], targetSq = -1, studySq = new Map();
   function paintTiles(now) {
     const C = cfg.colors;
     for (let i = 0; i < 64; i++) {
@@ -204,6 +204,7 @@
       if (marks.last && (i === marks.last.from || i === marks.last.to)) c.lerp(C.hl, cfg.hl);
       if (i === marks.sel) c.lerp(C.hl, Math.max(0.25, cfg.hl * 2));
       if (hintSq.includes(i)) c.lerp(C.green, 0.6);
+      if (studySq.has(i)) c.lerp(C[studySq.get(i)], 0.55);
       if (i === targetSq) c.lerp(new T.Color('#FFFFFF'), 0.4);
       if (i === checkOn) c.lerp(C.red, 0.75);
       if (now) tileCol[i].copy(c);
@@ -916,7 +917,7 @@
       }
       [...pool, ...reserve].forEach(destroy);
       for (const p of all) { if (p.dressed !== p.code) dress(p); p.bench = seats.includes(p); if (p.bench) p.sq = -1; p.away = false; p.panic = false; place(p); if (cfg.finish && !p.mats) p.mats = makeMats(p.color); }
-      marks = { last: null, check: -1, sel: -1, legal: [] }; hintSq = []; targetSq = -1; dots.clear(); paintTiles();
+      marks = { last: null, check: -1, sel: -1, legal: [] }; hintSq = []; studySq = new Map(); targetSq = -1; dots.clear(); paintTiles();
       if (o.intro) G.intro(map.filter(Boolean));
       else if (!o.instant) for (const [p, fresh] of moved) G.relocate(p, fresh ? null : from.get(p));
       wakeUp();
@@ -965,6 +966,12 @@
       wakeUp();
     },
     hint(a, b) { hintSq = a === undefined ? [] : [a, b]; paintTiles(); if (a !== undefined && map[a]) { map[a].gl = 1.6; kick(map[a], 8); mood(map[a], 'happy', 1.6); } wakeUp(); },
+    /** squares the teacher talks about: [[square, 'do' | 'idea' | 'threat']], the first ones win */
+    study(list) {
+      const m = new Map(); for (const [s, k] of list) if (!m.has(s)) m.set(s, k === 'threat' ? 'red' : k === 'do' ? 'green' : 'hl');
+      if (m.size === studySq.size && [...m].every(([s, k]) => studySq.get(s) === k)) return;
+      studySq = m; paintTiles(); wakeUp();
+    },
     target(sq) { if (sq === targetSq) return; targetSq = sq; paintTiles(); },
     hover(sq) {
       for (const p of map) if (p) p.hov = p.sq === sq;

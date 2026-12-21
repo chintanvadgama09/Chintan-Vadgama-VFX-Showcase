@@ -23,9 +23,9 @@
 
     /* ================= HOME ================= */
     function home() {
-      const online = S.mode === 'online', busy = !online && S.mode !== 'puzzle' && !S.over && S.game.history.length > 0;
+      const online = S.mode === 'online', busy = !online && S.mode !== 'puzzle' && S.mode !== 'study' && !S.over && S.game.history.length > 0;
       const room = online ? null : A.savedRoom(), solo = online || busy || room ? null : A.savedSolo();
-      const d = Me.data, day = Puzzles.daily(), done = Me.dailyDone(), run = Me.dailyRun();
+      const d = Me.data, day = Puzzles.daily(), done = Me.dailyDone(), run = Me.dailyRun(), AC = A.academy();
       const games = d.w + d.l + d.d, bar = (n, c) => (n ? `<i class="${c}" style="flex:${n}"></i>` : '');
       const line = games ? `${plural(d.w, 'win')}${d.run > 1 ? `, ${d.run} in a row` : ''}` : 'Set up your profile';
       let go = '';
@@ -49,6 +49,7 @@
           <button class="h-tile h-puz" id="mPuz">${mini(day.f, day.my === 'b')}<span class="h-txt"><b>Puzzles</b><span>${done ? 'Today’s is solved' : `Today: ${day.mate ? `mate in ${day.n}` : 'find the winning move'}`}${run ? `<br>${plural(run, 'day')} in a row` : ''}</span></span></button>
           <button class="h-tile h-local" id="mLocal"><span class="h-txt"><b>Pass &amp; play</b><span>Two players, one screen</span></span><span class="h-duo">${Faces.svg(Faces.WHITE, 'smug')}${Faces.svg(Faces.BLACK, 'smug')}</span></button>
           <button class="h-tile h-stats" id="mStats"><span class="h-txt"><b>${games ? plural(d.w, 'win') : 'Your stats'}</b><span>${games ? `${plural(games, 'game')} · best streak ${d.best}` : 'Finish a game to start'}</span></span><span class="wld">${bar(d.w, 'w')}${bar(d.d, 'd')}${bar(d.l, 'l')}</span></button>
+          ${AC.open ? `<button class="h-tile h-acad" id="mAcad"><span class="h-txt"><b>Opening Academy</b><span>${AC.summary()}</span></span><span class="h-prof">${Faces.svg(AC.face, 'happy')}</span></button>` : ''}
         </div>`, () => {
         const go2 = (id, fn) => { if ($(id)) $(id).onclick = fn; };
         go2('mAI', () => A.leaveThen(pickBot));
@@ -56,13 +57,14 @@
         go2('mHost', () => A.leaveThen(A.openHost));
         go2('mManual', () => A.leaveThen(A.openManual));
         go2('mPuz', () => A.leaveThen(puzzles));
+        go2('mAcad', () => A.leaveThen(() => AC.home()));
         go2('mMe', () => profile()); go2('mStats', () => profile('games'));
         go2('mBack', A.closeModal);
         go2('mRejoin', () => A.leaveThen(() => A.resumeRoom(room)));
         go2('mSolo', () => A.resumeSolo(solo));
         const code = $('hCode');
         code.oninput = () => { code.value = Net.cleanCode(code.value).slice(0, 5); };
-        $('hJoin').onsubmit = (e) => { e.preventDefault(); const c = Net.cleanCode(code.value); A.leaveThen(() => A.openJoin(c, c.length === 5)); };
+        $('hJoin').onsubmit = (e) => { e.preventDefault(); const c = Net.cleanCode(code.value); if (AC.secret(c)) return; A.leaveThen(() => A.openJoin(c, c.length === 5)); };
         A.install($('mInstall'));
       }, { cls: 'home' });
     }
@@ -285,6 +287,6 @@
       };
     }
 
-    return { home, pickBot, puzzles, rushOver, profile, settings, gameOver, progress, share, av, medals };
+    return { home, pickBot, puzzles, rushOver, profile, settings, gameOver, progress, share, av, mini, medals };
   };
 })();

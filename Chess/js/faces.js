@@ -52,6 +52,7 @@
     goggles: (f) => `<g class="wear"><path d="M${f.x - 14} ${f.y - 1} L${f.x + 34} ${f.y - 7}" stroke="${INK}" stroke-width="6.4"/><path d="M${f.x - 14} ${f.y - 1} L${f.x + 34} ${f.y - 7}" stroke="#E5383B" stroke-width="3.4"/>${[-1, 1].map((k) => `<circle cx="${f.x + k * f.gap}" cy="${f.y}" r="${f.r + 2.4}" fill="#FFE9A8" stroke="${INK}" stroke-width="2.2"/>`).join('')}</g>`,
     cracks: (f) => `${line('M66 18 L62 23 L65.5 26', 1.5)}${line('M33 41 L36.5 37 L34 34', 1.5)}<path d="M27.5 16.8 H38 V21 C36 23.6 34 20 32 22 C30 24 28.6 22 27.5 22.4Z" fill="#7BC96F" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>`,
     lashes: (f) => [-1, 1].map((k) => { const x = f.x + k * f.gap, r = f.r; return line(`M${x + k * r * 0.5} ${f.y - r * 0.95} l${k * 2.2} -2.8 M${x + k * r * 0.95} ${f.y - r * 0.4} l${k * 3.2} -1.7`, 1.5); }).join('') + `<circle cx="${f.x + f.gap + 4}" cy="${f.y + f.mouth - 1}" r="1" fill="${INK}"/>`,
+    prof: (f) => { const t = f.top, x = f.x; return `${WEAR.specs(f)}<g class="wear" stroke="${INK}" stroke-linejoin="round"><path d="M${x - 11} ${t - 2} V${t + 6} Q${x} ${t + 10} ${x + 11} ${t + 6} V${t - 2}Z" fill="#35302B" stroke-width="2"/><path d="M${x - 20} ${t - 2} L${x} ${t - 8.5} L${x + 20} ${t - 2} L${x} ${t + 4.5}Z" fill="#4A443D" stroke-width="2"/><path d="M${x} ${t - 2} L${x + 15.5} ${t} V${t + 9}" fill="none" stroke="#FF5A1F" stroke-width="1.8" stroke-linecap="round"/><circle cx="${x + 15.5}" cy="${t + 10}" r="2.3" fill="#FF5A1F" stroke-width="1.4"/></g>`; },
   };
   const EXTRAS = ['none', 'shades', 'specs', 'cap', 'bow', 'monocle'];
   const BEHIND = ['goggles']; // drawn under the eyes
@@ -92,6 +93,8 @@
     { id: 'rex', name: 'Rex', t: 'k', c: 7, x: 'shades', lv: { depth: 64, time: 3000, noise: 0 }, tag: 'Thinks for up to three seconds. Never blinks.', style: 'Boss',
       hi: ['…', 'You may begin. I already have.'], win: ['Expected.'], lose: ['…Impossible. Again.'] },
   ];
+  // lives behind the hidden door, see academy.js
+  const PROF = { id: 'quill', name: 'Professor Quill', t: 'p', c: 1, x: 'prof', tag: 'The only pawn who read every book.', style: 'Teacher' };
   const bot = (id) => BOTS.find((b) => b.id === id) || BOTS[2];
 
   /* ---------------- avatars: "n-3-1" = knight, colour 3, extra 1. Short enough to send to the other player ---------------- */
@@ -100,6 +103,6 @@
     const m = /^([pnbrqk])-(\d)-(\d)$/.exec(String(s || ''));
     return m && COLORS[+m[2]] && EXTRAS[+m[3]] ? { t: m[1], c: +m[2], x: EXTRAS[+m[3]] } : null;
   }
-  window.Faces = { svg, BOTS, bot, code, parse, COLORS, EXTRAS, pastel: (ch) => COLORS[ch.c][3],
+  window.Faces = { svg, BOTS, PROF, bot, code, parse, COLORS, EXTRAS, pastel: (ch) => COLORS[ch.c][3],
     WHITE: { t: 'k', c: 8, x: 'none' }, BLACK: { t: 'k', c: 7, x: 'none' }, DEFAULT: 'k-1-0' };
 })();

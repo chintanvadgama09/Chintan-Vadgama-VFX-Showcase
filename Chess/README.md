@@ -20,6 +20,13 @@ If a connection drops, both sides reconnect by themselves and the game carries o
 - **Puzzles** (`puzzles.js`): 168 positions with one winning move, found by letting this engine play itself. A new one every day (the same for everybody), a path from easy to hard, and **Rush**: as many as you can in 3 minutes with 3 mistakes.
 - **Profile** (`me.js`): wins, streaks, 19 badges and your last 12 games, each of which you can review again. It is kept in this browser only.
 
+## Hidden room
+There is a door in here that no menu mentions. It only hides things: the code is public, so do not treat it as security. Behind it is a teacher for openings.
+
+- `openings.js`, `openings2.js`: 35 courses with 132 lines for White and Black. How they are written down is explained at the top of `openings.js`, so a new line is a few lines of text.
+- `coach.js`: says in words what any move does, what is wrong with it, what the other side threatens and what to aim for. It also asks the engine for the best few moves.
+- `academy.js`: lessons move by move, practice from memory (lines come back after 1, 3, 7, 16 and 35 days), games with the teacher and a free board. What you have learned is kept in this browser only.
+
 ## On the board
 - **Plan a move** while the other side is thinking. It is played as soon as it is your turn, if it is still possible. Tap the board to cancel it.
 - **Right-click and drag** to draw arrows, right-click a square to circle it (2D).

@@ -196,6 +196,7 @@ function ChessEngineModule(scope) {
   /* ---------------- search ---------------- */
   const STOP = { stop: true };
   let nodes = 0, deadline = 0, killers = [], history = null;
+  const pvT = []; // the best line found so far, from each depth on
 
   function orderScores(pos, moves, pvMove, ply) {
     const b = pos.b, sc = new Array(moves.length);
@@ -245,6 +246,8 @@ function ChessEngineModule(scope) {
 
   function search(pos, depth, alpha, beta, ply) {
     if ((++nodes & 2047) === 0 && Date.now() > deadline) throw STOP;
+    const pv = pvT[ply] || (pvT[ply] = []);
+    pv.length = 0;
     const inCheck = pos.inCheck();
     if (inCheck) depth++;
     if (depth <= 0) return quiesce(pos, alpha, beta, ply);
@@ -273,21 +276,30 @@ function ChessEngineModule(scope) {
           }
           return s;
         }
+        const sub = pvT[ply + 1]; // a new best line
+        pv.length = 1; pv[0] = m;
+        if (sub) for (let j = 0; j < sub.length; j++) pv.push(sub[j]);
       }
     }
     if (!legal) return inCheck ? -MATE + ply : 0;
     return best;
   }
 
-  /** Score every root move. exact=true gives true scores (needed for "human-like" noise). */
-  function rootSearch(pos, depth, rootMoves, exact) {
+  /** Score every root move. exact=true gives true scores (needed for "human-like" noise). multi=n gives true scores for the best n. */
+  function rootSearch(pos, depth, rootMoves, exact, multi) {
     let alpha = -INF;
+    const tops = [];
     for (const rm of rootMoves) {
       pos.make(rm.m);
+      if (pvT[1]) pvT[1].length = 0;
       const s = exact ? -search(pos, depth - 1, -INF, INF, 1) : -search(pos, depth - 1, -INF, -alpha, 1);
       pos.unmake();
       rm.score = s;
-      if (s > alpha) alpha = s;
+      if (multi) {
+        rm.pv = pvT[1].slice();
+        if (s > alpha || tops.length < multi) { tops.push(s); tops.sort((a, b) => b - a); tops.length = Math.min(tops.length, multi); }
+        alpha = tops.length < multi ? -INF : tops[multi - 1];
+      } else if (s > alpha) alpha = s;
     }
     rootMoves.sort((a, b) => b.score - a.score);
   }
@@ -300,7 +312,8 @@ function ChessEngineModule(scope) {
     5: { depth: 64, time: 3000, noise: 0 },
   };
 
-  /** input.lv = { depth, time, noise } sets the strength directly; input.skip = [from, to] leaves one move out (to see how good the next best is) */
+  /** input.lv = { depth, time, noise } sets the strength directly; input.skip = [from, to] leaves one move out (to see how good the next best is).
+      input.only = [from, to] looks at one move alone; input.multi = n also returns the n best moves with the lines that follow (`top`) */
   function think(input) {
     const lv = input.lv || LEVELS[input.level] || LEVELS[3];
     const pos = new Pos(input);
@@ -309,13 +322,13 @@ function ChessEngineModule(scope) {
     const limit = Math.min(lv.time, input.maxTime || Infinity); // play faster when the clock is low
     deadline = start + limit;
     let rootMoves = [];
-    for (const m of pos.gen(false)) { const ok = pos.make(m); pos.unmake(); if (ok && !(input.skip && MAP120[mFrom(m)] === input.skip[0] && MAP120[mTo(m)] === input.skip[1])) rootMoves.push({ m, score: 0 }); }
+    for (const m of pos.gen(false)) { const ok = pos.make(m); pos.unmake(); if (ok && !(input.skip && MAP120[mFrom(m)] === input.skip[0] && MAP120[mTo(m)] === input.skip[1]) && !(input.only && (MAP120[mFrom(m)] !== input.only[0] || MAP120[mTo(m)] !== input.only[1]))) rootMoves.push({ m, score: 0 }); }
     if (!rootMoves.length) return null;
     let completed = rootMoves.slice(), depthDone = 0;
     for (let d = 1; d <= lv.depth; d++) {
       try {
         const copy = completed.map((x) => ({ m: x.m, score: x.score }));
-        rootSearch(pos, d, copy, lv.noise > 0);
+        rootSearch(pos, d, copy, lv.noise > 0, input.multi);
         completed = copy; depthDone = d;
         if (completed[0].score > MATE - 100) break;
       } catch (e) {
@@ -333,8 +346,9 @@ function ChessEngineModule(scope) {
         if (v > bestV) { bestV = v; pick = rm; }
       }
     }
-    const pr = mPromo(pick.m);
+    const pr = mPromo(pick.m), plain = (m) => ({ from: MAP120[mFrom(m)], to: MAP120[mTo(m)], promo: mPromo(m) ? ' pnbrq'[mPromo(m)] : undefined });
     return {
+      top: input.multi ? completed.slice(0, input.multi).map((r) => ({ ...plain(r.m), score: r.score, line: (r.pv || []).map(plain) })) : undefined,
       from: MAP120[mFrom(pick.m)], to: MAP120[mTo(pick.m)], promo: pr ? ' pnbrq'[pr] : undefined,
       score: pick.score, depth: depthDone, nodes, ms: Date.now() - start,
     };
