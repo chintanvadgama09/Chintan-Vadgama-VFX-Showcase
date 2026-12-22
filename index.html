@@ -1,1907 +1,1082 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <link rel="shortcut icon" type="image/x-icon" href="favicon.ico">
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Chintan Vadgama | Game VFX & Tech Artist</title>
-    <style>
-        /* --- Local Fonts --- */
-        @font-face {
-            font-family: 'Inter';
-            src: url('fonts/Inter-Light.ttf') format('truetype');
-            font-weight: 300;
-            font-style: normal;
-            font-display: swap;
-        }
-
-        @font-face {
-            font-family: 'Inter';
-            src: url('fonts/Inter-Regular.ttf') format('truetype');
-            font-weight: 400;
-            font-style: normal;
-            font-display: swap;
-        }
-
-        @font-face {
-            font-family: 'Inter';
-            src: url('fonts/Inter-SemiBold.ttf') format('truetype');
-            font-weight: 600;
-            font-style: normal;
-            font-display: swap;
-        }
-
-        @font-face {
-            font-family: 'Inter';
-            src: url('fonts/Inter-ExtraBold.ttf') format('truetype');
-            font-weight: 800;
-            font-style: normal;
-            font-display: swap;
-        }
-
-        /* --- Color Palette & Variables --- */
-        :root {
-            --bg-main: #05090d;
-            --bg-card: #0a1117;
-            --bg-card-hover: #111a22;
-            --border-color: rgba(255, 255, 255, 0.08);
-            
-            --text-main: #ffffff;
-            --text-muted: #94a3b8;
-            --text-dark: #64748b;
-            
-            --sectionTitle: #82f0cf;
-            --accent: #38d9a9;
-            --accent-hover: #72dfbe;
-            --secondaryaccent: #38d9a9;
-            --secondaryaccent-hover: #3863d9;
-            --accent-transparent: rgba(56, 217, 169, 0.15);
-            
-            --transition: all 0.3s cubic-bezier(0.25, 1, 0.5, 1);
-        }
-
-        /* --- Global Styles --- */
-        html {
-            scroll-padding-top: 100px; 
-            scroll-behavior: smooth;
-        }
-
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-            scroll-behavior: smooth;
-        }
-
-        body {
-            font-family: 'Inter', sans-serif;
-            background-color: var(--bg-main);
-            color: var(--text-main);
-            line-height: 1.6;
-            overflow-x: hidden; 
-        }
-
-        a {
-            text-decoration: none;
-            color: inherit;
-            transition: var(--transition);
-        }
-
-        .container {
-            max-width: 1900px;
-            margin: 0 auto;
-            padding: 0 5%;
-        }
-
-        /* --- Navigation --- */
-        nav {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 0.5rem 5%;
-            background: rgba(5, 9, 13, 0.85);
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
-            position: fixed;
-            width: 100%;
-            top: 0;
-            z-index: 1000;
-            box-shadow: 0 0px 50px rgba(5, 9, 13, 0.85);
-        }
-
-        .logo {
-            display: flex;
-            align-items: center;
-            gap: 1rem;
-        }
-
-        .cv-logo-img {
-            height: 30px;
-            width: auto;
-            object-fit: contain;
-        }
-
-        .logo-text {
-            display: flex;
-            flex-direction: column;
-            line-height: 1.1;
-        }
-
-        .logo-name {
-            font-size: 1.1rem;
-            font-weight: 600;
-            letter-spacing: 1px;
-        }
-
-        .logo-title {
-            font-size: 0.8rem;
-            color: var(--text-dark);
-            letter-spacing: 0.5px;
-        }
-
-        .nav-links {
-            display: flex;
-            gap: 2.5rem;
-        }
-
-        .nav-links a {
-            font-size: 0.85rem;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            font-weight: 600;
-            color: var(--text-muted);
-            position: relative;
-        }
-
-        .nav-links a:hover, .nav-links a.active {
-            color: var(--accent);
-        }
-
-        .nav-links a.active::after {
-            content: '';
-            position: absolute;
-            bottom: -8px;
-            left: 50%;
-            transform: translateX(-50%);
-            width: 4px;
-            height: 4px;
-            background-color: var(--accent);
-            border-radius: 50%;
-            transition: all 0.3s ease;
-        }
-
-        .btn-outline {
-            border: 1px solid var(--border-color);
-            padding: 0.6rem 1.5rem;
-            border-radius: 50px;
-            font-size: 0.8rem;
-            font-weight: 600;
-            letter-spacing: 1px;
-            color: var(--accent);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 0.5rem;
-            cursor: pointer;
-        }
-
-        .btn-outline:hover {
-            border-color: var(--accent);
-            background: var(--accent-transparent);
-        }
-
-        /* --- Full Width Hero Section --- */
-        #hero {
-            position: relative;
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: flex-start;
-            padding-top: 130px; 
-        }
-
-        .hero-visual {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            z-index: 0;
-            -webkit-mask-image: linear-gradient(to bottom, black 50%, transparent 100%);
-            mask-image: linear-gradient(to bottom, black 50%, transparent 100%);
-        }
-
-        .hero-visual video {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            opacity: 0.25; 
-            pointer-events: none;
-        }
-
-        .hero-content {
-            position: relative;
-            z-index: 2;
-            max-width: 800px; 
-            text-align: left;
-            margin-left: 0;
-            padding-right: 2rem;
-        }
-
-        .hero-tag {
-            color: var(--accent);
-            font-size: 1.2rem;
-            font-weight: 600;
-            letter-spacing: 1.2px;
-            text-transform: uppercase;
-            margin-bottom: 0.5rem;
-        }
-
-        .hero-title {
-            font-size: 4.5rem;
-            font-weight: 800;
-            line-height: 1.1;
-            letter-spacing: -0.02em;
-            margin-bottom: 1.5rem;
-        }
-
-        .hero-title span {
-            color: var(--accent);
-        }
-
-        .hero-desc {
-            color: var(--text-muted);
-            font-size: 1.2rem;
-            max-width: 600px;
-            margin-bottom: 2.5rem;
-            line-height: 1.8;
-            text-shadow: 0 2px 10px rgba(0,0,0,0.8);
-        }
-
-        .hero-actions {
-            display: flex;
-            align-items: center;
-            gap: 2rem;
-            margin-bottom: 4rem;
-        }
-
-        .btn-solid {
-            background-color: var(--accent);
-            color: var(--bg-main);
-            padding: 0.9rem 2rem;
-            border-radius: 50px;
-            font-weight: 800;
-            font-size: 0.9rem;
-            letter-spacing: 0.5px;
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-        }
-
-        .btn-solid:hover {
-            background-color: var(--accent-hover);
-            transform: translateY(-2px);
-            box-shadow: 0 0 20px rgba(56, 217, 169, 0.2);
-        }
-
-        .btn-solidoutline {
-            background-color: transparent;
-            border: 1px solid var(--accent);
-            color: var(--accent);
-            padding: 0.9rem 2rem;
-            border-radius: 50px;
-            font-weight: 800;
-            font-size: 0.9rem;
-            letter-spacing: 0.5px;
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-        }
-
-        .btn-solidoutline:hover {
-            border-color: var(--accent);
-            background: var(--accent-transparent);
-            transform: translateY(-2px);
-            box-shadow: 0 0 20px rgba(56, 217, 169, 0.2);
-        }
-
-        .hero-stats {
-            display: flex;
-            gap: 3rem;
-            border-top: 1px solid var(--border-color);
-            padding-top: 2rem;
-        }
-
-        .stat-item h3 {
-            font-size: 2rem;
-            font-weight: 400;
-            margin-bottom: 0.2rem;
-        }
-
-        .stat-item p {
-            font-size: 0.75rem;
-            color: var(--text-dark);
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            font-weight: 600;
-        }
-
-        /* --- Hero Social Sidebar --- */
-        .hero-social-sidebar {
-            position: absolute;
-            right: 5%;
-            top: 50%;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 1.5rem;
-            z-index: 10;
-        }
-
-        .hero-social-sidebar a {
-            color: var(--text-muted);
-            transition: var(--transition);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .hero-social-sidebar a:hover {
-            color: var(--accent);
-            transform: scale(1.2) translateY(-2px);
-        }
-
-        .social-line {
-            width: 1px;
-            height: 50px;
-            background-color: var(--border-color);
-            margin: 0.5rem 0;
-        }
-
-        .hero-contact-text {
-            writing-mode: vertical-rl;
-            text-orientation: mixed;
-            color: var(--text-muted);
-            font-size: 0.85rem;
-            font-weight: 600;
-            letter-spacing: 2px;
-            text-transform: uppercase;
-            margin-top: 0.5rem;
-        }
-
-        .hero-contact-text:hover {
-            color: var(--accent);
-            transform: translateY(-5px);
-        }
-
-        /* --- Sections Layout --- */
-        section {
-            padding: 80px 0;
-            position: relative;
-        }
-
-        /* --- Section Titles (Centered & Outside) --- */
-        .section-header-centered {
-            text-align: center;
-            margin: 1rem;
-        }
-
-        .section-header-centered .section-tag {
-            color: var(--sectionTitle);
-            font-size: 1rem;
-            font-weight: 600;
-            letter-spacing: 1px;
-            text-transform: uppercase;
-            display: inline-block;
-        }
-
-        .section-header-centered h2 {
-            font-size: 2rem;
-            font-weight: 400;
-            line-height: 1;
-            margin-bottom: -1rem;
-        }
-
-        /* --- What I Do Section --- */
-        .what-i-do-wrapper {
-            background-color: var(--bg-card);
-            border: 1px solid var(--border-color);
-            border-radius: 16px;
-            padding: 3rem 2rem;
-        }
-
-        .skills-grid {
-            display: flex;
-            justify-content: space-between;
-            align-items: stretch;
-            gap: 0;
-        }
-
-        .skill-item {
-            flex: 1;
-            padding: 0 1.5rem;
-            border-right: 1px solid var(--border-color);
-        }
-
-        .skill-item:first-child {
-            padding-left: 0;
-        }
-
-        .skill-item:last-child {
-            border-right: none;
-            padding-right: 0;
-        }
-
-        .skill-item svg {
-            width: 32px;
-            height: 32px;
-            margin-bottom: 1.5rem;
-            stroke: var(--accent);
-            fill: none;
-            stroke-width: 1.5;
-        }
-
-        .skill-item h4 {
-            font-size: 1.1rem;
-            margin-bottom: 0.8rem;
-            font-weight: 600;
-        }
-
-        .skill-item p {
-            color: var(--text-muted);
-            font-size: 0.85rem;
-            line-height: 1.6;
-        }
-
-        /* --- Tool Stack Section --- */
-        .tools-wrapper {
-            background-color: var(--bg-card);
-            border: 1px solid var(--border-color);
-            border-radius: 16px;
-            position: relative;
-        }
-
-        .tools-scroll-mask {
-            -webkit-mask-image: linear-gradient(to right, transparent, black 10%, black 90%, transparent);
-            mask-image: linear-gradient(to right, transparent, black 10%, black 90%, transparent);
-            width: 100%;
-            overflow: hidden;
-            padding: 1rem 0;
-        }
-
-        .tools-grid-container {
-            display: flex;
-            flex-wrap: nowrap;
-            gap: 2rem;
-            align-items: center;
-            overflow-x: auto;
-            overflow-y: hidden;
-            cursor:all-scroll;
-            padding: 0rem 7%; 
-            scrollbar-width: none; 
-            -ms-overflow-style: none;
-        }
-        
-        .tools-grid-container::-webkit-scrollbar {
-            display: none;
-        }
-
-        .tools-grid-container:active {
-            cursor: grabbing;
-        }
-
-        .tool-icon-box {
-            width: 110px;
-            height: 110px;
-            background-color: rgba(255,255,255,0.02);
-            border: 1px solid var(--border-color);
-            border-radius: 8px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            gap: 0.8rem;
-            flex: 0 0 auto;
-            user-select: none;
-            transition: transform 0.3s ease;
-        }
-
-        .tool-icon-box:hover {
-            transform: scale(0.98);
-            background-color: rgba(255,255,255,0.03);
-        }
-
-        .tool-icon-box img {
-            width: 50px;
-            height: 50px;
-            object-fit: contain;
-            pointer-events: none;
-            transition:  transform 0.3s ease;
-        }
-
-        .tool-icon-box:hover img {
-            filter: grayscale(0%) brightness(1) opacity(1);
-        }
-
-        .tool-icon-box span {
-            font-size: 0.75rem;
-            color: var(--text-muted);
-            font-weight: 500;
-        }
-
-        /* --- GWO Scroll --- */
-        .gwo-scroll-mask {
-            -webkit-mask-image: linear-gradient(to right, transparent, black 2%, black 98%, transparent);
-            mask-image: linear-gradient(to right, transparent, black 2%, black 98%, transparent);
-            width: 100%;
-            overflow: hidden;
-            padding: 1rem 0;
-        }
-
-        .gwo-grid-container {
-            display: flex;
-            flex-wrap: nowrap;
-            gap: 1.5rem;
-            align-items: stretch;
-            overflow-x: auto;
-            overflow-y: hidden;
-            cursor: all-scroll;
-            padding: 0rem 2%; 
-            scrollbar-width: none; 
-            -ms-overflow-style: none;
-        }
-
-        .gwo-grid-container::-webkit-scrollbar {
-            display: none;
-        }
-
-        .gwo-grid-container:active {
-            cursor: grabbing;
-        }
-
-        .gwo-grid-container .project-card {
-            flex: 0 0 320px;
-        }
-
-        /* --- Featured Projects Section --- */
-        .projects-wrapper {
-            background-color: var(--bg-card);
-            border: 1px solid var(--border-color);
-            border-radius: 16px;
-            padding: 1.5rem; 
-        }
-
-        .projects-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr); 
-            gap: 1.5rem; 
-        }
-
-        .projects-scroll-mask {
-            -webkit-mask-image: linear-gradient(to right, transparent, black 2%, black 98%, transparent);
-            mask-image: linear-gradient(to right, transparent, black 2%, black 98%, transparent);
-            width: 100%;
-            overflow: hidden;
-            padding: 1rem 0;
-            transition: height 0.5s cubic-bezier(0.25, 1, 0.5, 1);
-        }
-        
-        .projects-scroll-mask.mask-disabled {
-            -webkit-mask-image: none;
-            mask-image: none;
-        }
-
-        .projects-scroll-container {
-            display: flex;
-            flex-wrap: nowrap;
-            gap: 1.5rem;
-            align-items: stretch;
-            overflow-x: auto;
-            overflow-y: hidden;
-            cursor: all-scroll;
-            padding: 0rem 2%; 
-            scrollbar-width: none; 
-            -ms-overflow-style: none;
-            scroll-snap-type: x mandatory;
-            user-select: none;
-        }
-
-        .projects-scroll-container.dragging {
-            scroll-snap-type: none;
-            cursor: grabbing;
-        }
-
-        .projects-scroll-container.dragging .project-card {
-            pointer-events: none;
-        }
-
-        .projects-scroll-container::-webkit-scrollbar {
-            display: none;
-        }
-
-        .projects-scroll-container:active {
-            cursor: grabbing;
-        }
-
-        .projects-scroll-container .project-card {
-            flex: 0 0 412px;
-            scroll-snap-align: start;
-        }
-
-        .projects-carousel-container {
-            position: relative;
-        }
-
-        .scroll-btn {
-            position: absolute;
-            top: 50%;
-            transform: translateY(-50%);
-            width: 44px;
-            height: 44px;
-            border-radius: 50%;
-            background: rgba(10, 17, 23, 0.85);
-            border: 1px solid var(--border-color);
-            color: var(--text-main);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            z-index: 10;
-            transition: all 0.3s cubic-bezier(0.25, 1, 0.5, 1);
-            opacity: 0;
-            visibility: hidden;
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
-        }
-
-        .scroll-btn:hover {
-            background: var(--accent);
-            color: var(--bg-main);
-            border-color: var(--accent);
-            transform: translateY(-50%) scale(1.1);
-        }
-
-        .scroll-btn.visible {
-            opacity: 1;
-            visibility: visible;
-        }
-
-        .scroll-btn-left {
-            left: -1rem;
-            transform: translateY(-50%) translateX(-15px);
-        }
-        .scroll-btn-left.visible {
-            transform: translateY(-50%) translateX(0);
-        }
-        .scroll-btn-left.visible:hover {
-            transform: translateY(-50%) translateX(0) scale(1.1);
-        }
-
-        .scroll-btn-right {
-            right: -1rem;
-            transform: translateY(-50%) translateX(15px);
-        }
-        .scroll-btn-right.visible {
-            transform: translateY(-50%) translateX(0);
-        }
-        .scroll-btn-right.visible:hover {
-            transform: translateY(-50%) translateX(0) scale(1.1);
-        }
-
-        .scroll-progress-bar {
-            width: 60px;
-            height: 4px;
-            background: var(--border-color);
-            border-radius: 4px;
-            margin: 0 auto 1.5rem;
-            overflow: hidden;
-            transition: opacity 0.3s ease;
-        }
-
-        .scroll-progress-fill {
-            height: 100%;
-            background: var(--accent);
-            width: 0%;
-            transition: width 0.1s ease;
-        }
-
-        .project-card {
-            background-color: var(--bg-main);
-            border: 1px solid var(--border-color);
-            border-radius: 8px;
-            overflow: hidden;
-            display: flex;
-            flex-direction: column;
-            height: 100%;
-            transition: all 0.3s ease-in-out;
-        }
-
-        .project-card:hover {
-            border-color: var(--accent);
-            transform: scale(0.95);
-            background-color: var(--accent-transparent);
-            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-        }
-
-        .project-image {
-            width: 100%;
-            height: 240px;
-            background-color: #1a252f;
-            background-size: cover;
-            background-position: center;
-        }
-
-        .project-info {
-            padding: 1.5rem;
-            display: flex;
-            flex-direction: column;
-            flex-grow: 1;
-        }
-
-        .project-tags-container {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.5rem;
-            margin-bottom: 1rem;
-        }
-
-        .project-tag {
-            color: var(--accent);
-            background: var(--accent-transparent);
-            font-size: 0.7rem;
-            font-weight: 600;
-            letter-spacing: 1px;
-            text-transform: uppercase;
-            padding: 0.03rem 0.5rem;
-            border-radius: 4px;
-            border: 1px solid rgba(56, 217, 169, 0.05);
-        }
-
-        .project-title {
-            font-size: 1.3rem;
-            font-weight: 600;
-            margin-bottom: 0.6rem;
-        }
-
-        .project-desc {
-            color: var(--text-muted);
-            font-size: 0.9rem;
-            line-height: 1.5;
-            margin-bottom: 1.5rem;
-            flex-grow: 1;
-        }
-
-        .project-link {
-            color: var(--accent);
-            font-size: 0.8rem;
-            font-weight: 600;
-            letter-spacing: 0.5px;
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-            text-transform: uppercase;
-            transition: var(--transition);
-        }
-
-        .project-card:hover .project-link {
-            gap: 0.8rem;
-        }
-
-        /* Project Expansion Styles */
-        .hidden-project {
-            display: none !important;
-        }
-        
-        .projects-footer {
-            text-align: center;
-            margin-top: 2.5rem;
-            padding-bottom: 1rem;
-        }
-
-        /* --- About Section --- */
-        .about-content {
-            background-color: var(--bg-card);
-            border: 1px solid var(--border-color);
-            border-radius: 16px;
-            padding: 1.5rem; 
-            display: grid;
-            grid-template-columns: 1fr 1fr; 
-            gap: 4rem;
-            align-items: center;
-        }
-
-        .about-text h4 {
-            font-size: 1.4rem;
-            font-weight: 600;
-            color: var(--secondaryaccent);
-            margin-top: 2rem;
-            margin-bottom: 1rem;
-        }
-
-        .about-text p {
-            color: var(--text-muted);
-            margin-bottom: 1.5rem;
-            font-size: 1.1rem;
-        }
-
-        .about-text ul {
-            list-style: none;
-            display: flex;
-            flex-direction: column;
-            gap: 1.2rem;
-            margin-bottom: 1.5rem;
-        }
-
-        .about-text li {
-            color: var(--text-muted);
-            font-size: 1.1rem;
-            line-height: 1.6;
-        }
-
-        .about-text strong {
-            color: var(--text-main);
-        }
-
-        .about-collage {
-            display: flex;
-            flex-direction: column;
-            gap: 1rem;
-        }
-
-        .collage-img {
-            width: 100%;
-            object-fit: cover;
-            border-radius: 12px;
-            border: 1px solid var(--border-color);
-            background-color: var(--bg-card); 
-            cursor: pointer; 
-            transition: transform 0.3s ease, border-color 0.3s ease; 
-        }
-
-        .collage-img:hover {
-            transform: scale(1.02);
-            border-color: var(--accent);
-        }
-
-        .collage-img:nth-child(1) { height: 280px; }
-        .collage-img:nth-child(2) { height: 240px; }
-        .collage-img:nth-child(3) { height: 220px; }
-
-        /* --- Lightbox Styles --- */
-        .lightbox {
-            display: none;
-            position: fixed;
-            z-index: 2000;
-            left: 0;
-            top: 0;
-            width: 100%;
-            height: 100%;
-            overflow: auto;
-            background-color: rgba(5, 9, 13, 0.95);
-            backdrop-filter: blur(8px);
-            align-items: center;
-            justify-content: center;
-        }
-
-        .lightbox-content {
-            max-width: 90%;
-            max-height: 90vh;
-            border-radius: 12px;
-            border: 1px solid var(--border-color);
-            box-shadow: 0 0 50px rgba(0,0,0,0.6);
-            animation: zoomIn 0.3s ease;
-            object-fit: contain;
-        }
-
-        @keyframes zoomIn {
-            from { transform: scale(0.95); opacity: 0; }
-            to { transform: scale(1); opacity: 1; }
-        }
-
-        .lightbox-close {
-            position: absolute;
-            top: 30px;
-            right: 40px;
-            color: var(--text-muted);
-            font-size: 45px;
-            font-weight: 300;
-            transition: var(--transition);
-            cursor: pointer;
-            line-height: 1;
-        }
-
-        .lightbox-close:hover {
-            color: var(--accent);
-            transform: scale(1.1);
-        }
-
-        /* --- Footer --- */
-        footer {
-            border-top: 1px solid var(--border-color);
-            padding: 3rem 5%;
-            margin-top: 4rem;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            background-color: var(--bg-main);
-        }
-
-        .footer-text {
-            color: var(--text-dark);
-            font-size: 0.9rem;
-        }
-
-        .social-icons {
-            display: flex;
-            gap: 1.5rem;
-        }
-
-        .social-icons a {
-            color: var(--text-dark);
-        }
-
-        .social-icons a:hover {
-            color: var(--accent);
-        }
-
-        /* --- Animations --- */
-        .fade-pop {
-            opacity: 0;
-            transform: translateY(30px);
-            transition: opacity 0.8s ease-out, transform 0.8s ease-out;
-            will-change: opacity, transform;
-        }
-
-        .fade-pop.is-visible {
-            opacity: 1;
-            transform: translateY(0);
-        }
-
-        .delay-1 { transition-delay: 0.1s; }
-        .delay-2 { transition-delay: 0.2s; }
-        .delay-3 { transition-delay: 0.3s; }
-        .delay-4 { transition-delay: 0.4s; }
-        .delay-5 { transition-delay: 0.5s; }
-
-        /* --- Responsive Design (PC adjustments) --- */
-        @media (max-width: 1024px) {
-            .hero-title { font-size: 3.5rem; }
-            .what-i-do-wrapper { padding: 2rem; }
-            .skills-grid { flex-wrap: wrap; gap: 2rem; }
-            .skill-item {
-                flex: 1 1 200px;
-                border-right: none !important;
-                padding: 0 !important;
-            }
-            .projects-wrapper { padding: 1.5rem; }
-            .projects-grid { grid-template-columns: repeat(3, 1fr); }
-            .about-content { grid-template-columns: 1fr; }
-        }
-
-        /* --- Dedicated Mobile Layout Fixes --- */
-        @media (max-width: 768px) {
-            /* Makes the top bar layout thin and wrapped */
-            nav {
-                flex-wrap: wrap;
-                padding: 0.8rem 5%;
-            }
-            
-            nav > .btn-outline {
-                display: none; /* Hide Let's Connect button on mobile */
-            }
-            
-            .logo-text {
-                display: none; /* Hide heavy text to save space */
-            }
-            
-            .cv-logo-img {
-                height: 35px; /* Scale logo for phone */
-            }
-            
-            .nav-links {
-                width: 100%;
-                justify-content: space-between;
-                gap: 0.5rem;
-                margin-top: 1rem;
-                overflow-x: auto;
-            }
-            
-            .nav-links a {
-                font-size: 0.75rem;
-            }
-            
-            /* Responsive Hero Adjustments utilizing Flex Order */
-            #hero { 
-                padding-top: 110px; 
-                flex-direction: column;
-                justify-content: center;
-                align-items: flex-start;
-            }
-            
-            .hero-content {
-                order: 1;
-                padding-right: 0; 
-                width: 100%;
-            }
-            
-            .hero-title {
-                font-size: 2.5rem;
-                margin-bottom: 1rem;
-            }
-            
-            .hero-desc {
-                font-size: 1rem;
-                margin-bottom: 2rem;
-            }
-            
-            .hero-actions {
-                flex-direction: column;
-                align-items: stretch;
-                gap: 1rem;
-                margin-bottom: 2rem;
-            }
-            
-            .btn-solid, .btn-solidoutline {
-                justify-content: center;
-                text-align: center;
-            }
-            
-            .hero-stats {
-                gap: 1.5rem;
-                flex-wrap: wrap;
-            }
-            
-            /* Moves the side icons elegantly below the game stats */
-            .hero-social-sidebar {
-                order: 2;
-                position: static;
-                flex-direction: row;
-                justify-content: flex-start;
-                align-items: center;
-                width: 100%;
-                padding: 0 5%;
-                margin-top: 2.5rem;
-                transform: none; 
-            }
-            
-            .social-line {
-                display: none;
-            }
-            
-            .hero-contact-text {
-                writing-mode: horizontal-tb;
-                margin-top: 0;
-                margin-left: 0.5rem;
-            }
-            
-            /* Clean up footer on mobile */
-            footer {
-                flex-direction: column;
-                gap: 1.5rem;
-                text-align: center;
-            }
-
-            /* ================================================
-               MOBILE-ONLY FIXES (added for responsive layout)
-               Desktop CSS above is untouched.
-               ================================================ */
-
-            /* --- Reduce section vertical breathing room --- */
-            section {
-                padding: 50px 0;
-            }
-
-            /* --- Section header slightly smaller --- */
-            .section-header-centered h2 {
-                font-size: 1.6rem;
-            }
-
-            /* --- Hero stats numbers tighter --- */
-            .stat-item h3 {
-                font-size: 1.5rem;
-            }
-
-            /* --- What I Do: tighter wrapper & smaller heading --- */
-            .what-i-do-wrapper {
-                padding: 1.5rem 1rem;
-            }
-            .skill-item h4 {
-                font-size: 1rem;
-            }
-
-            /* --- PROJECTS: Force 2-column grid on mobile ---
-               minmax(260px) only allows 1 col on ~390px screens.
-               This explicitly gives 2 equal columns instead.    */
-            .projects-wrapper {
-                padding: 0.75rem;
-            }
-            .projects-grid {
-                grid-template-columns: repeat(2, 1fr);
-                gap: 0.75rem;
-            }
-            .project-image {
-                height: 110px;
-            }
-            .project-info {
-                padding: 0.75rem;
-            }
-            .project-title {
-                font-size: 0.95rem;
-                margin-bottom: 0.4rem;
-            }
-            .project-desc {
-                font-size: 0.78rem;
-                line-height: 1.4;
-                margin-bottom: 0.6rem;
-            }
-            .project-link {
-                font-size: 0.65rem;
-            }
-            .project-tag {
-                font-size: 0.62rem;
-                padding: 0.02rem 0.4rem;
-            }
-            .projects-footer {
-                margin-top: 1.5rem;
-            }
-
-            /* --- GWO scroll cards: slightly smaller on mobile --- */
-            .gwo-grid-container .project-card,
-            .projects-scroll-container .project-card {
-                flex: 0 0 260px;
-            }
-
-            /* --- Tool icons: compact on mobile --- */
-            .tool-icon-box {
-                width: 80px;
-                height: 80px;
-                gap: 0.5rem;
-            }
-            .tool-icon-box img {
-                width: 34px;
-                height: 34px;
-            }
-            .tool-icon-box span {
-                font-size: 0.65rem;
-            }
-
-            /* --- About section: tighter padding & smaller fonts --- */
-            .about-content {
-                padding: 1rem;
-                gap: 2rem;
-            }
-            .about-text p,
-            .about-text li {
-                font-size: 0.95rem;
-            }
-            .about-text h4 {
-                font-size: 1.2rem;
-                margin-top: 1.5rem;
-            }
-            .collage-img:nth-child(1) { height: 200px; }
-            .collage-img:nth-child(2) { height: 170px; }
-            .collage-img:nth-child(3) { height: 155px; }
-        }
-    </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chintan Vadgama — Game VFX &amp; Technical Artist</title>
+  <meta name="description" content="Chintan Vadgama is a Game VFX & Technical Artist building real-time VFX, shaders, tools and production pipelines for games.">
+  <meta name="theme-color" content="#09090b">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Chintan Vadgama — Game VFX & Technical Artist">
+  <meta property="og:description" content="Real-time VFX, shaders, tools and production pipelines for games.">
+  <meta property="og:url" content="https://chintanart.in/">
+  <meta property="og:image" content="https://chintanart.in/images/Reel.jpg">
+  <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="assets/css/site.css?v=1">
+  <script>document.documentElement.classList.add("js");</script>
+  <style>
+    /* ---------- Hero ---------- */
+    .hero {
+      position: relative;
+      min-height: 100vh;
+      min-height: 100svh;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding-top: calc(var(--nav-h) + 48px);
+      overflow: hidden;
+      isolation: isolate;
+    }
+    .hero-media { position: absolute; inset: 0; z-index: -3; }
+    .hero-media video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0.36;
+      filter: saturate(0.75) contrast(1.1);
+    }
+    .hero-media::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(90% 70% at 75% 35%, rgba(9, 9, 11, 0) 0%, rgba(9, 9, 11, 0.55) 55%, rgba(9, 9, 11, 0.92) 100%),
+        linear-gradient(180deg, rgba(9, 9, 11, 0.75) 0%, rgba(9, 9, 11, 0) 22%, rgba(9, 9, 11, 0) 55%, var(--ink) 100%);
+    }
+    .hero-fx { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; pointer-events: none; }
+    .hero-glow {
+      position: absolute;
+      z-index: -2;
+      width: 70vmax;
+      height: 70vmax;
+      right: -22vmax;
+      top: -24vmax;
+      background: radial-gradient(closest-side, rgba(242, 184, 75, 0.1), transparent);
+      pointer-events: none;
+    }
+    .hero-name {
+      margin-top: 22px;
+      font-family: var(--display);
+      font-weight: 900;
+      font-stretch: 64%;
+      font-size: clamp(4.2rem, 17vw, 16.5rem);
+      line-height: 0.8;
+      letter-spacing: -0.012em;
+      text-transform: uppercase;
+    }
+    .hero-name .ln { display: block; }
+    .hero-name .ln-2 {
+      padding-left: 0.9em;
+      color: transparent;
+      -webkit-text-stroke: 2px var(--bone);
+    }
+    @supports not (-webkit-text-stroke: 1px black) {
+      .hero-name .ln-2 { color: var(--gold); }
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+      gap: 36px 72px;
+      align-items: end;
+      margin-top: clamp(32px, 4vw, 52px);
+      padding-bottom: clamp(28px, 4vw, 44px);
+    }
+    .hero-lede { font-size: clamp(16px, 1.45vw, 19px); color: #d6d1c7; max-width: 46ch; }
+    .hero-cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+    .hero-cta .btn-ghost svg { width: 13px; height: 13px; }
+
+    .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line); }
+    .stats > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; padding: 18px 0 0 20px; border-left: 1px solid var(--line); }
+    .stats > div:first-child { border-left: 0; padding-left: 0; }
+    .stats dd {
+      font-family: var(--display);
+      font-weight: 800;
+      font-stretch: 68%;
+      font-size: clamp(2.6rem, 5vw, 4.4rem);
+      line-height: 0.9;
+    }
+    .stats dd span { color: var(--gold); }
+    .stats dt {
+      margin-top: 10px;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--mute);
+    }
+
+    .hero-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-block: 18px 22px;
+      border-top: 1px solid var(--line);
+    }
+    .scroll-cue {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--mute);
+      transition: color 0.2s;
+    }
+    .scroll-cue:hover { color: var(--gold); }
+    .scroll-cue i { position: relative; width: 1px; height: 30px; background: var(--line-2); overflow: hidden; }
+    .scroll-cue i::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: -50%;
+      width: 1px;
+      height: 50%;
+      background: var(--gold);
+      animation: cue 1.8s var(--ease) infinite;
+    }
+    @keyframes cue { to { top: 100%; } }
+    .hero-loc {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--mute);
+      text-align: right;
+    }
+    .hero-loc b { color: var(--bone); font-weight: 500; }
+
+    /* ---------- Marquee ---------- */
+    .marquee { border-block: 1px solid var(--line); overflow: hidden; padding-block: 20px; background: var(--ink); }
+    .marquee-track { display: flex; width: max-content; animation: marquee 48s linear infinite; }
+    .marquee-group { display: flex; align-items: center; flex: none; }
+    .marquee-item {
+      display: flex;
+      align-items: center;
+      gap: 30px;
+      padding-right: 30px;
+      font-family: var(--display);
+      font-weight: 800;
+      font-stretch: 66%;
+      font-size: clamp(1.7rem, 3.2vw, 2.8rem);
+      line-height: 1;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .marquee-item:nth-child(even) { color: transparent; -webkit-text-stroke: 1px var(--mute); }
+    .marquee-item svg { width: 0.55em; height: 0.55em; color: var(--gold); flex: none; }
+    @keyframes marquee { to { transform: translateX(-50%); } }
+    @media (prefers-reduced-motion: reduce) { .marquee-track { animation: none; } }
+
+    /* ---------- Work grid ---------- */
+    .work-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+      gap: clamp(14px, 1.6vw, 22px);
+    }
+    .card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      background: var(--ink-2);
+      border: 1px solid var(--line);
+      transition: border-color 0.3s, background-color 0.3s;
+    }
+    .card:hover, .card:focus-visible { border-color: rgba(242, 184, 75, 0.45); background: #141417; }
+    .card-media { aspect-ratio: 512 / 312; }
+    .card-media img { transition: transform 0.8s var(--ease), filter 0.4s; filter: saturate(0.9); }
+    .card:hover .card-media img { transform: scale(1.05); filter: saturate(1.1); }
+    .shade { position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, rgba(9, 9, 11, 0.45) 0%, transparent 35%); pointer-events: none; }
+    .card-badge {
+      position: absolute;
+      left: 12px;
+      top: 12px;
+      z-index: 2;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 9px 5px;
+      background: rgba(9, 9, 11, 0.8);
+      border: 1px solid var(--line);
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      line-height: 1.2;
+    }
+    .card-badge .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gold); flex: none; }
+    .card-badge.is-play .dot { background: var(--arc); animation: pulse 2s ease-out infinite; }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(95, 212, 255, 0.7); }
+      100% { box-shadow: 0 0 0 8px rgba(95, 212, 255, 0); }
+    }
+    .card-idx { position: absolute; right: 12px; top: 13px; z-index: 2; font: 500 11px/1 var(--mono); letter-spacing: 0.08em; color: var(--bone); opacity: 0.85; }
+    .card-body { display: flex; flex-direction: column; gap: 12px; padding: 20px 20px 0; flex: 1; }
+    .card-title {
+      font-family: var(--display);
+      font-weight: 800;
+      font-stretch: 72%;
+      font-size: clamp(1.5rem, 2vw, 1.85rem);
+      line-height: 1;
+      text-transform: uppercase;
+    }
+    .card-desc {
+      color: var(--mute);
+      font-size: 14.5px;
+      line-height: 1.55;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .card .tags { margin-top: auto; padding-top: 4px; }
+    .card-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-top: 18px;
+      padding: 15px 20px;
+      border-top: 1px solid var(--line);
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--mute);
+      transition: color 0.25s;
+    }
+    .card-foot svg { width: 16px; height: 16px; flex: none; transition: transform 0.35s var(--ease); }
+    .card:hover .card-foot { color: var(--gold); }
+    .card:hover .card-foot svg { transform: translateX(4px); }
+    .card:hover .card-foot svg:not(.arr) { transform: translate(2px, -2px); }
+
+    .card-more {
+      justify-content: space-between;
+      gap: 32px;
+      padding: 24px;
+      min-height: 280px;
+      background:
+        radial-gradient(120% 80% at 100% 0%, rgba(242, 184, 75, 0.1), transparent 60%),
+        var(--ink-2);
+    }
+    .card-more h3 {
+      font-family: var(--display);
+      font-weight: 800;
+      font-stretch: 68%;
+      font-size: clamp(2rem, 3vw, 2.6rem);
+      line-height: 0.92;
+      text-transform: uppercase;
+      margin-top: 14px;
+    }
+    .card-more ul { display: grid; gap: 8px; }
+    .card-more ul a {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--line);
+      font-family: var(--mono);
+      font-size: 12px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--bone);
+      transition: color 0.2s, padding 0.3s var(--ease);
+    }
+    .card-more ul a:hover { color: var(--gold); padding-left: 6px; }
+    .card-more ul svg { width: 14px; height: 14px; }
+
+    .skel-card { aspect-ratio: 3 / 4; border: 1px solid var(--line); }
+
+    /* ---------- Games list ---------- */
+    .games { border-top: 1px solid var(--line); }
+    .game {
+      position: relative;
+      display: grid;
+      grid-template-columns: 52px clamp(170px, 21vw, 300px) minmax(0, 1fr) 50px;
+      gap: clamp(16px, 2.6vw, 40px);
+      align-items: center;
+      padding-block: clamp(18px, 2vw, 26px);
+      border-bottom: 1px solid var(--line);
+      isolation: isolate;
+    }
+    .game::before {
+      content: "";
+      position: absolute;
+      inset: 0 calc(var(--pad) * -1);
+      z-index: -1;
+      background: linear-gradient(90deg, rgba(242, 184, 75, 0.08), transparent 70%);
+      opacity: 0;
+      transition: opacity 0.35s;
+    }
+    .game:hover::before, .game:focus-visible::before { opacity: 1; }
+    .game-idx { align-self: start; padding-top: 6px; font: 500 12px/1 var(--mono); letter-spacing: 0.08em; color: var(--dim); transition: color 0.3s; }
+    .game:hover .game-idx { color: var(--gold); }
+    .game-thumb { aspect-ratio: 16 / 9; }
+    .game-thumb img { transition: transform 0.7s var(--ease); }
+    .game:hover .game-thumb img { transform: scale(1.06); }
+    .game-name {
+      font-family: var(--display);
+      font-weight: 800;
+      font-stretch: 68%;
+      font-size: clamp(1.8rem, 3.2vw, 3rem);
+      line-height: 0.92;
+      text-transform: uppercase;
+      transition: transform 0.45s var(--ease);
+    }
+    .game:hover .game-name { transform: translateX(6px); }
+    .game-sub {
+      display: block;
+      margin-top: 8px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      color: var(--gold);
+    }
+    .game-desc { margin-top: 10px; color: var(--mute); font-size: 15px; max-width: 54ch; }
+    .game .tags { margin-top: 14px; }
+    .game-go {
+      width: 50px;
+      height: 50px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--line-2);
+      color: var(--mute);
+      transition: background-color 0.3s, color 0.3s, border-color 0.3s;
+    }
+    .game-go svg { width: 18px; height: 18px; transition: transform 0.35s var(--ease); }
+    .game:hover .game-go { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); }
+    .game:hover .game-go svg { transform: translateX(3px); }
+
+    /* ---------- Arsenal ---------- */
+    .caps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-block: 1px solid var(--line); }
+    .cap { position: relative; padding: 28px 24px 34px; transition: background-color 0.3s; }
+    .cap + .cap { border-left: 1px solid var(--line); }
+    .cap:hover { background: var(--ink-2); }
+    .cap-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 44px; }
+    .cap-n { font: 500 11.5px/1 var(--mono); letter-spacing: 0.08em; color: var(--gold); }
+    .cap svg { width: 30px; height: 30px; color: var(--bone); transition: color 0.3s, transform 0.5s var(--ease); }
+    .cap:hover svg { color: var(--gold); transform: rotate(-8deg) scale(1.08); }
+    .cap h3 {
+      font-family: var(--display);
+      font-weight: 800;
+      font-stretch: 70%;
+      font-size: clamp(1.5rem, 2vw, 1.8rem);
+      line-height: 1;
+      text-transform: uppercase;
+    }
+    .cap p { margin-top: 12px; color: var(--mute); font-size: 14.5px; }
+
+    .kit-head { margin: clamp(56px, 7vw, 88px) 0 22px; }
+    .kit {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      border-top: 1px solid var(--line);
+      border-left: 1px solid var(--line);
+    }
+    .kit-cell {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      aspect-ratio: 5 / 4;
+      padding: 16px 10px;
+      box-shadow: 1px 0 0 var(--line), 0 1px 0 var(--line);
+      transition: background-color 0.3s;
+    }
+    .kit-cell:hover { background: var(--ink-2); }
+    .kit-cell img { width: 46px; height: 46px; object-fit: contain; transition: transform 0.45s var(--ease); }
+    .kit-cell:hover img { transform: translateY(-4px) scale(1.06); }
+    .kit-cell .nm {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--mute);
+      text-align: center;
+      line-height: 1.3;
+      transition: color 0.3s;
+    }
+    .kit-cell:hover .nm { color: var(--bone); }
+    .kit-cell .k { position: absolute; left: 10px; top: 9px; font: 500 9.5px/1 var(--mono); color: var(--dim); }
+
+    /* ---------- About ---------- */
+    .about { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(36px, 6vw, 96px); align-items: start; }
+    .about-media {
+      position: sticky;
+      top: calc(var(--nav-h) + 24px);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .ph { position: relative; display: block; width: 100%; cursor: zoom-in; border: 1px solid var(--line); }
+    .ph-1 { grid-column: 1 / -1; aspect-ratio: 1 / 1.05; }
+    .ph-1 img { object-position: 50% 30%; }
+    .ph-2, .ph-3 { aspect-ratio: 4 / 3; }
+    .ph img { transition: transform 0.8s var(--ease), filter 0.5s; filter: grayscale(0.3) contrast(1.05); }
+    .ph:hover img, .ph:focus-visible img { transform: scale(1.04); filter: none; }
+    .ph-cap {
+      position: absolute;
+      left: 10px;
+      bottom: 10px;
+      z-index: 2;
+      padding: 5px 8px 4px;
+      background: rgba(9, 9, 11, 0.78);
+      font: 500 10px/1.2 var(--mono);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--bone);
+    }
+    .pull {
+      font-family: var(--display);
+      font-weight: 700;
+      font-stretch: 80%;
+      font-size: clamp(1.9rem, 3.6vw, 3.3rem);
+      line-height: 1.04;
+      letter-spacing: -0.012em;
+    }
+    .pull em { font-style: normal; color: var(--gold); }
+    .about-copy > p { margin-top: 28px; color: #d2cdc3; font-size: clamp(16px, 1.3vw, 18px); max-width: 62ch; }
+    .mini {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin: 56px 0 6px;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--gold);
+    }
+    .mini::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+    .best li { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 12px; padding: 22px 0; border-bottom: 1px solid var(--line); }
+    .best .n { font: 500 12px/1 var(--mono); color: var(--dim); padding-top: 6px; }
+    .best h4 {
+      font-family: var(--display);
+      font-weight: 800;
+      font-stretch: 74%;
+      font-size: clamp(1.3rem, 1.8vw, 1.55rem);
+      line-height: 1.05;
+      text-transform: uppercase;
+    }
+    .best p { margin-top: 8px; color: var(--mute); font-size: 15.5px; }
+
+    /* ---------- Responsive ---------- */
+    @media (max-width: 1100px) {
+      .caps { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; border-bottom: 0; }
+      .cap { padding: 26px 0 30px; border-bottom: 1px solid var(--line); }
+      .cap + .cap { border-left: 0; }
+      .cap:last-child { grid-column: 1 / -1; }
+      .cap:hover { background: none; }
+      .cap-top { margin-bottom: 24px; }
+      .kit { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    }
+    @media (max-width: 960px) {
+      .hero-grid { grid-template-columns: 1fr; }
+      .about { grid-template-columns: 1fr; }
+      .about-media { position: static; grid-template-columns: 1fr 1fr; }
+      .game { grid-template-columns: 40px clamp(150px, 26vw, 220px) minmax(0, 1fr); }
+      .game-go { display: none; }
+    }
+    @media (max-width: 640px) {
+      .hero-name .ln-2 { padding-left: 0.5em; -webkit-text-stroke-width: 1.5px; }
+      .hero-cta .btn { flex: 1 1 auto; }
+      .stats > div { padding-left: 14px; }
+      .scroll-cue { display: none; }
+      .hero-bar { padding-bottom: 18px; }
+      .caps { grid-template-columns: 1fr; }
+      .kit { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .kit-cell { aspect-ratio: 1 / 1; }
+      .game { grid-template-columns: 112px minmax(0, 1fr); gap: 16px; align-items: start; }
+      .game-idx { display: none; }
+      .game-thumb { aspect-ratio: 1 / 1; }
+      .game-name { font-size: 1.6rem; }
+      .game-desc { font-size: 14px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+      .game .tags { display: none; }
+      .game:hover .game-name { transform: none; }
+      .card-more { min-height: 0; }
+    }
+  </style>
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
 
-    <nav>
-        <div class="logo">
-            <img src="images/CVLogo.png" alt="CV Logo" class="cv-logo-img">
-            <div class="logo-text">
-                <span class="logo-name">CHINTAN VADGAMA</span>
-                <span class="logo-title">GAME VFX & TECHNICAL ARTIST</span>
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a class="brand" href="#hero" aria-label="Chintan Vadgama, back to top">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">
+          <span class="brand-name">Chintan Vadgama</span>
+          <span class="brand-role">Game VFX &amp; Technical Artist</span>
+        </span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#projects" data-spy="projects"><span class="n">01</span>Work</a>
+        <a href="#gwo" data-spy="gwo"><span class="n">02</span>Games</a>
+        <a href="#tools" data-spy="tools"><span class="n">03</span>Arsenal</a>
+        <a href="#about" data-spy="about"><span class="n">04</span>About</a>
+        <a href="photography.html"><span class="n">05</span>Photography</a>
+      </nav>
+      <a class="btn btn-sm btn-gold nav-cta" href="mailto:chintan.vadgama09@gmail.com">Let's connect
+        <svg class="arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
+      </a>
+      <button class="nav-toggle" type="button" aria-label="Open menu"><span></span><span></span></button>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ============================== HERO ============================== -->
+    <section id="hero" class="hero" aria-label="Introduction">
+      <div class="hero-media" aria-hidden="true">
+        <video autoplay muted loop playsinline preload="auto">
+          <source src="images/BGFootage.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="hero-glow" aria-hidden="true"></div>
+      <canvas class="hero-fx" aria-hidden="true"></canvas>
+
+      <div class="wrap">
+        <p class="eyebrow rv">Game VFX &amp; Technical Artist</p>
+        <h1 class="hero-name">
+          <span class="ln rv" style="--d:.06s">Chintan</span>
+          <span class="ln ln-2 rv" style="--d:.16s">Vadgama</span>
+        </h1>
+
+        <div class="hero-grid">
+          <div class="rv" style="--d:.28s">
+            <p class="hero-lede">I build real-time VFX, shaders, tools and production pipelines that bring ideas to life in games. Over 8 years bridging the gap between imagination and engineering.</p>
+            <div class="hero-cta">
+              <a class="btn btn-gold" href="#projects">View my work
+                <svg class="arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
+              </a>
+              <a class="btn btn-ghost" href="video.html?id=1" data-reel>
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>
+                Watch showreel
+              </a>
             </div>
+          </div>
+          <dl class="stats rv" style="--d:.38s">
+            <div><dt>Years experience</dt><dd>8<span>+</span></dd></div>
+            <div><dt>Games released</dt><dd>15<span>+</span></dd></div>
+            <div><dt>VFX assets</dt><dd>100<span>+</span></dd></div>
+          </dl>
         </div>
-        <div class="nav-links">
-            <a href="#hero" class="active">HOME</a>
-            <a href="#tools">TOOLS</a>
-            <a href="#projects">WORK</a>
-            <a href="#gwo">GAMES</a>
-            <a href="#about">ABOUT</a>
-            <a href="photography.html">PHOTOGRAPHY</a>
-        </div>
-        <a href="mailto:chintan.vadgama09@gmail.com" class="btn-outline">LET'S CONNECT ↗</a>
-    </nav>
+      </div>
 
-    <section id="hero">
-        <div class="hero-visual fade-pop delay-2">
-            <video autoplay loop muted playsinline>
-                <source src="images/BGFootage.mp4" type="video/mp4">
-            </video>
+      <div class="wrap">
+        <div class="hero-bar rv" style="--d:.46s">
+          <ul class="socials" aria-label="Social links">
+            <li><a href="https://www.linkedin.com/in/chintanvadgama18/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg></a></li>
+            <li><a href="https://www.behance.net/chintan_vadgama" target="_blank" rel="noopener noreferrer" aria-label="Behance"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22 7h-7v-2h7v2zm1.726 10c-.442 1.297-2.029 3-5.101 3-3.074 0-5.564-1.729-5.564-5.675 0-3.91 2.325-5.92 5.466-5.92 3.082 0 4.964 1.782 5.375 4.426.078.506.109 1.188.095 2.14h-8.027c.13 3.211 3.483 3.312 4.588 2.029h3.168zm-7.686-4h4.965c-.105-1.547-1.136-2.219-2.477-2.219-1.466 0-2.277.768-2.488 2.219zm-9.574 6.988h-6.466v-14.967h6.953c5.476.081 5.58 5.444 2.72 6.906 3.461 1.26 3.577 8.061-3.207 8.061zm-3.466-8.988h3.584c2.508 0 2.906-3-.312-3h-3.272v3zm3.391 3h-3.391v3.016h3.341c3.055 0 2.868-3.016.05-3.016z"/></svg></a></li>
+            <li><a href="https://www.artstation.com/batboy18" target="_blank" rel="noopener noreferrer" aria-label="ArtStation"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M.014 19.264l2.932 4.736h13.084l-2.333-4.048H4.63l-3.467-6.171-.384-.667zm10.741-17.264l-6.834 11.846h4.298l3.435-5.952 3.447 5.952h4.301zM15.932 14.39l-3.235 5.61h6.817l3.235-5.61z"/></svg></a></li>
+            <li><a href="mailto:chintan.vadgama09@gmail.com" aria-label="Email"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg></a></li>
+          </ul>
+          <a class="scroll-cue" href="#projects"><i aria-hidden="true"></i>Scroll</a>
+          <p class="hero-loc">Rajkot, IN &middot; <b data-clock>--:--</b> IST</p>
         </div>
-        
-        <div class="hero-social-sidebar fade-pop delay-5">
-            <a href="https://www.linkedin.com/in/chintanvadgama18/" target="_blank" aria-label="LinkedIn">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg>
-            </a>
-            <a href="https://www.behance.net/chintan_vadgama" target="_blank" aria-label="Behance">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M22 7h-7v-2h7v2zm1.726 10c-.442 1.297-2.029 3-5.101 3-3.074 0-5.564-1.729-5.564-5.675 0-3.91 2.325-5.92 5.466-5.92 3.082 0 4.964 1.782 5.375 4.426.078.506.109 1.188.095 2.14h-8.027c.13 3.211 3.483 3.312 4.588 2.029h3.168zm-7.686-4h4.965c-.105-1.547-1.136-2.219-2.477-2.219-1.466 0-2.277.768-2.488 2.219zm-9.574 6.988h-6.466v-14.967h6.953c5.476.081 5.58 5.444 2.72 6.906 3.461 1.26 3.577 8.061-3.207 8.061zm-3.466-8.988h3.584c2.508 0 2.906-3-.312-3h-3.272v3zm3.391 3h-3.391v3.016h3.341c3.055 0 2.868-3.016.05-3.016z"/></svg>
-            </a>
-            <a href="https://www.artstation.com/batboy18" target="_blank" aria-label="ArtStation">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M.014 19.264l2.932 4.736h13.084l-2.333-4.048H4.63l-3.467-6.171-.384-.667zm10.741-17.264l-6.834 11.846h4.298l3.435-5.952 3.447 5.952h4.301zM15.932 14.39l-3.235 5.61h6.817l3.235-5.61z"/></svg>
-            </a>
-            <a href="mailto:chintan.vadgama09@gmail.com" aria-label="Mail">
-                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/>
-                </svg>
-            </a>
-            <div class="social-line"></div>
-            <a href="tel:+917600440447" class="hero-contact-text">CONTACT</a>
-        </div>
-        <div class="container hero-content">
-            <div class="hero-tag fade-pop delay-1">Game VFX & Technical Artist</div>
-            
-            <h1 class="hero-title fade-pop delay-2">Bridging Art <br><span>&</span> Technology.</h1>
-            
-            <p class="hero-desc fade-pop delay-3">
-                I build real-time VFX, shaders, tools and production pipelines that bring ideas to life in games. Over 8 years bridging the gap between imagination and engineering.
-            </p>
-
-            <div class="hero-actions fade-pop delay-4">
-                <a href="#projects" class="btn-solid">VIEW MY WORK &rarr;</a>
-            </div>
-
-            <div class="hero-stats">
-                <div class="stat-item fade-pop delay-1">
-                    <h3>8+</h3>
-                    <p>Years Experience</p>
-                </div>
-                <div class="stat-item fade-pop delay-2">
-                    <h3>15+</h3>
-                    <p>Games Released</p>
-                </div>
-                <div class="stat-item fade-pop delay-3">
-                    <h3>100+</h3>
-                    <p>VFX Assets</p>
-                </div>
-            </div>
-        </div>
+      </div>
     </section>
 
-    <section id="capabilities" class="container">
-        <div class="section-header-centered fade-pop">
-            <span class="section-tag">What I Do</span>
-            </div>
-        
-        <div class="what-i-do-wrapper fade-pop delay-1">
-            <div class="skills-grid">
-                <div class="skill-item fade-pop delay-1">
-                    <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-                    <h4>Real-Time VFX</h4>
-                    <p>Stylized effects with performance in mind across PC and Mobile devices.</p>
-                </div>
-                <div class="skill-item fade-pop delay-2">
-                    <svg viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
-                    <h4>Shaders</h4>
-                    <p>Custom HLSL & Shader Graph for striking non-photorealistic visuals & more.</p>
-                </div>
-                <div class="skill-item fade-pop delay-3">
-                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                    <h4>Tools</h4>
-                    <p>Editor tools & automation that empower teams and cut manual labor to zero.</p>
-                </div>
-                <div class="skill-item fade-pop delay-4">
-                    <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="3" x2="9" y2="21"/><path d="M14 8h-1v8h1"/></svg>
-                    <h4>AI Pipelines</h4>
-                    <p>AI-assisted workflows (ComfyUI / SD) to accelerate art production.</p>
-                </div>
-                <div class="skill-item fade-pop delay-1">
-                    <svg viewBox="0 0 24 24"><path d="M22 12A10 10 0 1 1 12 2a10 10 0 0 1 10 10z"/><polyline points="12 6 12 12 16 14"/></svg>
-                    <h4>Optimization</h4>
-                    <p>Profiling, batching & rendering strategies ensuring 60 FPS on 2GB devices.</p>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <section id="tools" class="container">
-        <div class="section-header-centered fade-pop">
-            <span class="section-tag">The Arsenal</span>
-            </div>
-        <div class="tools-wrapper fade-pop delay-1">
-            <div class="tools-scroll-mask">
-                <div class="tools-grid-container" id="toolstack-container">
-                    </div>
-            </div>
-        </div>
-    </section>
-
-    <section id="projects" class="container">
-        <div class="section-header-centered fade-pop">
-            <span class="section-tag">Featured Works</span>
-            </div>
-        <div class="projects-wrapper fade-pop delay-1">
-            <div class="projects-carousel-container">
-                <button class="scroll-btn scroll-btn-left" id="proj-scroll-left">
-                    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
-                </button>
-                <button class="scroll-btn scroll-btn-right" id="proj-scroll-right">
-                    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
-                </button>
-                <div class="projects-scroll-mask" id="projects-scroll-mask">
-                    <div class="projects-scroll-container" id="projects-container">
-                    </div>
-                </div>
-            </div>
-            
-            <div class="scroll-progress-bar" id="projects-progress-bar">
-                <div class="scroll-progress-fill" id="projects-scroll-fill"></div>
-            </div>
-            
-            <div class="projects-footer fade-pop delay-2">
-                <button id="view-all-btn" class="btn-outline" style="margin: 0 auto; background: transparent;">
-                    EXPAND PROJECTS &darr;
-                </button>
-            </div>
-        </div>
-    </section>
-
-    <section id="gwo" class="container">
-        <div class="section-header-centered fade-pop">
-            <span class="section-tag">Games Worked On</span>
-        </div>
-        <div class="projects-wrapper fade-pop delay-1">
-            <div class="gwo-scroll-mask">
-                <div class="gwo-grid-container" id="gwo-container">
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <section id="about" class="container">
-        <div class="section-header-centered fade-pop">
-            <span class="section-tag">Beyond the Tools</span>
-            </div>
-        
-        <div class="about-content fade-pop delay-1">
-            <div class="about-text fade-pop delay-2">
-                <p>
-                    I am a multidisciplinary game developer with over 8 years of experience bridging the gap between engineering and art. From my early days modding GTA to leading art teams and optimizing entire production pipelines, my greatest strength is my versatility. If a tool doesn't exist, I build it. If a pipeline is slow, I automate it. If a team has a gap, I fill it.
-                </p>
-                
-                <h4>What I Do Best:</h4>
-                <ul>
-                    <li><strong>Technical Art & Shaders:</strong> Master of NPR/toon shading and bridging 2D/3D workflows. Creator of custom shaders and tools across Unity, Blender, and Photoshop that reduce manual work to zero.</li>
-                    <li><strong>Art Direction & Generative AI:</strong> Proven track record directing titles like Epic Merge and Cooking Valley. Pioneer in adopting and training custom FLUX and Stable Diffusion models to supercharge studio pipelines.</li>
-                    <li><strong>Realtime VFX & Animation:</strong> Expert in Spine, Unity Particle Systems, and creating highly optimized hero effects for resource-heavy games like Call of Legends: RPG TD Game.</li>
-                    <li><strong>Optimization & Product Leadership:</strong> Experienced Product Owner capable of architecting 3D games (like Chef Factory) that run buttery-smooth on 2GB low-end devices without sacrificing visual fidelity.</li>
-                </ul>
-
-                <h4>Why Work With Me?</h4>
-                <p>
-                    I am the ultimate "Swiss Army Knife" of game development. I speak the language of programmers, artists, and producers fluently, allowing me to foresee bottlenecks, lead teams with empathy, and deliver highly polished products on time.
-                </p>
-            </div>
-            <div class="about-collage">
-                <img src="images/MeAbout1.jpg" alt="Chintan Vadgama" class="collage-img fade-pop delay-3">
-                <img src="images/MeAbout2.jpg" alt="Chintan Working" class="collage-img fade-pop delay-4">
-                <img src="images/MeAbout3.jpg" alt="Chintan Workspace" class="collage-img fade-pop delay-5">
-            </div>
-        </div>
-    </section>
-
-    <div id="lightbox" class="lightbox">
-        <span class="lightbox-close">&times;</span>
-        <img class="lightbox-content" id="lightbox-img" alt="Enlarged view">
+    <!-- ============================== MARQUEE ============================== -->
+    <div class="marquee" aria-hidden="true">
+      <div class="marquee-track" id="marquee-track"></div>
     </div>
 
-    <footer class="fade-pop">
-        <div class="footer-text">
-            &copy; 2026 Chintan Vadgama. Based in Rajkot, Gujarat.
+    <!-- ============================== WORK ============================== -->
+    <section id="projects" class="sec">
+      <div class="wrap">
+        <header class="sec-head">
+          <div class="sec-meta rv"><span class="sec-num">01</span><span>Featured Works</span><span class="sec-rule"></span><span class="sec-count" id="projects-count"></span></div>
+          <div class="sec-head-row">
+            <h2 class="sec-title rv">Selected <span class="o">work</span></h2>
+            <p class="sec-sub rv" style="--d:.1s">Playable WebGL demos, shader breakdowns, showreels and pipeline case studies.</p>
+          </div>
+        </header>
+        <div class="work-grid" id="projects-grid" aria-busy="true">
+          <div class="skel skel-card"></div><div class="skel skel-card"></div><div class="skel skel-card"></div><div class="skel skel-card"></div>
         </div>
-        <div class="social-icons">
-            <a href="https://www.linkedin.com/in/chintanvadgama18/" target="_blank" aria-label="LinkedIn">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg>
-            </a>
-            <a href="https://www.behance.net/chintan_vadgama" target="_blank" aria-label="Behance">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M22 7h-7v-2h7v2zm1.726 10c-.442 1.297-2.029 3-5.101 3-3.074 0-5.564-1.729-5.564-5.675 0-3.91 2.325-5.92 5.466-5.92 3.082 0 4.964 1.782 5.375 4.426.078.506.109 1.188.095 2.14h-8.027c.13 3.211 3.483 3.312 4.588 2.029h3.168zm-7.686-4h4.965c-.105-1.547-1.136-2.219-2.477-2.219-1.466 0-2.277.768-2.488 2.219zm-9.574 6.988h-6.466v-14.967h6.953c5.476.081 5.58 5.444 2.72 6.906 3.461 1.26 3.577 8.061-3.207 8.061zm-3.466-8.988h3.584c2.508 0 2.906-3-.312-3h-3.272v3zm3.391 3h-3.391v3.016h3.341c3.055 0 2.868-3.016.05-3.016z"/></svg>
-            </a>
-            <a href="https://www.artstation.com/batboy18" target="_blank" aria-label="ArtStation">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M.014 19.264l2.932 4.736h13.084l-2.333-4.048H4.63l-3.467-6.171-.384-.667zm10.741-17.264l-6.834 11.846h4.298l3.435-5.952 3.447 5.952h4.301zM15.932 14.39l-3.235 5.61h6.817l3.235-5.61z"/></svg>
-            </a>
-            <a href="mailto:chintan.vadgama09@gmail.com" aria-label="Email">
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M20.01 15.38c-1.23 0-2.42-.2-3.53-.56a.977.977 0 0 0-1.01.24l-1.57 1.97c-2.83-1.35-5.48-3.9-6.89-6.83l1.95-1.66c.27-.28.35-.67.24-1.02-.37-1.11-.56-2.3-.56-3.53 0-.54-.45-.99-.99-.99H4.19C3.65 3 3 3.24 3 3.99 3 13.28 10.73 21 20.03 21c.76 0 .99-.67.99-1.21v-3.42c0-.55-.46-1-.99-1z"/>
-                </svg>
-            </a>
+      </div>
+    </section>
+
+    <!-- ============================== GAMES ============================== -->
+    <section id="gwo" class="sec">
+      <div class="wrap">
+        <header class="sec-head">
+          <div class="sec-meta rv"><span class="sec-num">02</span><span>Games Worked On</span><span class="sec-rule"></span><span class="sec-count" id="gwo-count"></span></div>
+          <div class="sec-head-row">
+            <h2 class="sec-title rv">Shipped <span class="o">titles</span></h2>
+            <p class="sec-sub rv" style="--d:.1s">Mobile games I helped bring to players, with VFX, animation, art direction and pipelines.</p>
+          </div>
+        </header>
+        <div class="games" id="gwo-list" aria-busy="true"></div>
+      </div>
+    </section>
+
+    <!-- ============================== ARSENAL ============================== -->
+    <section id="tools" class="sec">
+      <div class="wrap">
+        <header class="sec-head">
+          <div class="sec-meta rv"><span class="sec-num">03</span><span>The Arsenal</span><span class="sec-rule"></span></div>
+          <h2 class="sec-title rv">What I <span class="o">do</span></h2>
+        </header>
+
+        <div class="caps">
+          <article class="cap rv">
+            <div class="cap-top"><span class="cap-n">/01</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5M5.3 5.3l3.2 3.2M15.5 15.5l3.2 3.2M18.7 5.3l-3.2 3.2M8.5 15.5l-3.2 3.2"/><circle cx="12" cy="12" r="1.6"/></svg>
+            </div>
+            <h3>Real-Time VFX</h3>
+            <p>Stylized effects with performance in mind across PC and Mobile devices.</p>
+          </article>
+          <article class="cap rv" style="--d:.06s">
+            <div class="cap-top"><span class="cap-n">/02</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18"/><path d="M7.5 8.5a5 5 0 0 1 3-2.4"/></svg>
+            </div>
+            <h3>Shaders</h3>
+            <p>Custom HLSL &amp; Shader Graph for striking non-photorealistic visuals &amp; more.</p>
+          </article>
+          <article class="cap rv" style="--d:.12s">
+            <div class="cap-top"><span class="cap-n">/03</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.3 5.3L3.5 17.5l3 3 5.9-5.9a4 4 0 0 0 5.3-5.3l-2.6 2.6-2.4-.6-.6-2.4z"/></svg>
+            </div>
+            <h3>Tools</h3>
+            <p>Editor tools &amp; automation that empower teams and cut manual labor to zero.</p>
+          </article>
+          <article class="cap rv" style="--d:.18s">
+            <div class="cap-top"><span class="cap-n">/04</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="12" r="2"/><path d="M7 6h2.5A3.5 3.5 0 0 1 13 9.5v0a2.5 2.5 0 0 0 2.5 2.5H17M7 18h2.5a3.5 3.5 0 0 0 3.5-3.5v0a2.5 2.5 0 0 1 2.5-2.5"/></svg>
+            </div>
+            <h3>AI Pipelines</h3>
+            <p>AI-assisted workflows (ComfyUI / SD) to accelerate art production.</p>
+          </article>
+          <article class="cap rv" style="--d:.24s">
+            <div class="cap-top"><span class="cap-n">/05</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M3.5 16.5a8.5 8.5 0 1 1 17 0"/><path d="M12 16.5l4.5-5.5"/><circle cx="12" cy="16.5" r="1.3"/><path d="M6.5 12.5l1 .6M12 8v1.2M17.5 12.5l-1 .6"/></svg>
+            </div>
+            <h3>Optimization</h3>
+            <p>Profiling, batching &amp; rendering strategies ensuring 60 FPS on 2GB devices.</p>
+          </article>
         </div>
-    </footer>
 
-    <script>
-        document.addEventListener("DOMContentLoaded", () => {
-            
-            // =========================================
-            // LIGHTBOX FOR ABOUT SECTION PHOTOS 
-            // =========================================
-            const lightbox = document.getElementById("lightbox");
-            const lightboxImg = document.getElementById("lightbox-img");
-            const closeBtn = document.querySelector(".lightbox-close");
-            const collageImages = document.querySelectorAll(".collage-img");
+        <div class="kit-wrap" id="kit-wrap">
+          <div class="sec-meta kit-head rv"><span class="sec-num">&#9670;</span><span>Toolkit</span><span class="sec-rule"></span><span class="sec-count" id="kit-count"></span></div>
+          <ul class="kit" id="toolstack-container" aria-label="Tools I use"></ul>
+        </div>
+      </div>
+    </section>
 
-            // Open lightbox on image click
-            collageImages.forEach(img => {
-                img.addEventListener("click", function() {
-                    lightbox.style.display = "flex";
-                    lightboxImg.src = this.src;
-                });
-            });
+    <!-- ============================== ABOUT ============================== -->
+    <section id="about" class="sec">
+      <div class="wrap">
+        <header class="sec-head">
+          <div class="sec-meta rv"><span class="sec-num">04</span><span>Beyond the Tools</span><span class="sec-rule"></span></div>
+          <h2 class="sec-title rv">About <span class="o">me</span></h2>
+        </header>
 
-            // Close lightbox on 'X' click
-            closeBtn.addEventListener("click", () => {
-                lightbox.style.display = "none";
-            });
+        <div class="about">
+          <div class="about-media rv">
+            <button class="ph ph-1 media reticle" type="button" data-photo="0" aria-label="View photo of Chintan Vadgama">
+              <img src="images/MeAbout1.jpg" alt="Chintan Vadgama" loading="lazy" decoding="async">
+              <span class="ph-cap">Chintan Vadgama</span>
+            </button>
+            <button class="ph ph-2 media reticle" type="button" data-photo="1" aria-label="View photo of Chintan at work">
+              <img src="images/MeAbout2.jpg" alt="Chintan at work" loading="lazy" decoding="async">
+            </button>
+            <button class="ph ph-3 media reticle" type="button" data-photo="2" aria-label="View photo of Chintan's workspace">
+              <img src="images/MeAbout3.jpg" alt="Chintan's workspace" loading="lazy" decoding="async">
+            </button>
+          </div>
 
-            // Close lightbox on background click
-            lightbox.addEventListener("click", (e) => {
-                if (e.target === lightbox) {
-                    lightbox.style.display = "none";
-                }
-            });
+          <div class="about-copy">
+            <blockquote class="pull rv">If a tool doesn't exist, <em>I build it.</em> If a pipeline is slow, <em>I automate it.</em> If a team has a gap, <em>I fill it.</em></blockquote>
+            <p class="rv">I am a multidisciplinary game developer with over 8 years of experience bridging the gap between engineering and art. From my early days modding GTA to leading art teams and optimizing entire production pipelines, my greatest strength is my versatility.</p>
 
-            // Close lightbox on Escape key press
-            document.addEventListener("keydown", (e) => {
-                if (e.key === "Escape" && lightbox.style.display === "flex") {
-                    lightbox.style.display = "none";
-                }
-            });
+            <h3 class="mini rv">What I do best</h3>
+            <ol class="best">
+              <li class="rv"><span class="n">01</span><div><h4>Technical Art &amp; Shaders</h4><p>Master of NPR/toon shading and bridging 2D/3D workflows. Creator of custom shaders and tools across Unity, Blender, and Photoshop that reduce manual work to zero.</p></div></li>
+              <li class="rv"><span class="n">02</span><div><h4>Art Direction &amp; Generative AI</h4><p>Proven track record directing titles like Epic Merge and Cooking Valley. Pioneer in adopting and training custom FLUX and Stable Diffusion models to supercharge studio pipelines.</p></div></li>
+              <li class="rv"><span class="n">03</span><div><h4>Realtime VFX &amp; Animation</h4><p>Expert in Spine, Unity Particle Systems, and creating highly optimized hero effects for resource-heavy games like Call of Legends: RPG TD Game.</p></div></li>
+              <li class="rv"><span class="n">04</span><div><h4>Optimization &amp; Product Leadership</h4><p>Experienced Product Owner capable of architecting 3D games (like Chef Factory) that run buttery-smooth on 2GB low-end devices without sacrificing visual fidelity.</p></div></li>
+            </ol>
 
-            // =========================================
-            // 5. SCROLL SPY FOR NAVIGATION DOT
-            // =========================================
-            const sections = document.querySelectorAll('section[id]');
-            const navLinks = document.querySelectorAll('.nav-links a[href^="#"]');
+            <h3 class="mini rv">Why work with me?</h3>
+            <p class="rv">I am the ultimate "Swiss Army Knife" of game development. I speak the language of programmers, artists, and producers fluently, allowing me to foresee bottlenecks, lead teams with empathy, and deliver highly polished products on time.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
 
-            const scrollSpyOptions = {
-                root: null,
-                rootMargin: '-40% 0px -40% 0px', 
-                threshold: 0
-            };
+  <!-- ============================== CONTACT / FOOTER ============================== -->
+  <footer class="foot" id="contact">
+    <div class="wrap">
+      <div class="sec-meta rv"><span class="sec-num">05</span><span>Contact</span><span class="sec-rule"></span></div>
+      <h2 class="foot-title rv">Let's <span class="o">connect</span></h2>
+      <a class="foot-mail rv" href="mailto:chintan.vadgama09@gmail.com">chintan.vadgama09@gmail.com
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg>
+      </a>
 
-            const scrollSpyObserver = new IntersectionObserver((entries) => {
-                entries.forEach(entry => {
-                    if (entry.isIntersecting) {
-                        const currentId = entry.target.getAttribute('id');
-                        navLinks.forEach(link => {
-                            link.classList.remove('active');
-                            if (link.getAttribute('href') === `#${currentId}`) {
-                                link.classList.add('active');
-                            }
-                        });
-                    }
-                });
-            }, scrollSpyOptions);
+      <div class="foot-cols">
+        <div>
+          <h3>Elsewhere</h3>
+          <ul>
+            <li><a href="https://www.linkedin.com/in/chintanvadgama18/" target="_blank" rel="noopener noreferrer">LinkedIn <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg></a></li>
+            <li><a href="https://www.behance.net/chintan_vadgama" target="_blank" rel="noopener noreferrer">Behance <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg></a></li>
+            <li><a href="https://www.artstation.com/batboy18" target="_blank" rel="noopener noreferrer">ArtStation <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg></a></li>
+          </ul>
+        </div>
+        <div>
+          <h3>Direct</h3>
+          <ul>
+            <li><a href="mailto:chintan.vadgama09@gmail.com">Email</a></li>
+            <li><a href="tel:+917600440447">Call</a></li>
+          </ul>
+        </div>
+        <div>
+          <h3>Explore</h3>
+          <ul>
+            <li><a href="#projects">Work</a></li>
+            <li><a href="#gwo">Games</a></li>
+            <li><a href="photography.html">Photography</a></li>
+          </ul>
+        </div>
+      </div>
 
-            sections.forEach(sec => scrollSpyObserver.observe(sec));
+      <ul class="socials" data-socials hidden>
+        <li><a href="https://www.linkedin.com/in/chintanvadgama18/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg></a></li>
+        <li><a href="https://www.behance.net/chintan_vadgama" target="_blank" rel="noopener noreferrer" aria-label="Behance"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22 7h-7v-2h7v2zm1.726 10c-.442 1.297-2.029 3-5.101 3-3.074 0-5.564-1.729-5.564-5.675 0-3.91 2.325-5.92 5.466-5.92 3.082 0 4.964 1.782 5.375 4.426.078.506.109 1.188.095 2.14h-8.027c.13 3.211 3.483 3.312 4.588 2.029h3.168zm-7.686-4h4.965c-.105-1.547-1.136-2.219-2.477-2.219-1.466 0-2.277.768-2.488 2.219zm-9.574 6.988h-6.466v-14.967h6.953c5.476.081 5.58 5.444 2.72 6.906 3.461 1.26 3.577 8.061-3.207 8.061zm-3.466-8.988h3.584c2.508 0 2.906-3-.312-3h-3.272v3zm3.391 3h-3.391v3.016h3.341c3.055 0 2.868-3.016.05-3.016z"/></svg></a></li>
+        <li><a href="https://www.artstation.com/batboy18" target="_blank" rel="noopener noreferrer" aria-label="ArtStation"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M.014 19.264l2.932 4.736h13.084l-2.333-4.048H4.63l-3.467-6.171-.384-.667zm10.741-17.264l-6.834 11.846h4.298l3.435-5.952 3.447 5.952h4.301zM15.932 14.39l-3.235 5.61h6.817l3.235-5.61z"/></svg></a></li>
+      </ul>
 
+      <div class="foot-bar">
+        <span>&copy; <span data-year>2026</span> Chintan Vadgama. Based in Rajkot, Gujarat.</span>
+        <a href="#hero">Back to top &uarr;</a>
+      </div>
+    </div>
+  </footer>
 
-            // =========================================
-            // INTERSECTION OBSERVER FOR FADE ANIMATIONS
-            // =========================================
-            const observerOptions = {
-                root: null,
-                rootMargin: '0px',
-                threshold: 0.15 
-            };
+  <script src="assets/js/site.js?v=1"></script>
+  <script>
+  (function () {
+    "use strict";
+    var CV = window.CV;
+    var esc = CV.esc, pad = CV.pad, icons = CV.icons;
 
-            const observer = new IntersectionObserver((entries) => {
-                entries.forEach(entry => {
-                    if (entry.isIntersecting) {
-                        entry.target.classList.add('is-visible');
-                    }
-                });
-            }, observerOptions);
+    /* ---------- Marquee ---------- */
+    (function () {
+      var words = ["Real-Time VFX", "Shaders", "Tools", "AI Pipelines", "Optimization"];
+      var star = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0c.6 6.6 5.4 11.4 12 12-6.6.6-11.4 5.4-12 12-.6-6.6-5.4-11.4-12-12C6.6 11.4 11.4 6.6 12 0z"/></svg>';
+      var one = "";
+      for (var r = 0; r < 3; r++) {
+        words.forEach(function (w) { one += '<span class="marquee-item">' + esc(w) + star + "</span>"; });
+      }
+      var track = document.getElementById("marquee-track");
+      track.innerHTML = '<div class="marquee-group">' + one + '</div><div class="marquee-group">' + one + "</div>";
+    })();
 
-            const observeElements = () => {
-                const elements = document.querySelectorAll('.fade-pop:not(.is-visible)');
-                elements.forEach(el => observer.observe(el));
-            };
-            observeElements();
+    /* ---------- Featured projects ---------- */
+    function kindOf(link) {
+      link = (link || "").trim();
+      if (/^video\.html/i.test(link)) return { k: "video", label: "Video", cta: "Watch video" };
+      if (/^https?:\/\//i.test(link)) {
+        if (/chintanart\.in/i.test(link)) return { k: "play", label: "Playable", cta: "Play demo" };
+        return { k: "article", label: "Article", cta: "Read article" };
+      }
+      if (link) return { k: "case", label: "Case study", cta: "View case study" };
+      return { k: "none", label: "Project", cta: "View project" };
+    }
 
+    function splitNote(title) {
+      var m = /^(.*?)\s*\(([^)]*)\)\s*$/.exec(title || "");
+      return m ? { title: m[1], note: m[2] } : { title: title || "Untitled", note: "" };
+    }
 
-            // =========================================
-            // 2. HORIZONTAL DRAG & SCROLL FOR TOOL STACK
-            // =========================================
-            const toolSlider = document.getElementById('toolstack-container');
-            let isDown = false;
-            let startX;
-            let scrollLeft;
+    function projectCard(p, i) {
+      var k = kindOf(p.link);
+      var t = splitNote(p.title);
+      var label = k.label + (/\bwip\b/i.test(t.note) ? " \u00b7 WIP" : "");
+      var ext = CV.isExternal(p.link);
+      var tags = (p.tools || []).map(function (x) { return '<li class="tag">' + esc(x) + "</li>"; }).join("");
+      return '<a class="card rv" style="--d:' + ((i % 4) * 0.07).toFixed(2) + 's" href="' + esc(p.link || "#projects") + '"' +
+        (ext ? ' target="_blank" rel="noopener noreferrer"' : "") + ">" +
+          '<div class="card-media media reticle">' +
+            '<img src="' + esc(p.image) + '" alt="" loading="lazy" decoding="async" width="512" height="312">' +
+            '<span class="shade"></span>' +
+            '<span class="card-badge' + (k.k === "play" ? " is-play" : "") + '"><i class="dot"></i>' + esc(label) + "</span>" +
+            '<span class="card-idx">' + pad(i + 1) + "</span>" +
+          "</div>" +
+          '<div class="card-body">' +
+            '<h3 class="card-title">' + esc(t.title) + "</h3>" +
+            '<p class="card-desc">' + esc(p.description) + "</p>" +
+            (tags ? '<ul class="tags" aria-label="Tools">' + tags + "</ul>" : "") +
+          "</div>" +
+          '<div class="card-foot"><span>' + esc(k.cta) + "</span>" + (ext ? icons.ext : icons.arrow) + "</div>" +
+        "</a>";
+    }
 
-            toolSlider.addEventListener('mousedown', (e) => {
-                isDown = true;
-                startX = e.pageX - toolSlider.offsetLeft;
-                scrollLeft = toolSlider.scrollLeft;
-            });
-            toolSlider.addEventListener('mouseleave', () => { isDown = false; });
-            toolSlider.addEventListener('mouseup', () => { isDown = false; });
-            toolSlider.addEventListener('mousemove', (e) => {
-                if (!isDown) return;
-                e.preventDefault();
-                const x = e.pageX - toolSlider.offsetLeft;
-                const walk = (x - startX) * 2; 
-                toolSlider.scrollLeft = scrollLeft - walk;
-            });
+    function moreCard(i) {
+      return '<div class="card card-more rv" style="--d:' + ((i % 4) * 0.07).toFixed(2) + 's">' +
+          '<div><p class="mono" style="color:var(--gold)">More work</p><h3>Full archive elsewhere</h3></div>' +
+          "<ul>" +
+            '<li><a href="https://www.artstation.com/batboy18" target="_blank" rel="noopener noreferrer">ArtStation ' + icons.ext + "</a></li>" +
+            '<li><a href="https://www.behance.net/chintan_vadgama" target="_blank" rel="noopener noreferrer">Behance ' + icons.ext + "</a></li>" +
+          "</ul>" +
+        "</div>";
+    }
 
-            toolSlider.addEventListener('wheel', (e) => {
-                e.preventDefault();
-                toolSlider.scrollLeft += e.deltaY;
-            }, { passive: false });
+    var grid = document.getElementById("projects-grid");
+    CV.fetchJSON("projects.json")
+      .then(function (projects) {
+        if (!Array.isArray(projects) || !projects.length) throw new Error("No projects");
+        grid.innerHTML = projects.map(projectCard).join("") + moreCard(projects.length);
+        document.getElementById("projects-count").textContent = pad(projects.length) + " projects";
 
+        // Point the hero "Watch showreel" button at the reel entry, wherever it sits in the list.
+        var reel = projects.filter(function (p) { return /reel/i.test(p.title || "") && p.link; })[0];
+        if (reel) document.querySelector("[data-reel]").setAttribute("href", reel.link);
+      })
+      .catch(function (err) {
+        console.error(err);
+        grid.innerHTML = '<p class="notice">Projects could not be loaded. Please <a href="">refresh the page</a>.</p>';
+      })
+      .then(function () {
+        grid.removeAttribute("aria-busy");
+        CV.reveal(grid);
+      });
 
-            // =========================================
-            // 1. FETCH TOOL STACK FROM JSON
-            // =========================================
-            fetch('toolstack.json')
-                .then(response => {
-                    if (!response.ok) throw new Error('toolstack.json not found');
-                    return response.json();
-                })
-                .then(tools => {
-                    toolSlider.innerHTML = ''; 
-                    tools.forEach(tool => {
-                        toolSlider.innerHTML += `
-                            <div class="tool-icon-box fade-pop">
-                                <img src="${tool.icon}" alt="${tool.name}">
-                                <span>${tool.name}</span>
-                            </div>
-                        `;
-                    });
-                    observeElements();
-                })
-                .catch(err => {
-                    console.warn('Could not load toolstack.json, loading fallback template.', err);
-                    const fallbackTools = [
-                        { name: "Unity", icon: "images/unity-icon.png" },
-                        { name: "C#", icon: "images/csharp-icon.png" },
-                        { name: "Shader Graph", icon: "images/shadergraph-icon.png" },
-                        { name: "Blender", icon: "images/blender-icon.png" },
-                        { name: "Substance", icon: "images/substance-icon.png" }
-                    ];
-                    toolSlider.innerHTML = '';
-                    fallbackTools.forEach((tool, index) => {
-                        const delayClass = `delay-${(index % 4) + 1}`;
-                        toolSlider.innerHTML += `
-                            <div class="tool-icon-box fade-pop ${delayClass}">
-                                <img src="${tool.icon}" alt="${tool.name}">
-                                <span>${tool.name}</span>
-                            </div>
-                        `;
-                    });
-                    observeElements();
-                });
+    /* ---------- Games worked on ---------- */
+    function splitTitle(t) {
+      t = t || "Untitled";
+      var i = t.indexOf(":");
+      return i > 0 ? { name: t.slice(0, i).trim(), sub: t.slice(i + 1).trim() } : { name: t, sub: "" };
+    }
 
+    function gameRow(g, i) {
+      var s = splitTitle(g.title);
+      var tags = (g.tags || []).map(function (x) { return '<li class="tag">' + esc(x) + "</li>"; }).join("");
+      return '<a class="game rv" href="gwo-details.html?id=' + i + '">' +
+          '<span class="game-idx">' + pad(i + 1) + "</span>" +
+          '<div class="game-thumb media reticle"><img src="' + esc(CV.hiRes(g.image, 720)) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></div>' +
+          '<div class="game-main">' +
+            '<h3 class="game-name">' + esc(s.name) + (s.sub ? '<span class="game-sub">' + esc(s.sub) + "</span>" : "") + "</h3>" +
+            (g.description ? '<p class="game-desc">' + esc(g.description) + "</p>" : "") +
+            (tags ? '<ul class="tags" aria-label="Contribution">' + tags + "</ul>" : "") +
+          "</div>" +
+          '<span class="game-go" aria-hidden="true">' + icons.arrow + "</span>" +
+        "</a>";
+    }
 
-            // =========================================
-            // 3. FETCH PROJECTS & MULTIPLE TAGS w/ EXPAND
-            // =========================================
-            
-            // Reusable render function for project cards
-            function renderProject(project, index) {
-                const staggerDelay = (index % 4) * 0.1; 
-                
-                const tagsArray = project.tools && project.tools.length > 0 ? project.tools : ["PROJECT"];
-                const tagsHtml = tagsArray.map(tag => `<span class="project-tag">${tag}</span>`).join('');
+    var games = document.getElementById("gwo-list");
+    CV.fetchJSON("GWO.json")
+      .then(function (list) {
+        if (!Array.isArray(list) || !list.length) throw new Error("No games");
+        games.innerHTML = list.map(gameRow).join("");
+        document.getElementById("gwo-count").textContent = pad(list.length) + " titles";
+        games.removeAttribute("aria-busy");
+        CV.reveal(games);
+      })
+      .catch(function (err) {
+        console.error(err);
+        document.getElementById("gwo").hidden = true;
+        document.querySelectorAll('[data-spy="gwo"], a[href="#gwo"]').forEach(function (a) { a.hidden = true; });
+      });
 
-                return `
-                    <a href="${project.link || '#'}" target="_blank" rel="noopener noreferrer" class="project-card fade-pop" style="transition-delay: ${staggerDelay}s">
-                        <div class="project-image" style="background-image: url('${project.image}'); background-color: ${project.bgColor || '#1a252f'};"></div>
-                        <div class="project-info">
-                            <div class="project-tags-container">
-                                ${tagsHtml}
-                            </div>
-                            <h3 class="project-title">${project.title}</h3>
-                            <p class="project-desc">${project.description}</p>
-                            <span class="project-link">VIEW CASE STUDY &rarr;</span>
-                        </div>
-                    </a>
-                `;
+    /* ---------- Toolkit ---------- */
+    var kit = document.getElementById("toolstack-container");
+    CV.fetchJSON("toolstack.json")
+      .then(function (tools) {
+        if (!Array.isArray(tools) || !tools.length) throw new Error("No tools");
+        kit.innerHTML = tools.map(function (t, i) {
+          return '<li class="kit-cell rv" style="--d:' + ((i % 7) * 0.04).toFixed(2) + 's">' +
+              '<span class="k">' + pad(i + 1) + "</span>" +
+              '<img src="' + esc(t.icon) + '" alt="" loading="lazy" decoding="async" width="46" height="46">' +
+              '<span class="nm">' + esc(t.name) + "</span>" +
+            "</li>";
+        }).join("");
+        document.getElementById("kit-count").textContent = pad(tools.length) + " tools";
+        CV.reveal(kit);
+      })
+      .catch(function (err) {
+        console.error(err);
+        document.getElementById("kit-wrap").hidden = true;
+      });
+
+    /* ---------- About photos → lightbox ---------- */
+    var photos = Array.prototype.map.call(document.querySelectorAll("[data-photo] img"), function (img) {
+      return { src: img.getAttribute("src"), caption: img.getAttribute("alt") };
+    });
+    document.querySelectorAll("[data-photo]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        CV.Lightbox.open(photos, parseInt(btn.getAttribute("data-photo"), 10) || 0);
+      });
+    });
+
+    /* ---------- Hero: video + ember particles ---------- */
+    var hero = document.getElementById("hero");
+    var video = hero.querySelector("video");
+    if (CV.reduceMotion && video) {
+      video.removeAttribute("autoplay");
+      video.pause();
+    }
+
+    (function embers() {
+      var canvas = hero.querySelector(".hero-fx");
+      var ctx = canvas && canvas.getContext && canvas.getContext("2d");
+      if (!ctx || CV.reduceMotion) return;
+
+      function sprite(r, g, b) {
+        var s = 64, c = document.createElement("canvas");
+        c.width = c.height = s;
+        var x = c.getContext("2d");
+        var gr = x.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+        gr.addColorStop(0, "rgba(255,250,235,1)");
+        gr.addColorStop(0.16, "rgba(" + r + "," + g + "," + b + ",0.95)");
+        gr.addColorStop(0.42, "rgba(" + r + "," + g + "," + b + ",0.22)");
+        gr.addColorStop(1, "rgba(" + r + "," + g + "," + b + ",0)");
+        x.fillStyle = gr;
+        x.fillRect(0, 0, s, s);
+        return c;
+      }
+      var SPR = [sprite(242, 184, 75), sprite(255, 118, 46), sprite(95, 212, 255)];
+
+      var W = 1, H = 1, parts = [], acc = 0, running = false, inView = true, raf = 0, last = 0;
+      var mouse = { x: 0, y: 0, px: 0, py: 0, on: false };
+
+      function resize() {
+        var r = hero.getBoundingClientRect();
+        var dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+        W = Math.max(1, r.width);
+        H = Math.max(1, r.height);
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      function cap() { return Math.round(Math.min(240, Math.max(60, (W * H) / 6500))); }
+      function pick() { var k = Math.random(); return k < 0.1 ? 2 : (k < 0.62 ? 0 : 1); }
+      function spawn(x, y, vx, vy, kind, size, life) {
+        parts.push({ x: x, y: y, vx: vx, vy: vy, k: kind, s: size, life: 0, max: life, seed: Math.random() * 6.283 });
+      }
+      function ambient(prewarm) {
+        var anywhere = prewarm || Math.random() < 0.22;
+        var y = anywhere ? H * (0.18 + Math.random() * 0.84) : H + 8;
+        spawn(Math.random() * W, y, (Math.random() - 0.5) * 14, -(26 + Math.random() * 60), pick(), 1.4 + Math.random() * 3.4, 2.2 + Math.random() * 3.4);
+        if (prewarm) { var p = parts[parts.length - 1]; p.life = Math.random() * p.max * 0.8; }
+      }
+      function burst(x, y) {
+        for (var i = 0; i < 28; i++) {
+          var a = Math.random() * Math.PI * 2, v = 230 * (0.3 + Math.random() * 0.7);
+          spawn(x, y, Math.cos(a) * v, Math.sin(a) * v - 30, pick(), 1.4 + Math.random() * 3, 0.8 + Math.random() * 1.4);
+        }
+      }
+
+      function tick(now) {
+        raf = requestAnimationFrame(tick);
+        var dt = Math.min(0.05, (now - last) / 1000) || 0.016;
+        last = now;
+        var t = now / 1000;
+        var limit = cap();
+
+        acc += (limit / 3.4) * dt;
+        while (acc >= 1) { acc -= 1; if (parts.length < limit) ambient(false); }
+
+        if (mouse.on) {
+          var mvx = mouse.x - mouse.px, mvy = mouse.y - mouse.py;
+          var n = Math.min(4, Math.floor(Math.hypot(mvx, mvy) / 7));
+          for (var j = 0; j < n && parts.length < limit * 1.6; j++) {
+            spawn(mouse.px + mvx * (j / n), mouse.py + mvy * (j / n), mvx * 2 + (Math.random() - 0.5) * 40, mvy * 2 - 10 - Math.random() * 30, pick(), 1.2 + Math.random() * 2.6, 0.7 + Math.random() * 1.1);
+          }
+          mouse.px = mouse.x;
+          mouse.py = mouse.y;
+        }
+
+        ctx.clearRect(0, 0, W, H);
+        ctx.globalCompositeOperation = "lighter";
+        for (var i = parts.length - 1; i >= 0; i--) {
+          var p = parts[i];
+          p.life += dt;
+          if (p.life >= p.max || p.y < -30 || p.x < -30 || p.x > W + 30) {
+            parts[i] = parts[parts.length - 1];
+            parts.pop();
+            continue;
+          }
+          p.vx += Math.sin(p.seed + t * 1.7 + p.y * 0.013) * 26 * dt;
+          p.vy += (Math.cos(p.seed * 1.3 + t * 1.1 + p.x * 0.011) * 10 - 8) * dt;
+          if (mouse.on) {
+            var dx = p.x - mouse.x, dy = p.y - mouse.y, d2 = dx * dx + dy * dy;
+            if (d2 < 16000 && d2 > 1) {
+              var d = Math.sqrt(d2), f = (1 - d / 126) * 220 * dt;
+              p.vx += (dx / d) * f;
+              p.vy += (dy / d) * f;
             }
+          }
+          p.vx *= 1 - 1.1 * dt;
+          p.vy *= 1 - 0.25 * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
 
-            fetch('projects.json')
-                .then(response => {
-                    if (!response.ok) throw new Error('Network response was not ok');
-                    return response.json();
-                })
-                .then(projects => {
-                    const container = document.getElementById('projects-container');
-                    let htmlString = "";
-                    projects.forEach((project, index) => {
-                        htmlString += renderProject(project, index);
-                    });
-                    container.innerHTML = htmlString;
-                    observeElements();
-                    setupExpandButton();
-                })
-                .catch(error => {
-                    console.warn('Error loading projects, loading fallback data:', error);
-                    // Provide enough mockup projects to demonstrate the "View All" expansion 
-                    const mockProjects = [
-                        { title: "Tales & Dragons", description: "Delivered 100+ optimized VFX & shaders. Reduced frame drops by 35%.", tools: ["MOBILE RPG", "UNITY"], image: "images/mockup_dragon.jpg", bgColor: "#3b1717" },
-                        { title: "Call of Legends", description: "High quality VFX for mobile MOBA. 60 FPS on target devices.", tools: ["MOBA", "SHADERS"], image: "images/mockup_moba.jpg", bgColor: "#271438" },
-                        { title: "Chef Factory", description: "End-to-end from prototype to live. VFX, tools, optimization & more.", tools: ["CASUAL", "PIPELINE"], image: "images/mockup_chef.jpg", bgColor: "#3d2a1c" },
-                        { title: "Weed Burger Ready!", description: "Shipped fast with reusable VFX prefabs & automated pipeline.", tools: ["HYPER CASUAL"], image: "images/mockup_burger.jpg", bgColor: "#3d2c1c" },
-                        { title: "Neon Drifter", description: "Built custom vehicle shader pipelines and hyper-stylized impact VFX.", tools: ["RACING", "HLSL"], image: "images/mockup_neon.jpg", bgColor: "#111" },
-                        { title: "Stellar Combat", description: "Orchestrated particle systems for complex sci-fi abilities.", tools: ["SCI-FI", "VFX"], image: "images/mockup_space.jpg", bgColor: "#091320" },
-                        { title: "Forest Explorer", description: "Created wind simulation tools and stylized foliage shaders.", tools: ["ADVENTURE", "TOOLS"], image: "images/mockup_forest.jpg", bgColor: "#1b2a1a" },
-                        { title: "Retro Brawl", description: "Developed pixel-art rendering pipelines within Unity.", tools: ["FIGHTER", "PIPELINE"], image: "images/mockup_retro.jpg", bgColor: "#2a1b1b" }
-                    ];
-                    
-                    const container = document.getElementById('projects-container');
-                    let htmlString = "";
-                    mockProjects.forEach((project, index) => {
-                        htmlString += renderProject(project, index);
-                    });
-                    container.innerHTML = htmlString;
-                    observeElements();
-                    setupExpandButton();
-                });
-                
-            function setupExpandButton() {
-                const viewAllBtn = document.getElementById('view-all-btn');
-                const projectsContainer = document.getElementById('projects-container');
-                const scrollMask = document.getElementById('projects-scroll-mask');
-                const progressBar = document.getElementById('projects-progress-bar');
-                
-                viewAllBtn.addEventListener('click', (e) => {
-                    e.preventDefault();
-                    
-                    const isExpanded = viewAllBtn.classList.contains('expanded');
-                    
-                    if (!isExpanded) {
-                        // Expand to grid
-                        const startHeight = scrollMask.offsetHeight;
-                        
-                        // Temporarily switch to grid to get target height
-                        projectsContainer.classList.remove('projects-scroll-container');
-                        projectsContainer.classList.add('projects-grid');
-                        const endHeight = scrollMask.scrollHeight;
-                        
-                        // Switch back to flex to set start height for animation
-                        projectsContainer.classList.add('projects-scroll-container');
-                        projectsContainer.classList.remove('projects-grid');
-                        scrollMask.style.height = startHeight + 'px';
-                        
-                        void scrollMask.offsetWidth; // Force reflow
-                        
-                        // Switch to grid permanently and animate height
-                        projectsContainer.classList.remove('projects-scroll-container');
-                        projectsContainer.classList.add('projects-grid');
-                        scrollMask.classList.add('mask-disabled');
-                        progressBar.style.opacity = '0';
-                        
-                        scrollMask.style.height = endHeight + 'px';
-                        
-                        viewAllBtn.classList.add('expanded');
-                        viewAllBtn.innerHTML = 'COLLAPSE PROJECTS &uarr;';
-                        
-                        setTimeout(() => {
-                            scrollMask.style.height = '';
-                            progressBar.style.display = 'none';
-                        }, 500);
-                        
-                    } else {
-                        // Collapse to scroll
-                        const startHeight = scrollMask.offsetHeight;
-                        
-                        // Temporarily switch to scroll to get target height
-                        projectsContainer.classList.add('projects-scroll-container');
-                        projectsContainer.classList.remove('projects-grid');
-                        const endHeight = scrollMask.offsetHeight;
-                        
-                        // Switch back to grid to set start height
-                        projectsContainer.classList.remove('projects-scroll-container');
-                        projectsContainer.classList.add('projects-grid');
-                        scrollMask.style.height = startHeight + 'px';
-                        
-                        void scrollMask.offsetWidth; // Force reflow
-                        
-                        // Switch to scroll and animate height
-                        projectsContainer.classList.add('projects-scroll-container');
-                        projectsContainer.classList.remove('projects-grid');
-                        scrollMask.classList.remove('mask-disabled');
-                        progressBar.style.display = 'block';
-                        void progressBar.offsetWidth;
-                        progressBar.style.opacity = '1';
-                        
-                        scrollMask.style.height = endHeight + 'px';
-                        
-                        viewAllBtn.classList.remove('expanded');
-                        viewAllBtn.innerHTML = 'EXPAND PROJECTS &darr;';
-                        
-                        setTimeout(() => {
-                            scrollMask.style.height = '';
-                            document.getElementById('projects').scrollIntoView({ behavior: 'smooth' });
-                            updateProgress();
-                        }, 500);
-                    }
-                });
+          var k = p.life / p.max;
+          var a = Math.min(1, k * 5) * (1 - k) * (1 - k) * (0.7 + 0.3 * Math.sin(t * 14 + p.seed * 5));
+          if (a <= 0.01) continue;
+          var sz = p.s * 7 * (1 - k * 0.45);
+          ctx.globalAlpha = Math.min(1, a);
+          ctx.drawImage(SPR[p.k], p.x - sz / 2, p.y - sz / 2, sz, sz);
+        }
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = "source-over";
+      }
 
-                // Scroll events for the projects container
-                let isDown = false;
-                let isDraggingProjects = false;
-                let startX;
-                let scrollLeft;
+      function start() { if (running) return; running = true; last = performance.now(); raf = requestAnimationFrame(tick); }
+      function stop() { running = false; cancelAnimationFrame(raf); }
+      function sync() { if (inView && !document.hidden) start(); else stop(); }
 
-                projectsContainer.addEventListener('mousedown', (e) => {
-                    if (projectsContainer.classList.contains('projects-grid')) return;
-                    isDown = true;
-                    isDraggingProjects = false;
-                    startX = e.pageX - projectsContainer.offsetLeft;
-                    scrollLeft = projectsContainer.scrollLeft;
-                });
-                projectsContainer.addEventListener('mouseleave', () => { 
-                    isDown = false; 
-                    projectsContainer.classList.remove('dragging');
-                });
-                projectsContainer.addEventListener('mouseup', () => { 
-                    isDown = false; 
-                    projectsContainer.classList.remove('dragging');
-                });
-                projectsContainer.addEventListener('mousemove', (e) => {
-                    if (!isDown || projectsContainer.classList.contains('projects-grid')) return;
-                    e.preventDefault();
-                    const x = e.pageX - projectsContainer.offsetLeft;
-                    const walk = (x - startX) * 2; 
-                    if (Math.abs(walk) > 5) {
-                        isDraggingProjects = true;
-                        projectsContainer.classList.add('dragging');
-                    }
-                    projectsContainer.scrollLeft = scrollLeft - walk;
-                });
+      function local(e) {
+        var r = hero.getBoundingClientRect();
+        return { x: e.clientX - r.left, y: e.clientY - r.top };
+      }
+      hero.addEventListener("pointermove", function (e) {
+        var q = local(e);
+        if (!mouse.on) { mouse.px = q.x; mouse.py = q.y; }
+        mouse.x = q.x;
+        mouse.y = q.y;
+        mouse.on = true;
+      }, { passive: true });
+      hero.addEventListener("pointerleave", function () { mouse.on = false; });
+      hero.addEventListener("pointercancel", function () { mouse.on = false; });
+      hero.addEventListener("pointerdown", function (e) {
+        if (e.target.closest("a, button")) return;
+        var q = local(e);
+        burst(q.x, q.y);
+      });
 
-                projectsContainer.addEventListener('click', (e) => {
-                    if (isDraggingProjects) {
-                        e.preventDefault();
-                    }
-                });
+      if ("IntersectionObserver" in window) {
+        new IntersectionObserver(function (entries) {
+          inView = entries[0].isIntersecting;
+          sync();
+        }).observe(hero);
+      }
+      document.addEventListener("visibilitychange", sync);
+      var rt;
+      window.addEventListener("resize", function () {
+        clearTimeout(rt);
+        rt = setTimeout(resize, 120);
+      });
 
-                projectsContainer.addEventListener('wheel', (e) => {
-                    if (projectsContainer.classList.contains('projects-grid')) return;
-                    e.preventDefault();
-                    projectsContainer.scrollLeft += e.deltaY;
-                }, { passive: false });
-
-                const scrollFill = document.getElementById('projects-scroll-fill');
-                const leftBtn = document.getElementById('proj-scroll-left');
-                const rightBtn = document.getElementById('proj-scroll-right');
-
-                const getCardWidth = () => {
-                    const card = projectsContainer.querySelector('.project-card');
-                    if (card) {
-                        const style = window.getComputedStyle(card);
-                        const gap = parseFloat(window.getComputedStyle(projectsContainer).gap) || 0;
-                        return card.offsetWidth + gap;
-                    }
-                    return 344;
-                };
-
-                leftBtn.addEventListener('click', () => {
-                    projectsContainer.scrollBy({ left: -getCardWidth(), behavior: 'smooth' });
-                });
-
-                rightBtn.addEventListener('click', () => {
-                    projectsContainer.scrollBy({ left: getCardWidth(), behavior: 'smooth' });
-                });
-                
-                const updateProgress = () => {
-                    if (projectsContainer.classList.contains('projects-grid')) {
-                        leftBtn.classList.remove('visible');
-                        rightBtn.classList.remove('visible');
-                        return;
-                    }
-                    
-                    const maxScrollLeft = projectsContainer.scrollWidth - projectsContainer.clientWidth;
-                    if (maxScrollLeft > 0) {
-                        const progress = (projectsContainer.scrollLeft / maxScrollLeft) * 100;
-                        scrollFill.style.width = progress + '%';
-                        
-                        // Show/Hide buttons smoothly
-                        if (projectsContainer.scrollLeft <= 10) {
-                            leftBtn.classList.remove('visible');
-                        } else {
-                            leftBtn.classList.add('visible');
-                        }
-                        
-                        if (projectsContainer.scrollLeft >= maxScrollLeft - 10) {
-                            rightBtn.classList.remove('visible');
-                        } else {
-                            rightBtn.classList.add('visible');
-                        }
-                    } else {
-                        scrollFill.style.width = '0%';
-                        leftBtn.classList.remove('visible');
-                        rightBtn.classList.remove('visible');
-                    }
-                };
-
-                projectsContainer.addEventListener('scroll', updateProgress);
-                window.addEventListener('resize', updateProgress);
-                
-                // Tie updateProgress to Expand button toggles
-                viewAllBtn.addEventListener('click', () => {
-                    setTimeout(updateProgress, 100);
-                });
-                
-                setTimeout(updateProgress, 100);
-            }
-
-            // =========================================
-            // 4. FETCH GAMES WORKED ON (GWO)
-            // =========================================
-            function renderGWO(game, index) {
-                const staggerDelay = (index % 4) * 0.1; 
-                
-                const tagsArray = game.tags && game.tags.length > 0 ? game.tags : ["GAME"];
-                const tagsHtml = tagsArray.map(tag => `<span class="project-tag">${tag}</span>`).join('');
-
-                return `
-                    <a href="gwo-details.html?id=${index}" rel="noopener noreferrer" class="project-card fade-pop" draggable="false" style="transition-delay: ${staggerDelay}s">
-                        <div class="project-image" style="background-image: url('${game.image}'); background-color: ${game.bgColor || '#1a252f'};"></div>
-                        <div class="project-info">
-                            <div class="project-tags-container">
-                                ${tagsHtml}
-                            </div>
-                            <h3 class="project-title">${game.title}</h3>
-                            <p class="project-desc">${game.description}</p>
-                            <span class="project-link">READ BLOG &rarr;</span>
-                        </div>
-                    </a>
-                `;
-            }
-
-            const gwoSlider = document.getElementById('gwo-container');
-            let isGwoDown = false;
-            let isDraggingGwo = false;
-            let startXGwo;
-            let scrollLeftGwo;
-
-            gwoSlider.addEventListener('mousedown', (e) => {
-                isGwoDown = true;
-                isDraggingGwo = false;
-                startXGwo = e.pageX - gwoSlider.offsetLeft;
-                scrollLeftGwo = gwoSlider.scrollLeft;
-            });
-            gwoSlider.addEventListener('mouseleave', () => { isGwoDown = false; });
-            gwoSlider.addEventListener('mouseup', () => { isGwoDown = false; });
-            gwoSlider.addEventListener('mousemove', (e) => {
-                if (!isGwoDown) return;
-                isDraggingGwo = true;
-                e.preventDefault();
-                const x = e.pageX - gwoSlider.offsetLeft;
-                const walk = (x - startXGwo) * 2; 
-                gwoSlider.scrollLeft = scrollLeftGwo - walk;
-            });
-
-            gwoSlider.addEventListener('click', (e) => {
-                if (isDraggingGwo) {
-                    e.preventDefault();
-                }
-            });
-
-            gwoSlider.addEventListener('wheel', (e) => {
-                e.preventDefault();
-                gwoSlider.scrollLeft += e.deltaY;
-            }, { passive: false });
-
-            fetch('GWO.json')
-                .then(response => {
-                    if (!response.ok) throw new Error('Network response was not ok');
-                    return response.json();
-                })
-                .then(games => {
-                    let htmlString = "";
-                    games.forEach((game, index) => {
-                        htmlString += renderGWO(game, index);
-                    });
-                    gwoSlider.innerHTML = htmlString;
-                    observeElements();
-                })
-                .catch(error => {
-                    console.warn('Error loading GWO.json:', error);
-                    document.getElementById('gwo').style.display = 'none'; // Hide section if no data
-                });
-        });
-    </script>
+      resize();
+      for (var i = 0, n = Math.round(cap() * 0.7); i < n; i++) ambient(true);
+      sync();
+    })();
+  })();
+  </script>
 </body>
 </html>

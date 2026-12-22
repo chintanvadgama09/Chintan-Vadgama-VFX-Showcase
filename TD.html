@@ -1,868 +1,457 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <link rel="shortcut icon" type="image/x-icon" href="favicon.ico">
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Call of Legends | Workflow</title>
-    <style>
-        /* --- Local Fonts --- */
-        @font-face {
-            font-family: 'Inter';
-            src: url('fonts/Inter-Light.ttf') format('truetype');
-            font-weight: 300;
-            font-style: normal;
-            font-display: swap;
-        }
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Call of Legends: TD — Case study — Chintan Vadgama</title>
+  <meta name="description" content="Call of Legends: RPG TD case study: the character pipeline from concept art to chibi versions, animation and VFX.">
+  <meta name="theme-color" content="#09090b">
+  <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="assets/css/site.css?v=1">
+  <script>document.documentElement.classList.add("js");</script>
+  <style>
+    html { scroll-padding-top: calc(var(--nav-h) + 72px); }
 
-        @font-face {
-            font-family: 'Inter';
-            src: url('fonts/Inter-Regular.ttf') format('truetype');
-            font-weight: 400;
-            font-style: normal;
-            font-display: swap;
-        }
+    /* Chapter bar */
+    .td-bar {
+      position: sticky;
+      top: var(--nav-h);
+      z-index: 40;
+      margin-top: var(--nav-h);
+      background: rgba(9, 9, 11, 0.86);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--line);
+    }
+    .chips { display: flex; gap: 6px; padding-block: 12px; overflow-x: auto; scrollbar-width: none; }
+    .chips::-webkit-scrollbar { display: none; }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex: none;
+      height: 34px;
+      padding: 0 14px;
+      border: 1px solid var(--line);
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--mute);
+      transition: color 0.2s, border-color 0.2s, background-color 0.2s;
+    }
+    a.chip:hover { color: var(--bone); border-color: var(--line-2); }
+    .chip.is-active { color: var(--gold-ink); background: var(--gold); border-color: var(--gold); }
+    .chip .c { opacity: 0.7; }
+    .chip.is-soon { color: var(--dim); cursor: default; border-style: dashed; }
+    .chip.is-soon i { font-style: normal; font-size: 9.5px; padding: 2px 5px; background: var(--ink-3); color: var(--mute); }
+    .td-progress { height: 2px; background: transparent; }
+    .td-progress i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), var(--arc)); transform-origin: left; transform: scaleX(0); }
 
-        @font-face {
-            font-family: 'Inter';
-            src: url('fonts/Inter-SemiBold.ttf') format('truetype');
-            font-weight: 600;
-            font-style: normal;
-            font-display: swap;
-        }
+    /* Header */
+    .td-head.page-head { padding-top: clamp(40px, 7vw, 90px); }
+    .td-meta {
+      display: grid;
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+      gap: 32px clamp(32px, 6vw, 96px);
+      margin-top: clamp(32px, 4vw, 52px);
+      padding-top: 28px;
+      border-top: 1px solid var(--line);
+    }
+    .td-lede { color: #d6d1c7; font-size: clamp(17px, 1.6vw, 21px); line-height: 1.5; max-width: 52ch; }
+    .td-facts { display: grid; gap: 18px; }
+    .td-facts dt { font: 500 11px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); margin-bottom: 8px; }
+    .td-facts dd { font-size: 15px; color: var(--bone); }
 
-        @font-face {
-            font-family: 'Inter';
-            src: url('fonts/Inter-ExtraBold.ttf') format('truetype');
-            font-weight: 800;
-            font-style: normal;
-            font-display: swap;
-        }
+    /* Chapter + steps */
+    .td-chapter { margin-top: clamp(80px, 11vw, 150px); }
+    .td-chapter-head { margin-bottom: clamp(40px, 6vw, 80px); }
+    .steps { display: grid; gap: clamp(72px, 10vw, 140px); }
+    .step {
+      display: grid;
+      grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+      gap: clamp(32px, 6vw, 96px);
+      align-items: center;
+    }
+    .step.is-flip .step-media { order: 2; }
+    .step-img {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 100%;
+      min-height: 280px;
+      padding: clamp(12px, 2vw, 28px);
+      cursor: zoom-in;
+      border: 1px solid var(--line);
+      background:
+        radial-gradient(60% 55% at 50% 55%, rgba(242, 184, 75, 0.16), transparent 70%),
+        linear-gradient(180deg, var(--ink-2), var(--ink));
+    }
+    .step-img img {
+      width: auto;
+      max-width: 100%;
+      max-height: 72vh;
+      object-fit: contain;
+      filter: drop-shadow(0 30px 40px rgba(0, 0, 0, 0.55));
+      transition: transform 0.7s var(--ease);
+    }
+    .step-img:hover img, .step-img:focus-visible img { transform: scale(1.03); }
+    .step-img .zoom {
+      position: absolute;
+      right: 12px;
+      bottom: 12px;
+      z-index: 4;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 8px 4px;
+      background: rgba(9, 9, 11, 0.8);
+      border: 1px solid var(--line);
+      font: 500 10px/1.2 var(--mono);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--mute);
+    }
+    .step-k { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+    .step-k .n {
+      font-family: var(--display);
+      font-weight: 800;
+      font-stretch: 66%;
+      font-size: 3.4rem;
+      line-height: 0.8;
+      color: transparent;
+      -webkit-text-stroke: 1.2px var(--gold);
+    }
+    .step-k .mono { color: var(--gold); }
+    .step-title {
+      font-family: var(--display);
+      font-weight: 800;
+      font-stretch: 70%;
+      font-size: clamp(2rem, 3.6vw, 3.2rem);
+      line-height: 0.95;
+      text-transform: uppercase;
+      margin-bottom: 22px;
+    }
+    .step-text .prose { font-size: clamp(15.5px, 1.15vw, 17px); }
 
-        /* --- Color Palette & Variables --- */
-        :root {
-            /* Static Background Gradient */
-            --bg-gradient: radial-gradient(circle at top, #131c23 0%, #060b0f 100%);
-            
-            /* Adjustable Spacing Between Sections */
-            --section-spacing: 15vh; 
-            
-            --text-main: #ffffff;
-            --text-muted: #e2e8f0;
-            --accent-teal: rgb(95, 150, 189);
-            
-            /* Title Colors */
-            --title-blue: #a3e4f9;     /* Light blue for the Static Main Page Title */
-            --subject-yellow: #fcd34d; /* Original Yellow for JSON subjectTitle */
-            --method-blue: #7eaed1;    /* Original Blue for JSON methodTitle */
+    /* Step jumper */
+    .jumper {
+      position: fixed;
+      right: clamp(12px, 2vw, 28px);
+      bottom: clamp(12px, 2vw, 28px);
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px;
+      background: rgba(17, 17, 20, 0.9);
+      border: 1px solid var(--line-2);
+      -webkit-backdrop-filter: blur(10px);
+      backdrop-filter: blur(10px);
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(10px);
+      transition: opacity 0.3s, visibility 0.3s, transform 0.3s var(--ease);
+    }
+    .jumper.is-on { opacity: 1; visibility: visible; transform: none; }
+    .jumper button {
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--line);
+      color: var(--bone);
+      transition: color 0.2s, border-color 0.2s;
+    }
+    .jumper button:hover:not(:disabled) { color: var(--gold); border-color: var(--gold); }
+    .jumper button:disabled { opacity: 0.3; cursor: default; }
+    .jumper svg { width: 16px; height: 16px; }
+    .jumper span { font: 500 11.5px/1 var(--mono); letter-spacing: 0.08em; color: var(--mute); min-width: 64px; text-align: center; }
 
-            /* --- HEXTECH WIPE VFX PROPERTIES --- */
-            --wipe-texture: url('images/flow.png'); 
-            --wipe-texture-scale: 25vw 350%;
-            --wipe-speed: 10s;
-        }
-
-        /* --- Global Styles --- */
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-            scroll-behavior: auto; /* Handled smoothly by JS now */
-        }
-
-        body {
-            font-family: 'Inter', sans-serif;
-            background: var(--bg-gradient);
-            background-attachment: fixed;
-            color: var(--text-main);
-            line-height: 1.6;
-            overflow-x: hidden; 
-        }
-
-        /* Drag-to-scroll active state */
-        body.dragging {
-            cursor: grabbing !important;
-            user-select: none;
-        }
-
-        a {
-            text-decoration: none;
-            color: var(--text-main);
-            transition: color 0.3s ease;
-            -webkit-user-drag: none; /* Prevent ghost dragging of links */
-        }
-
-        /* --- Navigation --- */
-        nav {
-            position: fixed;
-            top: 0;
-            width: 100%;
-            padding: 1rem 5%;
-            background: rgba(10, 15, 20, 0.8);
-            backdrop-filter: blur(10px);
-            display: flex;
-            justify-content: flex-end; 
-            align-items: center;
-            z-index: 1000;
-            border-bottom: 1px solid rgba(255,255,255,0.1);
-            overflow: hidden; 
-        }
-
-        .nav-links {
-            position: relative;
-            z-index: 1; 
-            display: flex;
-            gap: 6rem;
-        }
-
-        .nav-links a {
-            font-size: 1rem; 
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            font-weight: 400;
-            display: flex; 
-            align-items: center; 
-            transition: color 0.3s ease, text-shadow 0.4s ease, transform 0.3s ease;
-        }
-
-        .nav-links a:hover {
-            color: rgb(250, 250, 250);
-            text-shadow: 0 0 10px rgba(58, 186, 255, 1), 0 0 30px rgba(58, 186, 255, 1);
-            transform: scale(1.2); 
-        }
-
-        /* --- HEXTECH UI FLOW --- */
-        nav::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: -150%;
-            width: 180%; 
-            height: 100%;
-            pointer-events: none;
-            z-index: 0; 
-            opacity: 0.4;
-            transform: skewX(-30deg);
-            background-image: 
-                linear-gradient(90deg, transparent 0%, transparent 35%, transparent 50%, transparent 65%, transparent 100%),
-                var(--wipe-texture);
-            background-size: 100% 100%, var(--wipe-texture-scale);
-            background-repeat: repeat-y, repeat-x;
-            background-blend-mode: additive;
-            -webkit-mask-image: linear-gradient(90deg, transparent 0%, transparent 35%, black 50%, transparent 65%, transparent 100%);
-            mask-image: linear-gradient(90deg, transparent 0%, transparent 35%, black 50%, transparent 65%, transparent 100%);
-        }
-
-        nav.run-wipe::before {
-            animation: hextech-wipe var(--wipe-speed) forwards cubic-bezier(0.25, 1, 1, 1);
-        }
-
-        @keyframes hextech-wipe {
-            0% { left: -150%; background-position: 0 0, 0 0; }
-            100% { left: 150%; background-position: 0 0, -330vw 0; }
-        }
-
-        /* --- Content Layout Section --- */
-        #content-section {
-            padding: 120px 8% 120px 8%; 
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-        }
-
-        .page-main-title {
-            color: var(--title-blue);
-            font-size: 3.5rem;
-            font-weight: 800;
-            text-align: center;
-            width: 100%;
-            margin-bottom: 5rem;
-            line-height: 1.2;
-            letter-spacing: 1px;
-        }
-
-        #json-container {
-            width: 100%;
-            max-width: 1400px; 
-            display: flex;
-            flex-direction: column;
-            gap: var(--section-spacing); 
-        }
-
-        /* --- Intersection Observer Animations --- */
-        .fade-pop {
-            opacity: 0;
-            transform: translateY(40px) scale(0.95);
-            transition: opacity 0.8s ease-out, transform 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-            will-change: opacity, transform;
-        }
-
-        .fade-pop.is-visible {
-            opacity: 1;
-            transform: translateY(0) scale(1);
-        }
-
-        /* --- Individual JSON Slide Layout --- */
-        
-        .slide-anchor {
-            width: 100%;
-        }
-
-        .presentation-slide {
-            display: flex;
-            flex-direction: row;
-            gap: 5rem;
-            align-items: center;
-            justify-content: space-between;
-            min-height: 70vh; 
-            width: 100%;
-        }
-
-        .slide-image-wrapper {
-            flex: 0 0 45%; 
-            display: flex;
-            justify-content: center;
-            align-items: center;
-        }
-
-        .slide-image-wrapper img {
-            width: 100%;
-            max-height: 80vh;
-            object-fit: contain; 
-            filter: drop-shadow(0 0 40px rgba(0, 0, 0, 0.6));
-            cursor: zoom-in;
-            -webkit-user-drag: none; /* Prevents native drag so click registers smoothly */
-            user-select: none;
-            transition: transform 0.3s ease;
-        }
-        
-        .slide-image-wrapper img:hover {
-            transform: scale(1.02);
-        }
-
-        .slide-text-wrapper {
-            flex: 1;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-        }
-
-        .subject-title {
-            color: var(--subject-yellow);
-            font-size: 2.7rem;
-            font-weight: 700;
-            margin-bottom: 0.5rem;
-            line-height: 0.5;
-        }
-
-        .method-title {
-            color: var(--method-blue);
-            font-size: 2rem; 
-            font-weight: 600;
-            margin-bottom: 1rem;
-            letter-spacing: 0.5px;
-        }
-
-        .slide-body {
-            color: var(--text-muted);
-            font-size: 1.15rem; 
-            line-height: 1.2;
-            font-weight: 400;
-        }
-
-        .slide-body p { margin-bottom: 1.5rem; }
-
-        .slide-body ul {
-            padding-left: 1.8rem;
-            margin-bottom: 1.5rem;
-            list-style-type: disc;
-        }
-
-        .slide-body li { margin-bottom: 0.4rem; }
-        .slide-body li::marker { color: var(--method-blue); }
-
-        /* --- Smart Fixed Scroll Indicators --- */
-        #scroll-indicator, #scroll-indicator-up {
-            position: fixed;
-            left: 50%;
-            transform: translateX(-50%);
-            width: 45px;
-            height: 35px;
-            cursor: pointer;
-            z-index: 999;
-            transition: opacity 0.4s ease, visibility 0.4s ease;
-            opacity: 0.8;
-            visibility: visible;
-        }
-
-        #scroll-indicator {
-            bottom: 30px;
-            animation: floatUpDown 2s infinite ease-in-out;
-        }
-
-        #scroll-indicator-up {
-            top: 90px; 
-            animation: floatTopDown 2s infinite ease-in-out;
-            opacity: 0;
-            visibility: hidden; 
-        }
-
-        #scroll-indicator.hidden, #scroll-indicator-up.hidden {
-            opacity: 0;
-            visibility: hidden;
-            pointer-events: none;
-        }
-
-        #scroll-indicator.visible, #scroll-indicator-up.visible {
-            opacity: 0.8;
-            visibility: visible;
-            pointer-events: auto;
-        }
-
-        #scroll-indicator:hover, #scroll-indicator-up:hover { opacity: 1; }
-
-        #scroll-indicator svg, #scroll-indicator-up svg {
-            width: 100%;
-            height: 100%;
-            fill: var(--title-blue); 
-            filter: drop-shadow(0 2px 10px rgba(0,0,0,0.8));
-        }
-
-        @keyframes floatUpDown {
-            0%, 100% { margin-bottom: 0; }
-            50% { margin-bottom: 10px; }
-        }
-
-        @keyframes floatTopDown {
-            0%, 100% { margin-top: 0; }
-            50% { margin-top: 10px; }
-        }
-
-        /* --- Fullscreen Zoomable Lightbox --- */
-        #lightbox {
-            position: fixed;
-            top: 0; left: 0; width: 100vw; height: 100vh;
-            background: rgba(0, 0, 0, 0.9);
-            backdrop-filter: blur(8px);
-            z-index: 3000;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            opacity: 0;
-            visibility: hidden;
-            transition: opacity 0.3s ease, visibility 0.3s ease;
-            overflow: hidden;
-        }
-
-        #lightbox.active {
-            opacity: 1;
-            visibility: visible;
-        }
-
-        #lightbox-img {
-            max-width: 90vw;
-            max-height: 90vh;
-            object-fit: contain;
-            cursor: grab;
-            transform-origin: center center;
-            -webkit-user-drag: none;
-        }
-
-        #lightbox-img:active {
-            cursor: grabbing;
-        }
-
-        .lightbox-controls {
-            position: absolute;
-            top: 25px;
-            right: 35px;
-            display: flex;
-            gap: 15px;
-            z-index: 3001;
-        }
-
-        .lightbox-controls button {
-            background: rgba(10, 15, 20, 0.6);
-            color: var(--text-main);
-            border: 1px solid rgba(255,255,255,0.2);
-            border-radius: 8px;
-            width: 45px;
-            height: 45px;
-            font-size: 1.5rem;
-            cursor: pointer;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            transition: all 0.2s ease;
-        }
-
-        .lightbox-controls button:hover {
-            background: var(--title-blue);
-            color: #000;
-            border-color: var(--title-blue);
-        }
-
-        /* --- Responsive Adjustments --- */
-        @media (max-width: 1200px) {
-            .presentation-slide { gap: 3rem; }
-            .slide-image-wrapper { flex: 0 0 40%; }
-            .nav-links { gap: 4rem; }
-            .page-main-title { font-size: 2.8rem; }
-        }
-
-        @media (max-width: 900px) {
-            .presentation-slide {
-                flex-direction: column;
-                text-align: center;
-                gap: 2rem;
-                min-height: auto;
-                padding: 2rem 0;
-            }
-            .slide-image-wrapper { width: 100%; max-height: 50vh; }
-            .slide-body ul { text-align: left; display: inline-block; }
-            .nav-links { gap: 2rem; }
-            .page-main-title { margin-bottom: 2rem; }
-        }
-
-        /* --- Enhanced Mobile Adjustments --- */
-        @media (max-width: 768px) {
-            nav { padding: 1rem 3%; }
-            .nav-links { flex-wrap: wrap; justify-content: center; gap: 1rem; }
-            .nav-links a { font-size: 0.9rem; }
-            
-            #content-section { padding: 140px 5% 80px 5%; }
-            
-            .page-main-title { font-size: 2.2rem; margin-bottom: 2rem; }
-            
-            /* Typography scaling for mobile readability */
-            .subject-title { font-size: 2rem; line-height: 1.2; margin-bottom: 0.8rem; }
-            .method-title { font-size: 1.6rem; }
-            .slide-body { font-size: 1rem; }
-            
-            /* Resize UI controls for smaller screens */
-            .lightbox-controls { top: 15px; right: 15px; gap: 10px; }
-            .lightbox-controls button { width: 38px; height: 38px; font-size: 1.2rem; }
-            
-            #scroll-indicator, #scroll-indicator-up {
-                width: 35px;
-                height: 25px;
-            }
-            #scroll-indicator { bottom: 15px; }
-            #scroll-indicator-up { top: 110px; } /* Ensures it clears wrapped nav links */
-        }
-
-        @media (max-width: 480px) {
-            .page-main-title { font-size: 1.8rem; margin-bottom: 1.5rem; }
-            .subject-title { font-size: 1.6rem; }
-            .method-title { font-size: 1.3rem; }
-            .nav-links { gap: 0.8rem; }
-            .nav-links a { font-size: 0.8rem; }
-            #content-section { padding-top: 150px; } /* Extra room for deeply wrapped nav */
-            
-            /* Make lightbox buttons slightly smaller for tiny phones */
-            .lightbox-controls button { width: 34px; height: 34px; font-size: 1.1rem; }
-        }
-    </style>
+    @media (max-width: 900px) {
+      .td-meta { grid-template-columns: 1fr; }
+      .step { grid-template-columns: 1fr; }
+      .step.is-flip .step-media { order: 0; }
+      .step-img img { max-height: 60vh; }
+    }
+  </style>
 </head>
-<body id="top"> 
+<body>
+  <a class="skip" href="#main">Skip to content</a>
 
-    <nav>
-        <div class="nav-links">
-            <a href="index.html">Home</a>
-            <a href="#top">Characters</a> <a href="#chibi">Chibi</a>
-            <a href="#maps">Maps</a>
-            <a href="#animations">Animations</a>
-            <a href="#effects">Effects</a>
-        </div>
-    </nav>
-
-    <div id="scroll-indicator-up" class="hidden" title="Scroll to Previous Slide">
-        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-            <path d="M2 17L12 7L22 17H2Z" />
-        </svg>
+  <header class="nav is-solid">
+    <div class="wrap nav-inner">
+      <a class="brand" href="index.html" aria-label="Chintan Vadgama, home">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">
+          <span class="brand-name">Chintan Vadgama</span>
+          <span class="brand-role">Game VFX &amp; Technical Artist</span>
+        </span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="index.html#projects" class="is-active"><span class="n">01</span>Work</a>
+        <a href="index.html#gwo"><span class="n">02</span>Games</a>
+        <a href="index.html#tools"><span class="n">03</span>Arsenal</a>
+        <a href="index.html#about"><span class="n">04</span>About</a>
+        <a href="photography.html"><span class="n">05</span>Photography</a>
+      </nav>
+      <a class="btn btn-sm btn-gold nav-cta" href="mailto:chintan.vadgama09@gmail.com">Let's connect
+        <svg class="arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
+      </a>
+      <button class="nav-toggle" type="button" aria-label="Open menu"><span></span><span></span></button>
     </div>
+  </header>
 
-    <section id="content-section">
-        <h1 class="page-main-title fade-pop">Call Of Legends : TD</h1>
-        
-        <div id="json-container">
-            </div>
+  <div class="td-bar">
+    <div class="wrap">
+      <nav class="chips" aria-label="Chapters">
+        <a class="chip is-active" href="#characters">Characters <span class="c" id="chip-count"></span></a>
+        <span class="chip is-soon" aria-disabled="true">Chibi <i>Soon</i></span>
+        <span class="chip is-soon" aria-disabled="true">Maps <i>Soon</i></span>
+        <span class="chip is-soon" aria-disabled="true">Animations <i>Soon</i></span>
+        <span class="chip is-soon" aria-disabled="true">Effects <i>Soon</i></span>
+      </nav>
+    </div>
+    <div class="td-progress" aria-hidden="true"><i id="td-progress"></i></div>
+  </div>
+
+  <main id="main">
+    <header class="wrap page-head td-head">
+      <a class="link-arrow" href="index.html#projects">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6"/></svg>
+        All work
+      </a>
+      <p class="eyebrow">Case study</p>
+      <h1 class="page-title" style="margin-top:18px">Call of Legends: TD<span class="sub" id="td-sub">TD Art &amp; Animation</span></h1>
+      <div class="td-meta">
+        <p class="td-lede" id="td-lede">For Call of Legends, we streamlined the character pipeline from initial concept art to chibi versions, animations, and VFX for absolute visual consistency.</p>
+        <dl class="td-facts">
+          <div><dt>Project</dt><dd>Call of Legends: RPG TD</dd></div>
+          <div id="td-tools-row" hidden><dt>Tools</dt><dd><ul class="tags" id="td-tools"></ul></dd></div>
+        </dl>
+      </div>
+    </header>
+
+    <section class="wrap td-chapter" id="characters">
+      <div id="td-steps" aria-busy="true">
+        <div class="skel" style="height:60vh;border:1px solid var(--line)"></div>
+      </div>
     </section>
+  </main>
 
-    <div id="scroll-indicator" title="Scroll to Next Slide">
-        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-            <path d="M2 7L12 17L22 7H2Z" />
-        </svg>
-    </div>
+  <div class="jumper" id="jumper" aria-label="Step navigation">
+    <button type="button" id="jump-prev" aria-label="Previous step"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg></button>
+    <span id="jump-count">01 / 01</span>
+    <button type="button" id="jump-next" aria-label="Next step"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></button>
+  </div>
 
-    <div id="lightbox">
-        <div class="lightbox-controls">
-            <button id="lightbox-zoom-out" title="Zoom Out">&minus;</button>
-            <button id="lightbox-zoom-in" title="Zoom In">+</button>
-            <button id="lightbox-close" title="Close">&times;</button>
+  <footer class="foot">
+    <div class="wrap">
+      <h2 class="foot-title">Let's <span class="o">connect</span></h2>
+      <a class="foot-mail" href="mailto:chintan.vadgama09@gmail.com">chintan.vadgama09@gmail.com
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg>
+      </a>
+      <div class="foot-cols">
+        <div>
+          <h3>Elsewhere</h3>
+          <ul>
+            <li><a href="https://www.linkedin.com/in/chintanvadgama18/" target="_blank" rel="noopener noreferrer">LinkedIn</a></li>
+            <li><a href="https://www.behance.net/chintan_vadgama" target="_blank" rel="noopener noreferrer">Behance</a></li>
+            <li><a href="https://www.artstation.com/batboy18" target="_blank" rel="noopener noreferrer">ArtStation</a></li>
+          </ul>
         </div>
-        <img id="lightbox-img" src="" alt="Zoomed Content">
+        <div>
+          <h3>Direct</h3>
+          <ul>
+            <li><a href="mailto:chintan.vadgama09@gmail.com">Email</a></li>
+            <li><a href="tel:+917600440447">Call</a></li>
+          </ul>
+        </div>
+        <div>
+          <h3>Explore</h3>
+          <ul>
+            <li><a href="index.html#projects">Work</a></li>
+            <li><a href="index.html#gwo">Games</a></li>
+            <li><a href="photography.html">Photography</a></li>
+          </ul>
+        </div>
+      </div>
+      <ul class="socials" data-socials hidden>
+        <li><a href="https://www.linkedin.com/in/chintanvadgama18/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg></a></li>
+        <li><a href="https://www.behance.net/chintan_vadgama" target="_blank" rel="noopener noreferrer" aria-label="Behance"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22 7h-7v-2h7v2zm1.726 10c-.442 1.297-2.029 3-5.101 3-3.074 0-5.564-1.729-5.564-5.675 0-3.91 2.325-5.92 5.466-5.92 3.082 0 4.964 1.782 5.375 4.426.078.506.109 1.188.095 2.14h-8.027c.13 3.211 3.483 3.312 4.588 2.029h3.168zm-7.686-4h4.965c-.105-1.547-1.136-2.219-2.477-2.219-1.466 0-2.277.768-2.488 2.219zm-9.574 6.988h-6.466v-14.967h6.953c5.476.081 5.58 5.444 2.72 6.906 3.461 1.26 3.577 8.061-3.207 8.061zm-3.466-8.988h3.584c2.508 0 2.906-3-.312-3h-3.272v3zm3.391 3h-3.391v3.016h3.341c3.055 0 2.868-3.016.05-3.016z"/></svg></a></li>
+        <li><a href="https://www.artstation.com/batboy18" target="_blank" rel="noopener noreferrer" aria-label="ArtStation"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M.014 19.264l2.932 4.736h13.084l-2.333-4.048H4.63l-3.467-6.171-.384-.667zm10.741-17.264l-6.834 11.846h4.298l3.435-5.952 3.447 5.952h4.301zM15.932 14.39l-3.235 5.61h6.817l3.235-5.61z"/></svg></a></li>
+      </ul>
+      <div class="foot-bar">
+        <span>&copy; <span data-year>2026</span> Chintan Vadgama. Based in Rajkot, Gujarat.</span>
+        <a href="#main">Back to top &uarr;</a>
+      </div>
     </div>
+  </footer>
 
-    <script>
-        document.addEventListener("DOMContentLoaded", () => {
-            
-            // =========================================
-            // HEXTECH NAV WIPE LOGIC
-            // =========================================
-            const wipeCooldown = 3200; 
-            const wipeNav = document.querySelector('nav');
-            function fireHextechWipe() {
-                wipeNav.classList.remove('run-wipe');
-                void wipeNav.offsetWidth; 
-                wipeNav.classList.add('run-wipe');
-            }
-            setTimeout(fireHextechWipe, 500);
-            setInterval(fireHextechWipe, wipeCooldown);
+  <script src="assets/js/site.js?v=1"></script>
+  <script>
+  (function () {
+    "use strict";
+    var CV = window.CV, esc = CV.esc, pad = CV.pad;
+    var host = document.getElementById("td-steps");
 
-            // =========================================
-            // INTERSECTION OBSERVER FOR SCROLL ANIMATIONS
-            // =========================================
-            const observerOptions = {
-                root: null,
-                rootMargin: '0px',
-                threshold: 0.15 
-            };
+    /* ---------- Header details from projects.json (falls back to the static text) ---------- */
+    CV.fetchJSON("projects.json").then(function (projects) {
+      var p = (projects || []).filter(function (x) { return /^TD\.html/i.test((x.link || "").trim()); })[0];
+      if (!p) return;
+      if (p.title) document.getElementById("td-sub").textContent = p.title;
+      if (p.description) document.getElementById("td-lede").textContent = p.description;
+      if (p.tools && p.tools.length) {
+        document.getElementById("td-tools").innerHTML = p.tools.map(function (t) { return '<li class="tag">' + esc(t) + "</li>"; }).join("");
+        document.getElementById("td-tools-row").hidden = false;
+      }
+    }).catch(function () { /* static header text stays */ });
 
-            const observer = new IntersectionObserver((entries) => {
-                entries.forEach(entry => {
-                    if (entry.isIntersecting) {
-                        entry.target.classList.add('is-visible');
-                    } else {
-                        entry.target.classList.remove('is-visible');
-                    }
-                });
-            }, observerOptions);
-
-            const observeElements = () => {
-                const elements = document.querySelectorAll('.fade-pop');
-                elements.forEach(el => observer.observe(el));
-            };
-
-            observeElements(); 
-
-            // =========================================
-            // FETCH JSON AND BUILD ELEMENTS
-            // =========================================
-            fetch('data.json')
-                .then(response => {
-                    if (!response.ok) throw new Error("Could not load data.json");
-                    return response.json();
-                })
-                .then(data => {
-                    const container = document.getElementById('json-container');
-                    
-                    data.forEach((item, index) => {
-                        const subjectHtml = item.subjectTitle 
-                            ? `<h2 class="subject-title">${item.subjectTitle}</h2>` 
-                            : '';
-
-                        let parsedBody = '';
-                        const paragraphs = item.body.split('\n\n');
-                        
-                        paragraphs.forEach(p => {
-                            if (p.includes('•')) {
-                                const lines = p.split('\n');
-                                let listHtml = '<ul>';
-                                let preText = '';
-                                
-                                lines.forEach(line => {
-                                    if (line.trim().startsWith('•')) {
-                                        listHtml += `<li>${line.replace('•', '').trim()}</li>`;
-                                    } else if (line.trim() !== '') {
-                                        preText += `${line}<br>`;
-                                    }
-                                });
-                                listHtml += '</ul>';
-                                parsedBody += `<p>${preText}${listHtml}</p>`;
-                            } else {
-                                parsedBody += `<p>${p.replace(/\n/g, '<br>')}</p>`;
-                            }
-                        });
-
-                        const slideAnchor = document.createElement('div');
-                        slideAnchor.className = 'slide-anchor';
-
-                        const slide = document.createElement('div');
-                        slide.className = 'presentation-slide fade-pop';
-                        
-                        // NEW: Assign the HD link as a data-attribute for the Lightbox script. 
-                        // It falls back to the medium image if the JSON item doesn't have an HD link provided.
-                        const highResLink = item.imageLinkHD || item.imageLink;
-
-                        slide.innerHTML = `
-                            <div class="slide-image-wrapper">
-                                <img src="${item.imageLink}" data-hd-src="${highResLink}" alt="${item.methodTitle}" title="Click to enlarge">
-                            </div>
-                            <div class="slide-text-wrapper">
-                                ${subjectHtml}
-                                <h3 class="method-title">${item.methodTitle}</h3>
-                                <div class="slide-body">
-                                    ${parsedBody}
-                                </div>
-                            </div>
-                        `;
-                        
-                        slideAnchor.appendChild(slide);
-                        container.appendChild(slideAnchor);
-                    });
-
-                    observeElements();
-                })
-                .catch(error => {
-                    console.error("Error loading JSON:", error);
-                    document.getElementById('json-container').innerHTML = 
-                        '<p style="text-align:center; color: var(--text-muted);">Please ensure you are running this file via a local server (like VSCode Live Server) to allow JSON fetching.</p>';
-                });
-
-            // =========================================
-            // LIGHTBOX (ZOOM & PAN LOGIC - MOUSE & TOUCH)
-            // =========================================
-            const lightbox = document.getElementById('lightbox');
-            const lightboxImg = document.getElementById('lightbox-img');
-            const btnClose = document.getElementById('lightbox-close');
-            const btnZoomIn = document.getElementById('lightbox-zoom-in');
-            const btnZoomOut = document.getElementById('lightbox-zoom-out');
-
-            let lbScale = 1;
-            let lbPanX = 0;
-            let lbPanY = 0;
-            let lbPanning = false;
-            let lbStartX = 0;
-            let lbStartY = 0;
-
-            function applyLightboxTransform() {
-                lightboxImg.style.transform = `translate(${lbPanX}px, ${lbPanY}px) scale(${lbScale})`;
-            }
-
-            function resetLightbox() {
-                lbScale = 1;
-                lbPanX = 0;
-                lbPanY = 0;
-                applyLightboxTransform();
-            }
-
-            // Open Lightbox when clicking ANY presentation image
-            document.getElementById('content-section').addEventListener('click', (e) => {
-                if (e.target.tagName === 'IMG' && e.target.closest('.slide-image-wrapper')) {
-                    // NEW: Pull the HD source from the data attribute instead of the visible source
-                    lightboxImg.src = e.target.getAttribute('data-hd-src');
-                    lightbox.classList.add('active');
-                    resetLightbox();
-                }
-            });
-
-            // Close Logic
-            function closeLightbox() {
-                lightbox.classList.remove('active');
-                setTimeout(() => lightboxImg.src = '', 300); // clear image after fade out
-            }
-            btnClose.addEventListener('click', closeLightbox);
-            lightbox.addEventListener('click', (e) => {
-                if (e.target === lightbox) closeLightbox(); // Close if clicking the dark background
-            });
-
-            // Button Zoom Controls
-            btnZoomIn.addEventListener('click', () => { 
-                lbScale = Math.min(lbScale + 0.5, 5); 
-                applyLightboxTransform(); 
-            });
-            btnZoomOut.addEventListener('click', () => { 
-                lbScale = Math.max(lbScale - 0.5, 0.5); 
-                applyLightboxTransform(); 
-            });
-
-            // Mouse Wheel Zoom
-            lightbox.addEventListener('wheel', (e) => {
-                e.preventDefault();
-                const zoomSpeed = 0.005;
-                const delta = e.deltaY * -zoomSpeed;
-                lbScale = Math.min(Math.max(0.5, lbScale + delta), 5); // Clamp between 0.5x and 5x
-                applyLightboxTransform();
-            }, { passive: false });
-
-            // --- Mouse Drag to Pan ---
-            lightboxImg.addEventListener('mousedown', (e) => {
-                e.preventDefault();
-                lbPanning = true;
-                lbStartX = e.clientX - lbPanX;
-                lbStartY = e.clientY - lbPanY;
-            });
-
-            window.addEventListener('mousemove', (e) => {
-                if (!lbPanning) return;
-                lbPanX = e.clientX - lbStartX;
-                lbPanY = e.clientY - lbStartY;
-                applyLightboxTransform();
-            });
-
-            window.addEventListener('mouseup', () => {
-                lbPanning = false;
-            });
-
-            // --- Touch Drag to Pan (For Mobile Native Interaction) ---
-            lightboxImg.addEventListener('touchstart', (e) => {
-                if (e.touches.length === 1) {
-                    lbPanning = true;
-                    lbStartX = e.touches[0].clientX - lbPanX;
-                    lbStartY = e.touches[0].clientY - lbPanY;
-                }
-            });
-
-            window.addEventListener('touchmove', (e) => {
-                if (!lbPanning || e.touches.length !== 1) return;
-                // Stop native body scrolling while trying to pan inside the lightbox
-                if (lightbox.classList.contains('active')) {
-                    e.preventDefault(); 
-                }
-                lbPanX = e.touches[0].clientX - lbStartX;
-                lbPanY = e.touches[0].clientY - lbStartY;
-                applyLightboxTransform();
-            }, { passive: false });
-
-            window.addEventListener('touchend', () => {
-                lbPanning = false;
-            });
-
-            // =========================================
-            // SMART EXACT-CONTAINER SCROLL INDICATOR
-            // =========================================
-            const scrollIndicatorDown = document.getElementById('scroll-indicator');
-            const scrollIndicatorUp = document.getElementById('scroll-indicator-up');
-            
-            window.addEventListener('scroll', () => {
-                const anchors = document.querySelectorAll('.slide-anchor');
-                if (!anchors.length) return; 
-
-                const nav = document.querySelector('nav');
-                const navHeight = nav ? nav.offsetHeight : 0;
-                const visualCenter = navHeight + ((window.innerHeight - navHeight) / 2);
-                
-                const firstAnchor = anchors[0];
-                if (firstAnchor.getBoundingClientRect().bottom < visualCenter) {
-                    scrollIndicatorUp.classList.add('visible');
-                    scrollIndicatorUp.classList.remove('hidden');
-                } else {
-                    scrollIndicatorUp.classList.add('hidden');
-                    scrollIndicatorUp.classList.remove('visible');
-                }
-                
-                const lastAnchor = anchors[anchors.length - 1];
-                if (lastAnchor.getBoundingClientRect().top < visualCenter + 150) { 
-                    scrollIndicatorDown.classList.add('hidden');
-                    scrollIndicatorDown.classList.remove('visible');
-                } else {
-                    scrollIndicatorDown.classList.add('visible');
-                    scrollIndicatorDown.classList.remove('hidden');
-                }
-            });
-
-            scrollIndicatorDown.addEventListener('click', () => {
-                const anchors = document.querySelectorAll('.slide-anchor');
-                const currentScroll = window.scrollY;
-                
-                const nav = document.querySelector('nav');
-                const navHeight = nav ? nav.offsetHeight : 0;
-                const visualCenter = navHeight + ((window.innerHeight - navHeight) / 2);
-                
-                let nextAnchor = null;
-
-                for (let i = 0; i < anchors.length; i++) {
-                    const rect = anchors[i].getBoundingClientRect();
-                    const anchorTop = rect.top + currentScroll;
-                    const anchorCenter = anchorTop + (rect.height / 2);
-                    
-                    if (anchorCenter > currentScroll + visualCenter + 50) {
-                        nextAnchor = anchors[i];
-                        break;
-                    }
-                }
-
-                if (nextAnchor) {
-                    const rect = nextAnchor.getBoundingClientRect();
-                    const anchorTop = rect.top + currentScroll;
-                    const targetPosition = anchorTop + (rect.height / 2) - visualCenter;
-                    window.scrollTo({ top: targetPosition, behavior: 'smooth' });
-                }
-            });
-
-            scrollIndicatorUp.addEventListener('click', () => {
-                const anchors = document.querySelectorAll('.slide-anchor');
-                const currentScroll = window.scrollY;
-                
-                const nav = document.querySelector('nav');
-                const navHeight = nav ? nav.offsetHeight : 0;
-                const visualCenter = navHeight + ((window.innerHeight - navHeight) / 2);
-                
-                let prevAnchor = null;
-
-                for (let i = anchors.length - 1; i >= 0; i--) {
-                    const rect = anchors[i].getBoundingClientRect();
-                    const anchorTop = rect.top + currentScroll;
-                    const anchorCenter = anchorTop + (rect.height / 2);
-                    
-                    if (anchorCenter < currentScroll + visualCenter - 50) {
-                        prevAnchor = anchors[i];
-                        break;
-                    }
-                }
-
-                if (prevAnchor) {
-                    const rect = prevAnchor.getBoundingClientRect();
-                    const anchorTop = rect.top + currentScroll;
-                    const targetPosition = anchorTop + (rect.height / 2) - visualCenter;
-                    window.scrollTo({ top: targetPosition, behavior: 'smooth' });
-                } else {
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                }
-            });
-
-            // =========================================
-            // DRAG TO SCROLL LOGIC
-            // =========================================
-            let isDragging = false;
-            let startY;
-            let startScrollTop;
-
-            window.addEventListener('mousedown', (e) => {
-                // EXCLUSION LIST: Links, scroll triangles, images, and the entire lightbox are safe from drag-to-scroll.
-                if (e.target.closest('a') || 
-                    e.target.closest('#scroll-indicator') || 
-                    e.target.closest('#scroll-indicator-up') ||
-                    e.target.closest('.slide-image-wrapper img') ||
-                    e.target.closest('#lightbox')) return;
-                
-                isDragging = true;
-                startY = e.clientY;
-                startScrollTop = window.scrollY;
-                document.body.classList.add('dragging');
-            });
-
-            window.addEventListener('mouseup', () => {
-                if (!isDragging) return;
-                isDragging = false;
-                document.body.classList.remove('dragging');
-            });
-
-            window.addEventListener('mouseleave', () => {
-                if (!isDragging) return;
-                isDragging = false;
-                document.body.classList.remove('dragging');
-            });
-
-            window.addEventListener('mousemove', (e) => {
-                if (!isDragging) return;
-                e.preventDefault();
-                const dy = e.clientY - startY;
-                window.scrollTo(0, startScrollTop - dy);
-            });
-
+    /* ---------- Body text: blank line = paragraph, "•" lines = bullet list ---------- */
+    function parseBody(text) {
+      var html = "";
+      String(text || "").split(/\n\s*\n/).forEach(function (block) {
+        var para = [], list = [];
+        function flushPara() { if (para.length) { html += "<p>" + para.join("<br>") + "</p>"; para = []; } }
+        function flushList() { if (list.length) { html += "<ul>" + list.map(function (li) { return "<li>" + li + "</li>"; }).join("") + "</ul>"; list = []; } }
+        block.split("\n").forEach(function (line) {
+          var t = line.trim();
+          if (!t) return;
+          if (t.charAt(0) === "\u2022") { flushPara(); list.push(t.slice(1).trim()); }
+          else { flushList(); para.push(t); }
         });
-    </script>
+        flushPara();
+        flushList();
+      });
+      return html;
+    }
+
+    function splitStep(title) {
+      var m = /^step\s*(\d+)\s*[\u2014\u2013:-]\s*(.+)$/i.exec((title || "").trim());
+      return m ? { n: parseInt(m[1], 10), title: m[2] } : { n: null, title: (title || "").trim() };
+    }
+
+    /* ---------- Steps ---------- */
+    var steps = [];
+    CV.fetchJSON("data.json").then(function (data) {
+      if (!Array.isArray(data) || !data.length) throw new Error("No steps");
+      var html = "";
+      var first = true;
+      var lightboxItems = [];
+
+      data.forEach(function (item, i) {
+        if (item.subjectTitle) {
+          var words = String(item.subjectTitle).trim().split(/\s+/);
+          var last = words.length > 1 ? words.pop() : "";
+          html += (first ? "" : "</div>") +
+            '<header class="td-chapter-head sec-head">' +
+              '<div class="sec-meta rv"><span class="sec-num">Ch. 01</span><span>Characters</span><span class="sec-rule"></span><span class="sec-count">' + pad(data.length) + " parts</span></div>" +
+              '<h2 class="sec-title rv">' + esc(words.join(" ")) + (last ? ' <span class="o">' + esc(last) + "</span>" : "") + "</h2>" +
+            "</header>" +
+            '<div class="steps">';
+          first = false;
+        }
+        if (first) { html += '<div class="steps">'; first = false; }
+
+        var s = splitStep(item.methodTitle);
+        var label = s.n !== null ? "Step" : (s.title ? "Insight" : "Overview");
+        var title = s.title || "Overview";
+        var hd = item.imageLinkHD || item.imageLink;
+        lightboxItems.push({ src: hd, caption: title });
+
+        html += '<article class="step rv' + (i % 2 ? " is-flip" : "") + '" id="part-' + pad(i + 1) + '">' +
+            '<div class="step-media">' +
+              (item.imageLink
+                ? '<button class="step-img reticle" type="button" data-i="' + i + '" aria-label="Enlarge image: ' + esc(title) + '">' +
+                    '<img src="' + esc(item.imageLink) + '" alt="' + esc(title) + '" loading="lazy" decoding="async" referrerpolicy="no-referrer">' +
+                    '<span class="zoom">Click to zoom</span>' +
+                  "</button>"
+                : "") +
+            "</div>" +
+            '<div class="step-text">' +
+              '<p class="step-k">' + (s.n !== null ? '<span class="n">' + pad(s.n) + "</span>" : "") + '<span class="mono">' + esc(label) + "</span></p>" +
+              '<h3 class="step-title">' + esc(title) + "</h3>" +
+              '<div class="prose">' + parseBody(item.body) + "</div>" +
+            "</div>" +
+          "</article>";
+      });
+      html += "</div>";
+
+      host.innerHTML = html;
+      host.removeAttribute("aria-busy");
+      document.getElementById("chip-count").textContent = pad(data.length);
+      CV.reveal(host);
+
+      host.addEventListener("click", function (e) {
+        var b = e.target.closest(".step-img");
+        if (b) CV.Lightbox.open(lightboxItems, parseInt(b.getAttribute("data-i"), 10) || 0);
+      });
+
+      steps = Array.prototype.slice.call(host.querySelectorAll(".step"));
+      updateJumper();
+    }).catch(function (err) {
+      console.error(err);
+      host.removeAttribute("aria-busy");
+      host.innerHTML = '<p class="notice">The case study could not be loaded. Please <a href="">refresh the page</a>.</p>';
+    });
+
+    /* ---------- Reading progress + step jumper ---------- */
+    var bar = document.getElementById("td-progress");
+    var jumper = document.getElementById("jumper");
+    var count = document.getElementById("jump-count");
+    var prevBtn = document.getElementById("jump-prev");
+    var nextBtn = document.getElementById("jump-next");
+
+    function currentIndex() {
+      var mid = window.innerHeight / 2, best = 0, bestD = Infinity;
+      steps.forEach(function (el, i) {
+        var r = el.getBoundingClientRect();
+        var d = Math.abs(r.top + r.height / 2 - mid);
+        if (d < bestD) { bestD = d; best = i; }
+      });
+      return best;
+    }
+
+    function updateJumper() {
+      var max = document.documentElement.scrollHeight - window.innerHeight;
+      bar.style.transform = "scaleX(" + (max > 0 ? Math.min(1, window.scrollY / max) : 0) + ")";
+      if (!steps.length) return;
+      var first = steps[0].getBoundingClientRect();
+      var lastR = steps[steps.length - 1].getBoundingClientRect();
+      var inside = first.top < window.innerHeight * 0.7 && lastR.bottom > window.innerHeight * 0.3;
+      jumper.classList.toggle("is-on", inside);
+      var i = currentIndex();
+      count.textContent = pad(i + 1) + " / " + pad(steps.length);
+      prevBtn.disabled = i === 0;
+      nextBtn.disabled = i === steps.length - 1;
+    }
+
+    function jump(step) {
+      var i = Math.min(steps.length - 1, Math.max(0, currentIndex() + step));
+      var el = steps[i];
+      if (!el) return;
+      var r = el.getBoundingClientRect();
+      var top = window.scrollY + r.top + r.height / 2 - window.innerHeight / 2;
+      window.scrollTo({ top: Math.max(0, top), behavior: CV.reduceMotion ? "auto" : "smooth" });
+    }
+
+    prevBtn.addEventListener("click", function () { jump(-1); });
+    nextBtn.addEventListener("click", function () { jump(1); });
+
+    var ticking = false;
+    function onScroll() {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(function () { ticking = false; updateJumper(); });
+    }
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    updateJumper();
+  })();
+  </script>
 </body>
 </html>

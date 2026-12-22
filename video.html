@@ -1,380 +1,278 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <link rel="shortcut icon" type="image/x-icon" href="favicon.ico">
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Video Viewer | Chintan Vadgama</title>
-    <style>
-        /* --- Local Fonts --- */
-        @font-face {
-            font-family: 'Inter';
-            src: url('fonts/Inter-Light.ttf') format('truetype');
-            font-weight: 300;
-            font-style: normal;
-            font-display: swap;
-        }
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Video — Chintan Vadgama</title>
+  <meta name="description" content="Video showcase by Chintan Vadgama, Game VFX & Technical Artist.">
+  <meta name="theme-color" content="#09090b">
+  <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="assets/css/site.css?v=1">
+  <script>document.documentElement.classList.add("js");</script>
+  <style>
+    .v-stage { margin-top: clamp(32px, 5vw, 56px); }
+    .v-frame {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      border: 1px solid var(--line);
+      box-shadow: 0 40px 120px -40px rgba(242, 184, 75, 0.18);
+    }
+    .v-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+    .v-frame.reticle::after { inset: -12px; }
 
-        @font-face {
-            font-family: 'Inter';
-            src: url('fonts/Inter-Regular.ttf') format('truetype');
-            font-weight: 400;
-            font-style: normal;
-            font-display: swap;
-        }
+    .v-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr);
+      gap: clamp(32px, 6vw, 96px);
+      margin-top: clamp(48px, 6vw, 80px);
+      align-items: start;
+    }
+    .v-side { position: sticky; top: calc(var(--nav-h) + 24px); display: grid; gap: 28px; }
+    .v-side h2 {
+      font: 500 11.5px/1 var(--mono);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--dim);
+      margin-bottom: 12px;
+    }
+    .v-side .btn { width: 100%; }
 
-        @font-face {
-            font-family: 'Inter';
-            src: url('fonts/Inter-SemiBold.ttf') format('truetype');
-            font-weight: 600;
-            font-style: normal;
-            font-display: swap;
-        }
+    .v-more { margin-top: clamp(72px, 10vw, 120px); }
+    .v-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+    .v-item { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 16px; align-items: center; padding: 12px; border: 1px solid var(--line); background: var(--ink-2); transition: border-color 0.3s; }
+    .v-item:hover { border-color: rgba(242, 184, 75, 0.45); }
+    .v-item .media { aspect-ratio: 16 / 9; }
+    .v-item .media img { transition: transform 0.6s var(--ease); }
+    .v-item:hover .media img { transform: scale(1.06); }
+    .v-item h3 {
+      font-family: var(--display);
+      font-weight: 800;
+      font-stretch: 72%;
+      font-size: 1.35rem;
+      line-height: 1;
+      text-transform: uppercase;
+    }
+    .v-item .mono { color: var(--gold); margin-bottom: 8px; display: block; font-size: 11px; }
 
-        @font-face {
-            font-family: 'Inter';
-            src: url('fonts/Inter-ExtraBold.ttf') format('truetype');
-            font-weight: 800;
-            font-style: normal;
-            font-display: swap;
-        }
-
-        /* --- Color Palette & Variables --- */
-        :root {
-            --bg-main: #05090d;
-            --bg-card: #0a1117;
-            --bg-card-hover: #111a22;
-            --border-color: rgba(255, 255, 255, 0.08);
-            
-            --text-main: #ffffff;
-            --text-muted: #94a3b8;
-            --text-dark: #64748b;
-            
-            --sectionTitle: #82f0cf;
-            --accent: #38d9a9;
-            --accent-hover: #72dfbe;
-            --secondaryaccent: #38d9a9;
-            --secondaryaccent-hover: #3863d9;
-            --accent-transparent: rgba(56, 217, 169, 0.15);
-            
-            --transition: all 0.3s cubic-bezier(0.25, 1, 0.5, 1);
-        }
-
-        /* --- Global Styles --- */
-        html {
-            scroll-padding-top: 100px; 
-            scroll-behavior: smooth;
-        }
-
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-            scroll-behavior: smooth;
-        }
-
-        body {
-            font-family: 'Inter', sans-serif;
-            background-color: var(--bg-main);
-            color: var(--text-main);
-            line-height: 1.6;
-            overflow-x: hidden; 
-        }
-
-        a {
-            text-decoration: none;
-            color: inherit;
-            transition: var(--transition);
-        }
-
-        .container {
-            max-width: 1900px;
-            margin: 0 auto;
-            padding: 0 5%;
-        }
-
-        /* --- Navigation --- */
-        nav {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 0.5rem 5%;
-            background: rgba(5, 9, 13, 0.85);
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
-            position: fixed;
-            width: 100%;
-            top: 0;
-            z-index: 1000;
-            box-shadow: 0 0px 50px rgba(5, 9, 13, 0.85);
-        }
-
-        .logo {
-            display: flex;
-            align-items: center;
-            gap: 1rem;
-        }
-
-        .cv-logo-img {
-            height: 30px;
-            width: auto;
-            object-fit: contain;
-        }
-
-        .logo-text {
-            display: flex;
-            flex-direction: column;
-            line-height: 1.1;
-        }
-
-        .logo-name {
-            font-size: 1.1rem;
-            font-weight: 600;
-            letter-spacing: 1px;
-        }
-
-        .logo-title {
-            font-size: 0.8rem;
-            color: var(--text-dark);
-            letter-spacing: 0.5px;
-        }
-
-        .nav-links {
-            display: flex;
-            gap: 2.5rem;
-        }
-
-        .nav-links a {
-            font-size: 0.85rem;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            font-weight: 600;
-            color: var(--text-muted);
-            position: relative;
-        }
-
-        .nav-links a:hover, .nav-links a.active {
-            color: var(--accent);
-        }
-
-        .btn-outline {
-            border: 1px solid var(--border-color);
-            padding: 0.6rem 1.5rem;
-            border-radius: 50px;
-            font-size: 0.8rem;
-            font-weight: 600;
-            letter-spacing: 1px;
-            color: var(--accent);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 0.5rem;
-            cursor: pointer;
-        }
-
-        .btn-outline:hover {
-            border-color: var(--accent);
-            background: var(--accent-transparent);
-        }
-
-        /* --- Video Viewer Specific Styles --- */
-        #video-viewer-section {
-            padding-top: 130px;
-            min-height: 100vh;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            padding-bottom: 80px;
-        }
-
-        .video-container {
-            width: 100%;
-            max-width: 1200px;
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            border-radius: 12px;
-            overflow: hidden;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-            margin-bottom: 2rem;
-            opacity: 0;
-            transform: translateY(20px);
-            animation: fadeUp 0.6s ease forwards;
-        }
-
-        .video-wrapper {
-            position: relative;
-            padding-bottom: 56.25%; /* 16:9 aspect ratio */
-            height: 0;
-            width: 100%;
-        }
-
-        .video-wrapper iframe {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            border: none;
-        }
-
-        .video-info {
-            padding: 2.5rem;
-        }
-
-        .video-title {
-            font-size: 2rem;
-            font-weight: 800;
-            color: var(--accent);
-            margin-bottom: 1rem;
-        }
-
-        .video-desc {
-            font-size: 1.1rem;
-            color: var(--text-muted);
-            line-height: 1.8;
-            white-space: pre-line;
-        }
-
-        .error-message {
-            color: #ff6b6b;
-            font-size: 1.2rem;
-            text-align: center;
-            margin-top: 2rem;
-            display: none;
-        }
-
-        .back-link {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.5rem;
-            color: var(--text-muted);
-            font-weight: 600;
-            font-size: 0.9rem;
-            margin-bottom: 2rem;
-            align-self: flex-start;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            transition: var(--transition);
-        }
-
-        .back-link:hover {
-            color: var(--accent);
-            transform: translateX(-5px);
-        }
-
-        @keyframes fadeUp {
-            from {
-                opacity: 0;
-                transform: translateY(20px);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-        
-        @media (max-width: 768px) {
-            .nav-links {
-                display: none;
-            }
-            .video-title {
-                font-size: 1.5rem;
-            }
-            #video-viewer-section {
-                padding-top: 100px;
-                padding-left: 1rem;
-                padding-right: 1rem;
-            }
-            .video-info {
-                padding: 1.5rem;
-            }
-        }
-    </style>
+    @media (max-width: 860px) {
+      .v-body { grid-template-columns: 1fr; }
+      .v-side { position: static; order: 2; }
+    }
+  </style>
 </head>
 <body>
-    <nav>
-        <div class="logo">
-            <img src="images/CVLogo.png" alt="CV Logo" class="cv-logo-img">
-            <div class="logo-text">
-                <span class="logo-name">CHINTAN VADGAMA</span>
-                <span class="logo-title">GAME VFX & TECHNICAL ARTIST</span>
-            </div>
-        </div>
-        <div class="nav-links">
-            <a href="index.html#hero">HOME</a>
-            <a href="index.html#tools">TOOLS</a>
-            <a href="index.html#projects">WORK</a>
-            <a href="index.html#gwo">GAMES</a>
-            <a href="index.html#about">ABOUT</a>
-            <a href="photography.html">PHOTOGRAPHY</a>
-        </div>
-        <a href="mailto:chintan.vadgama09@gmail.com" class="btn-outline">LET'S CONNECT ↗</a>
-    </nav>
+  <a class="skip" href="#main">Skip to content</a>
 
-    <section id="video-viewer-section" class="container">
-        <a href="javascript:history.back()" class="back-link">&larr; BACK</a>
-        
-        <div class="error-message" id="error-msg">Video not found.</div>
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a class="brand" href="index.html" aria-label="Chintan Vadgama, home">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">
+          <span class="brand-name">Chintan Vadgama</span>
+          <span class="brand-role">Game VFX &amp; Technical Artist</span>
+        </span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="index.html#projects" class="is-active"><span class="n">01</span>Work</a>
+        <a href="index.html#gwo"><span class="n">02</span>Games</a>
+        <a href="index.html#tools"><span class="n">03</span>Arsenal</a>
+        <a href="index.html#about"><span class="n">04</span>About</a>
+        <a href="photography.html"><span class="n">05</span>Photography</a>
+      </nav>
+      <a class="btn btn-sm btn-gold nav-cta" href="mailto:chintan.vadgama09@gmail.com">Let's connect
+        <svg class="arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
+      </a>
+      <button class="nav-toggle" type="button" aria-label="Open menu"><span></span><span></span></button>
+    </div>
+  </header>
 
-        <div class="video-container" id="video-content" style="display: none;">
-            <div class="video-wrapper">
-                <iframe id="yt-iframe" src="" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
-            </div>
-            <div class="video-info">
-                <h1 class="video-title" id="video-title">Loading...</h1>
-                <p class="video-desc" id="video-desc">Loading description...</p>
-            </div>
-        </div>
+  <main id="main">
+    <header class="wrap page-head">
+      <a class="link-arrow" href="index.html#projects">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6"/></svg>
+        All work
+      </a>
+      <p class="eyebrow" id="v-eyebrow">Video</p>
+      <h1 class="page-title" id="v-title" style="margin-top:18px">Loading&hellip;</h1>
+    </header>
+
+    <div id="v-content">
+      <section class="wrap v-stage" aria-label="Video player">
+        <div class="v-frame reticle is-on skel" id="v-frame"></div>
+      </section>
+
+      <section class="wrap v-body">
+        <aside class="v-side" id="v-side" hidden>
+          <div id="v-tools-box" hidden>
+            <h2>Built with</h2>
+            <ul class="tags" id="v-tools"></ul>
+          </div>
+          <div id="v-yt-box" hidden>
+            <a class="btn btn-ghost" id="v-yt" href="#" target="_blank" rel="noopener noreferrer">Watch on YouTube
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg>
+            </a>
+          </div>
+        </aside>
+        <article class="prose" id="v-desc"></article>
+      </section>
+    </div>
+
+    <section class="wrap v-more" id="v-more" hidden>
+      <div class="sec-meta"><span class="sec-num">&#9670;</span><span>More videos</span><span class="sec-rule"></span></div>
+      <div class="v-list" id="v-list"></div>
     </section>
+  </main>
 
-    <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            const urlParams = new URLSearchParams(window.location.search);
-            const idParam = urlParams.get('id');
-            const errorMsg = document.getElementById('error-msg');
-            const videoContent = document.getElementById('video-content');
+  <footer class="foot">
+    <div class="wrap">
+      <h2 class="foot-title">Let's <span class="o">connect</span></h2>
+      <a class="foot-mail" href="mailto:chintan.vadgama09@gmail.com">chintan.vadgama09@gmail.com
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg>
+      </a>
+      <div class="foot-cols">
+        <div>
+          <h3>Elsewhere</h3>
+          <ul>
+            <li><a href="https://www.linkedin.com/in/chintanvadgama18/" target="_blank" rel="noopener noreferrer">LinkedIn</a></li>
+            <li><a href="https://www.behance.net/chintan_vadgama" target="_blank" rel="noopener noreferrer">Behance</a></li>
+            <li><a href="https://www.artstation.com/batboy18" target="_blank" rel="noopener noreferrer">ArtStation</a></li>
+          </ul>
+        </div>
+        <div>
+          <h3>Direct</h3>
+          <ul>
+            <li><a href="mailto:chintan.vadgama09@gmail.com">Email</a></li>
+            <li><a href="tel:+917600440447">Call</a></li>
+          </ul>
+        </div>
+        <div>
+          <h3>Explore</h3>
+          <ul>
+            <li><a href="index.html#projects">Work</a></li>
+            <li><a href="index.html#gwo">Games</a></li>
+            <li><a href="photography.html">Photography</a></li>
+          </ul>
+        </div>
+      </div>
+      <ul class="socials" data-socials hidden>
+        <li><a href="https://www.linkedin.com/in/chintanvadgama18/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg></a></li>
+        <li><a href="https://www.behance.net/chintan_vadgama" target="_blank" rel="noopener noreferrer" aria-label="Behance"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22 7h-7v-2h7v2zm1.726 10c-.442 1.297-2.029 3-5.101 3-3.074 0-5.564-1.729-5.564-5.675 0-3.91 2.325-5.92 5.466-5.92 3.082 0 4.964 1.782 5.375 4.426.078.506.109 1.188.095 2.14h-8.027c.13 3.211 3.483 3.312 4.588 2.029h3.168zm-7.686-4h4.965c-.105-1.547-1.136-2.219-2.477-2.219-1.466 0-2.277.768-2.488 2.219zm-9.574 6.988h-6.466v-14.967h6.953c5.476.081 5.58 5.444 2.72 6.906 3.461 1.26 3.577 8.061-3.207 8.061zm-3.466-8.988h3.584c2.508 0 2.906-3-.312-3h-3.272v3zm3.391 3h-3.391v3.016h3.341c3.055 0 2.868-3.016.05-3.016z"/></svg></a></li>
+        <li><a href="https://www.artstation.com/batboy18" target="_blank" rel="noopener noreferrer" aria-label="ArtStation"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M.014 19.264l2.932 4.736h13.084l-2.333-4.048H4.63l-3.467-6.171-.384-.667zm10.741-17.264l-6.834 11.846h4.298l3.435-5.952 3.447 5.952h4.301zM15.932 14.39l-3.235 5.61h6.817l3.235-5.61z"/></svg></a></li>
+      </ul>
+      <div class="foot-bar">
+        <span>&copy; <span data-year>2026</span> Chintan Vadgama. Based in Rajkot, Gujarat.</span>
+        <a href="#main">Back to top &uarr;</a>
+      </div>
+    </div>
+  </footer>
 
-            if (idParam === null || isNaN(idParam) || idParam.trim() === '') {
-                errorMsg.textContent = 'No video ID specified.';
-                errorMsg.style.display = 'block';
-                return;
-            }
+  <script src="assets/js/site.js?v=1"></script>
+  <script>
+  (function () {
+    "use strict";
+    var CV = window.CV, esc = CV.esc, pad = CV.pad;
+    var titleEl = document.getElementById("v-title");
 
-            const videoIndex = parseInt(idParam, 10);
+    function youTubeId(url) {
+      var m = /(?:embed\/|watch\?v=|youtu\.be\/|shorts\/)([\w-]{6,})/.exec(url || "");
+      return m ? m[1] : "";
+    }
 
-            fetch('videos.json')
-                .then(response => {
-                    if (!response.ok) {
-                        throw new Error('Failed to load video data.');
-                    }
-                    return response.json();
-                })
-                .then(videos => {
-                    if (videoIndex >= 0 && videoIndex < videos.length) {
-                        const videoData = videos[videoIndex];
-                        
-                        document.getElementById('video-title').textContent = videoData.title;
-                        document.getElementById('video-desc').innerHTML = videoData.description;
-                        if (videoData.video) {
-                            document.getElementById('yt-iframe').src = videoData.video;
-                        } else {
-                            document.getElementById('yt-iframe').style.display = 'none';
-                        }
-                        
-                        document.title = videoData.title + ' | Chintan Vadgama';
-                        
-                        videoContent.style.display = 'block';
-                    } else {
-                        errorMsg.textContent = 'Video not found. Invalid ID.';
-                        errorMsg.style.display = 'block';
-                    }
-                })
-                .catch(error => {
-                    console.error('Error fetching videos.json:', error);
-                    errorMsg.textContent = 'An error occurred while loading video data.';
-                    errorMsg.style.display = 'block';
-                });
-        });
-    </script>
+    function fail(message) {
+      titleEl.textContent = "Video not found";
+      document.getElementById("v-eyebrow").textContent = "Video";
+      document.getElementById("v-content").innerHTML =
+        '<div class="wrap" style="margin-top:40px"><p class="notice">' + esc(message) +
+        ' <a href="index.html#projects">Back to all work</a></p></div>';
+    }
+
+    var raw = new URLSearchParams(location.search).get("id");
+    var id = raw === null || raw.trim() === "" ? NaN : Number(raw);
+    if (!Number.isInteger(id) || id < 0) {
+      fail("No video was specified.");
+      return;
+    }
+
+    Promise.all([
+      CV.fetchJSON("videos.json"),
+      CV.fetchJSON("projects.json").catch(function () { return []; })
+    ]).then(function (res) {
+      var videos = res[0], projects = Array.isArray(res[1]) ? res[1] : [];
+      if (!Array.isArray(videos) || id >= videos.length) {
+        fail("This video doesn't exist (any more).");
+        return;
+      }
+
+      function projectFor(i) {
+        return projects.filter(function (p) {
+          return (p.link || "").replace(/\s/g, "") === "video.html?id=" + i;
+        })[0];
+      }
+
+      var v = videos[id];
+      var project = projectFor(id);
+      document.title = (v.title || "Video") + " — Chintan Vadgama";
+      titleEl.textContent = v.title || "Untitled video";
+      document.getElementById("v-eyebrow").textContent = "Video \u00b7 " + pad(id + 1) + " / " + pad(videos.length);
+
+      var frame = document.getElementById("v-frame");
+      frame.classList.remove("skel");
+      if (v.video) {
+        var iframe = document.createElement("iframe");
+        iframe.src = v.video;
+        iframe.title = v.title || "Video";
+        iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
+        iframe.allowFullscreen = true;
+        iframe.referrerPolicy = "strict-origin-when-cross-origin";
+        frame.appendChild(iframe);
+      } else {
+        frame.parentNode.hidden = true;
+      }
+
+      var desc = document.getElementById("v-desc");
+      desc.innerHTML = v.description || "";
+      desc.querySelectorAll('a[href^="http"]').forEach(function (a) {
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+      });
+
+      var side = document.getElementById("v-side");
+      var tools = project && project.tools ? project.tools : [];
+      if (tools.length) {
+        document.getElementById("v-tools").innerHTML = tools.map(function (t) { return '<li class="tag">' + esc(t) + "</li>"; }).join("");
+        document.getElementById("v-tools-box").hidden = false;
+        side.hidden = false;
+      }
+      var yt = youTubeId(v.video);
+      if (yt) {
+        document.getElementById("v-yt").href = "https://www.youtube.com/watch?v=" + yt;
+        document.getElementById("v-yt-box").hidden = false;
+        side.hidden = false;
+      }
+
+      // Other videos
+      var others = videos.map(function (o, i) { return { o: o, i: i }; }).filter(function (x) { return x.i !== id; });
+      if (others.length) {
+        document.getElementById("v-list").innerHTML = others.map(function (x) {
+          var p = projectFor(x.i);
+          var ytid = youTubeId(x.o.video);
+          var thumb = (p && p.image) || (ytid ? "https://i.ytimg.com/vi/" + ytid + "/hqdefault.jpg" : "");
+          return '<a class="v-item" href="video.html?id=' + x.i + '">' +
+              '<div class="media">' + (thumb ? '<img src="' + esc(thumb) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : "") + "</div>" +
+              '<div><span class="mono">Video ' + pad(x.i + 1) + "</span><h3>" + esc(x.o.title || "Untitled") + "</h3></div>" +
+            "</a>";
+        }).join("");
+        document.getElementById("v-more").hidden = false;
+      }
+    }).catch(function (err) {
+      console.error(err);
+      fail("Video data could not be loaded. Please refresh the page.");
+    });
+  })();
+  </script>
 </body>
 </html>
