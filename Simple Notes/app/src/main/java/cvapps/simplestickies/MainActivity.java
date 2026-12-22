@@ -79,7 +79,11 @@ public class MainActivity extends Activity implements Ui.CardHost, Sync.Listener
     private MasonryLayout grid, paletteGrid;
     private View content, empty, undoBar, editorContent;
     private SheetLayout coffeeSheet, settingsSheet, openSheet;
-    private View themePill;
+    private View themePill, cornerPill;
+    private LinearLayout cornerRow;
+    /** The corner style on screen right now, as a {@link Prefs#CORNER_SCALE} value; it differs mid-animation. */
+    private float shownCorners = -1;
+    private ValueAnimator cornerAnim;
     private ImageButton fab, backBtn, deleteBtn;
     private FrameLayout editor;
     private EditText input;
@@ -769,8 +773,9 @@ public class MainActivity extends Activity implements Ui.CardHost, Sync.Listener
         if (animate && !wasOpen && from != null && root.isLaidOut()) {
             // the card (or the + button) itself grows into the open note
             morph.cancel();
-            morph.set(rectOf(from), from == fab ? fab.getWidth() / 2f : Ui.dp(this, 22), 0f);
-            morph.run(fullRect(), Ui.dp(this, 22), 1f, 440, Ui.EASE, morph::rest);
+            float corner = Prefs.corner(this, Ui.CARD_CORNER);
+            morph.set(rectOf(from), from == fab ? fab.getWidth() / 2f : corner, 0f);
+            morph.run(fullRect(), corner, 1f, 440, Ui.EASE, morph::rest);
             if (n.isList()) todo.playEntrance(100);
             for (int i = 0; i < colorRow.getChildCount(); i++) {
                 View d = colorRow.getChildAt(i);
@@ -907,7 +912,7 @@ public class MainActivity extends Activity implements Ui.CardHost, Sync.Listener
         editor.post(() -> {
             if (editorOpen) return;
             RectF to = rectOf(t);
-            morph.run(to, t == card ? Ui.dp(this, 22) : to.height() / 2f, 0f, 360, Ui.EASE,
+            morph.run(to, t == card ? Prefs.corner(this, Ui.CARD_CORNER) : to.height() / 2f, 0f, 360, Ui.EASE,
                     () -> editor.setVisibility(View.GONE));
             if (t == undoBar) return;
             if (t == fab) {
@@ -1195,6 +1200,46 @@ public class MainActivity extends Activity implements Ui.CardHost, Sync.Listener
             paletteGrid.addView(tile);
         }
 
+        cornerPill = findViewById(R.id.corner_pill);
+        cornerRow = findViewById(R.id.corner_row);
+        int[] corners = {R.string.corners_sharp, R.string.corners_small, R.string.corners_medium, R.string.corners_round};
+        for (int i = 0; i < corners.length; i++) {
+            LinearLayout seg = new LinearLayout(this);
+            seg.setGravity(Gravity.CENTER);
+            seg.setContentDescription(getString(corners[i]));
+            View shape = new View(this); // a little square with these corners
+            shape.setBackground(Ui.round(0, Ui.dp(this, 5) * Prefs.CORNER_SCALE[i]));
+            shape.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            seg.addView(shape, new LinearLayout.LayoutParams(Ui.dp(this, 14), Ui.dp(this, 14)));
+            TextView name = new TextView(this);
+            name.setText(corners[i]);
+            name.setTextSize(14);
+            name.setSingleLine(true);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            name.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            nlp.leftMargin = Ui.dp(this, 6);
+            seg.addView(name, nlp);
+            final int level = i;
+            seg.setOnClickListener(v -> pickCorners(level));
+            cornerRow.addView(seg, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        }
+        cornerRow.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            int w = (r - l) / Prefs.CORNER_SCALE.length;
+            ViewGroup.LayoutParams lp = cornerPill.getLayoutParams();
+            if (lp.width != w) {
+                lp.width = w;
+                cornerPill.setLayoutParams(lp);
+                cornerPill.setTranslationX(w * Prefs.corners(this));
+            }
+        });
+        // the sheets share one drawable from resources: give each its own before reshaping it
+        findViewById(R.id.settings_card).getBackground().mutate();
+        findViewById(R.id.coffee_card).getBackground().mutate();
+        applyCorners(Prefs.cornerScale(this));
+
         findViewById(R.id.bright_row).setOnClickListener(v -> {
             boolean on = !Prefs.brightInDark(this);
             Prefs.setBrightInDark(this, on);
@@ -1289,7 +1334,10 @@ public class MainActivity extends Activity implements Ui.CardHost, Sync.Listener
     @Override
     public void onSettingsChanged() {
         if (Prefs.theme(this) != shownTheme) switchLook(root.getWidth() / 2, 0);
-        else applyColors();
+        else {
+            applyColors();
+            reshape();
+        }
     }
 
     @Override
@@ -1329,6 +1377,54 @@ public class MainActivity extends Activity implements Ui.CardHost, Sync.Listener
             }
         }
         brightSwitch.setChecked(Prefs.brightInDark(this));
+
+        int corners = Prefs.corners(this);
+        for (int i = 0; i < cornerRow.getChildCount(); i++) {
+            LinearLayout seg = (LinearLayout) cornerRow.getChildAt(i);
+            int ink = getColor(i == corners ? R.color.on_accent : R.color.text2);
+            ((GradientDrawable) seg.getChildAt(0).getBackground()).setStroke(Ui.dp(this, 1.6f), ink);
+            ((TextView) seg.getChildAt(1)).setTextColor(ink);
+            seg.setSelected(i == corners);
+        }
+        float cx = cornerPill.getWidth() * corners;
+        if (animate) cornerPill.animate().translationX(cx).setDuration(420).setInterpolator(Ui.SOFT_SPRING).start();
+        else cornerPill.setTranslationX(cx);
+    }
+
+    private void pickCorners(int level) {
+        if (level == Prefs.corners(this)) return;
+        cornerRow.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        Prefs.setCorners(this, level);
+        refreshSettings(true);
+        reshape();
+        NoteWidget.refreshAll(this);
+    }
+
+    /** Eases every rounded thing on screen to the chosen corners. */
+    private void reshape() {
+        float to = Prefs.cornerScale(this);
+        if (cornerAnim != null) cornerAnim.cancel();
+        if (shownCorners == to) return;
+        cornerAnim = ValueAnimator.ofFloat(shownCorners, to);
+        cornerAnim.setDuration(560);
+        cornerAnim.setInterpolator(Ui.SOFT_SPRING);
+        cornerAnim.addUpdateListener(a -> applyCorners((float) a.getAnimatedValue()));
+        cornerAnim.start();
+    }
+
+    private void applyCorners(float scale) {
+        shownCorners = scale;
+        float d = getResources().getDisplayMetrics().density * Math.max(0f, scale);
+        for (LinearLayout card : cards.values()) Ui.setCorners(card, Ui.CARD_CORNER * d);
+        for (int p = 0; p < paletteGrid.getChildCount(); p++)
+            ((GradientDrawable) paletteGrid.getChildAt(p).getBackground()).setCornerRadius(18 * d);
+        float r = 32 * d;
+        float[] top = {r, r, r, r, 0, 0, 0, 0};
+        for (int id : new int[]{R.id.settings_card, R.id.coffee_card}) {
+            View sheet = findViewById(id);
+            ((GradientDrawable) sheet.getBackground()).setCornerRadii(top);
+            sheet.invalidateOutline();
+        }
     }
 
     private void pickTheme(int theme) {

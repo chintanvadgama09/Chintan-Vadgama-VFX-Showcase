@@ -47,6 +47,11 @@
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <string name="corners">Corners</string>
+    <string name="corners_sharp">Sharp</string>
+    <string name="corners_small">Small</string>
+    <string name="corners_medium">Medium</string>
+    <string name="corners_round">Round</string>
     <string name="note_colors">Note colors</string>
     <string name="bright_title">Bright notes in dark mode</string>
     <string name="bright_sub">Use the light-theme colors at night</string>

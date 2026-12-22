@@ -8,6 +8,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.text.SpannableString;
@@ -55,6 +56,19 @@ final class Ui {
         return Math.round(v * c.getResources().getDisplayMetrics().density);
     }
 
+    /** A card's corner radius in dp when corners are set to round. */
+    static final float CARD_CORNER = 22;
+
+    /** Reshapes a card's corners, with its press ripple and shadow. */
+    static void setCorners(View card, float radius) {
+        ((GradientDrawable) card.getBackground()).setCornerRadius(radius);
+        if (card.getForeground() instanceof RippleDrawable) {
+            Drawable mask = ((RippleDrawable) card.getForeground()).findDrawableByLayerId(android.R.id.mask);
+            if (mask instanceof GradientDrawable) ((GradientDrawable) mask).setCornerRadius(radius);
+        }
+        card.invalidateOutline();
+    }
+
     static GradientDrawable round(int color, float radius) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(color);
@@ -71,7 +85,7 @@ final class Ui {
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 16));
-        card.setBackground(round(0, dp(c, 22)));
+        card.setBackground(round(0, Prefs.corner(c, CARD_CORNER)));
         card.setClickable(true);
         card.setFocusable(true);
         card.setStateListAnimator(AnimatorInflater.loadStateListAnimator(c, R.animator.press));
@@ -275,7 +289,7 @@ final class Ui {
         Object r = card.getTag(R.id.card_ripple);
         if (!Boolean.valueOf(light).equals(r)) {
             card.setTag(R.id.card_ripple, light);
-            GradientDrawable mask = round(Color.WHITE, dp(card.getContext(), 22));
+            GradientDrawable mask = round(Color.WHITE, ((GradientDrawable) card.getBackground()).getCornerRadius());
             card.setForeground(new RippleDrawable(
                     ColorStateList.valueOf(light ? 0x1A000000 : 0x1AFFFFFF), null, mask));
         }

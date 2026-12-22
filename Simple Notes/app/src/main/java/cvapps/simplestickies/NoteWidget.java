@@ -314,7 +314,8 @@ public class NoteWidget extends AppWidgetProvider {
     }
 
     private static void paintBase(Context c, RemoteViews rv, int[] dn) {
-        colorInt(c, rv, R.id.w_bg, "setColorFilter", dn[0], dn[1]);
+        rv.setImageViewResource(android.R.id.background, Prefs.widgetShape(c));
+        colorInt(c, rv, android.R.id.background, "setColorFilter", dn[0], dn[1]);
         colorInt(c, rv, R.id.w_title, "setTextColor", Prefs.ink(dn[0]), Prefs.ink(dn[1]));
         colorInt(c, rv, R.id.w_add, "setColorFilter", Prefs.ink2(dn[0]), Prefs.ink2(dn[1]));
         if (rv.getLayoutId() == R.layout.widget_note)

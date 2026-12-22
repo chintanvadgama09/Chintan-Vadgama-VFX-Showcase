@@ -533,6 +533,33 @@
 
                 <TextView
                     style="@style/SectionLabel"
+                    android:text="@string/corners" />
+
+                <FrameLayout
+                    android:id="@+id/corner_track"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/track_bg"
+                    android:padding="4dp">
+
+                    <View
+                        android:id="@+id/corner_pill"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/pill_selected"
+                        android:elevation="1dp" />
+
+                    <LinearLayout
+                        android:id="@+id/corner_row"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:elevation="2dp"
+                        android:orientation="horizontal" />
+                </FrameLayout>
+
+                <TextView
+                    style="@style/SectionLabel"
                     android:text="@string/sync_section" />
 
                 <LinearLayout

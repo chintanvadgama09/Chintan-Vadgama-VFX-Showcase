@@ -22,7 +22,7 @@ final class HoldMenu {
         this.a = a;
         list = new LinearLayout(a);
         list.setOrientation(LinearLayout.VERTICAL);
-        list.setBackgroundResource(R.drawable.menu_bg);
+        list.setBackground(Ui.round(a.getColor(R.color.menu), Prefs.corner(a, 20)));
         list.setClipToOutline(true);
         list.setElevation(Ui.dp(a, 10));
         int p = Ui.dp(a, 6);

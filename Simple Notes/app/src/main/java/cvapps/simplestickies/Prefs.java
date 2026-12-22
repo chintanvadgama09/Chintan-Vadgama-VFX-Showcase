@@ -9,7 +9,7 @@ import android.graphics.Color;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** User settings: app theme, note palette, and whether dark mode keeps the bright colors. */
+/** User settings: app theme, note palette, whether dark mode keeps the bright colors, and how round corners are. */
 final class Prefs {
     static final int THEME_SYSTEM = 0, THEME_LIGHT = 1, THEME_DARK = 2;
 
@@ -33,6 +33,10 @@ final class Prefs {
     };
     static final int COLORS = 6;
 
+    /** Corner styles: sharp, small, medium, round. Each scales the original (round) radius of a shape. */
+    static final float[] CORNER_SCALE = {0.18f, 0.45f, 0.72f, 1f};
+    static final int CORNERS_DEFAULT = 1;
+
     private Prefs() {
     }
 
@@ -51,6 +55,38 @@ final class Prefs {
 
     static boolean brightInDark(Context c) {
         return sp(c).getBoolean("bright", false);
+    }
+
+    static int corners(Context c) {
+        int k = sp(c).getInt("corners", CORNERS_DEFAULT);
+        return k < 0 || k >= CORNER_SCALE.length ? CORNERS_DEFAULT : k;
+    }
+
+    static float cornerScale(Context c) {
+        return CORNER_SCALE[corners(c)];
+    }
+
+    /** A corner radius in px for a shape whose round style is the given dp. */
+    static float corner(Context c, float roundDp) {
+        return roundDp * cornerScale(c) * c.getResources().getDisplayMetrics().density;
+    }
+
+    /** The widget background for the chosen corners (widgets can't take a radius at run time). */
+    static int widgetShape(Context c) {
+        switch (corners(c)) {
+            case 0:
+                return R.drawable.widget_shape_0;
+            case 2:
+                return R.drawable.widget_shape_2;
+            case 3:
+                return R.drawable.widget_shape_3;
+            default:
+                return R.drawable.widget_shape;
+        }
+    }
+
+    static void setCorners(Context c, int v) {
+        edited(c, sp(c).edit().putInt("corners", v));
     }
 
     static void setTheme(Context c, int v) {
@@ -88,7 +124,7 @@ final class Prefs {
 
     static JSONObject toJson(Context c) throws JSONException {
         return new JSONObject().put("theme", theme(c)).put("palette", palette(c))
-                .put("bright", brightInDark(c)).put("at", editedAt(c));
+                .put("bright", brightInDark(c)).put("corners", corners(c)).put("at", editedAt(c));
     }
 
     /** Takes over settings from another phone. Returns whether anything looks different now. */
@@ -97,8 +133,11 @@ final class Prefs {
         if (t < THEME_SYSTEM || t > THEME_DARK) t = THEME_SYSTEM;
         if (p < 0 || p >= LIGHT.length) p = 0;
         boolean b = o.optBoolean("bright");
-        boolean differs = t != theme(c) || p != palette(c) || b != brightInDark(c);
-        sp(c).edit().putInt("theme", t).putInt("palette", p).putBoolean("bright", b)
+        // a phone on 1.2 or older doesn't know corners: keep ours
+        int k = o.has("corners") ? o.optInt("corners") : corners(c);
+        if (k < 0 || k >= CORNER_SCALE.length) k = CORNERS_DEFAULT;
+        boolean differs = t != theme(c) || p != palette(c) || b != brightInDark(c) || k != corners(c);
+        sp(c).edit().putInt("theme", t).putInt("palette", p).putBoolean("bright", b).putInt("corners", k)
                 .putLong("at", o.optLong("at")).apply();
         return differs;
     }

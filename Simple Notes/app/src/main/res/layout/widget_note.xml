@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The sticky hugs what it holds: a short note is a short card, a long one fills the space. -->
+<!-- The sticky hugs what it holds: a short note is a short card, a long one fills the space.
+     Its background has the id android:id/background so launchers keep our corners instead of rounding their own. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -12,9 +13,10 @@
         android:minHeight="64dp">
 
         <ImageView
-            android:id="@+id/w_bg"
+            android:id="@android:id/background"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:clipToOutline="true"
             android:importantForAccessibility="no"
             android:scaleType="fitXY"
             android:src="@drawable/widget_shape" />
