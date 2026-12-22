@@ -58,6 +58,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -98,6 +99,9 @@ public class MainActivity extends Activity implements Ui.CardHost, Sync.Listener
     private final TypefaceSpan titleFace = new TypefaceSpan("sans-serif-medium");
     private final RelativeSizeSpan titleSize = new RelativeSizeSpan(1.2f);
     private Morph morph;
+    private View titleBar, searchBar, searchBtn;
+    private EditText searchInput;
+    private boolean searching;
     private LayoutTransition gridMotion;
     private HoldMenu holdMenu;
     private int shownTheme;
@@ -158,10 +162,12 @@ public class MainActivity extends Activity implements Ui.CardHost, Sync.Listener
 
         fab.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            closeSearch();
             openEditor(store.create(Note.NOTE), fab, true);
         });
         fab.setOnLongClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            closeSearch();
             openEditor(store.create(Note.LIST), fab, true);
             return true;
         });
@@ -170,11 +176,14 @@ public class MainActivity extends Activity implements Ui.CardHost, Sync.Listener
             else if (y < oy - 6 || y <= 0) setFabVisible(true);
         });
         findViewById(R.id.settings).setOnClickListener(v -> showSheet(settingsSheet, true));
+        setupSearch();
         findViewById(R.id.coffee).setOnClickListener(v -> showSheet(coffeeSheet, true));
         findViewById(R.id.coffee_later).setOnClickListener(v -> hideSheet());
         coffeeSheet.setOnDismiss(this::hideSheet);
         settingsSheet.setOnDismiss(this::hideSheet);
-        empty.setOnClickListener(v -> openEditor(store.create(Note.NOTE), findViewById(R.id.empty_art), true));
+        empty.setOnClickListener(v -> {
+            if (!searching) openEditor(store.create(Note.NOTE), findViewById(R.id.empty_art), true);
+        });
         findViewById(R.id.scrim).setOnClickListener(v -> hideSheet());
         findViewById(R.id.settings_scrim).setOnClickListener(v -> hideSheet());
         findViewById(R.id.coffee_go).setOnClickListener(v -> {
@@ -293,7 +302,7 @@ public class MainActivity extends Activity implements Ui.CardHost, Sync.Listener
 
     private static boolean wantsEditor(Intent i) {
         return i != null && (i.getLongExtra(EXTRA_NOTE_ID, -1) > 0 || ACTION_NEW.equals(i.getAction())
-                || ACTION_NEW_LIST.equals(i.getAction()));
+                || ACTION_NEW_LIST.equals(i.getAction()) || Intent.ACTION_SEND.equals(i.getAction()));
     }
 
     private void handleIntent(Intent i) {
@@ -307,10 +316,133 @@ public class MainActivity extends Activity implements Ui.CardHost, Sync.Listener
                 openEditor(n, animate ? cards.get(id) : null, animate);
             }
         } else if (ACTION_NEW.equals(i.getAction())) {
+            closeSearch();
             openEditor(store.create(Note.NOTE), animate ? fab : null, animate);
         } else if (ACTION_NEW_LIST.equals(i.getAction())) {
+            closeSearch();
             openEditor(store.create(Note.LIST), animate ? fab : null, animate);
+        } else if (Intent.ACTION_SEND.equals(i.getAction())
+                && (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
+            receiveShared(i, animate);
         }
+    }
+
+    /** Text shared from another app becomes a new sticky, saved right away and open for editing. */
+    private void receiveShared(Intent i, boolean animate) {
+        CharSequence body = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        String subject = i.getStringExtra(Intent.EXTRA_SUBJECT);
+        String text = body == null ? "" : body.toString().trim();
+        if (subject != null && !subject.trim().isEmpty() && !text.startsWith(subject.trim()))
+            text = text.isEmpty() ? subject.trim() : subject.trim() + "\n" + text;
+        setIntent(new Intent(this, MainActivity.class)); // don't make it twice
+        if (text.isEmpty()) return;
+        closeSearch();
+        Note n = store.create(Note.NOTE);
+        n.text = text;
+        if (Note.looksLikeList(text)) n.toList(); // a list shared from here (or a checklist from elsewhere) stays a list
+        store.save(n);
+        render();
+        openEditor(n, animate ? fab : null, animate);
+    }
+
+    private void share(long id) {
+        Note n = store.find(id);
+        if (n == null || n.isBlank()) return;
+        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, n.asText());
+        if (!n.title().isEmpty()) send.putExtra(Intent.EXTRA_TITLE, n.title());
+        try {
+            startActivity(Intent.createChooser(send, null));
+        } catch (ActivityNotFoundException ignored) {
+        }
+    }
+
+    private void toggleTop(long id) {
+        Note n = store.find(id);
+        if (n == null) return;
+        n.top = !n.top;
+        n.touch();
+        store.save(n);
+        render();
+        Toast.makeText(this, n.top ? R.string.on_top_done : R.string.off_top_done, Toast.LENGTH_SHORT).show();
+    }
+
+    // ----------------------------------------------------------------- search
+
+    private void setupSearch() {
+        Ui.find = new String[0]; // a rebuilt screen starts without a search
+        titleBar = findViewById(R.id.title_bar);
+        searchBar = findViewById(R.id.search_bar);
+        searchBtn = findViewById(R.id.search_btn);
+        searchInput = findViewById(R.id.search_input);
+        searchBar.setBackground(Ui.round(getColor(R.color.track), Ui.dp(this, 26)));
+        searchBtn.setOnClickListener(v -> openSearch());
+        findViewById(R.id.search_close).setOnClickListener(v -> closeSearch());
+        searchInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                String q = s.toString().trim().toLowerCase(Locale.ROOT);
+                Ui.find = q.isEmpty() ? new String[0] : q.split("\\s+");
+                render();
+            }
+        });
+        searchInput.setOnEditorActionListener((v, action, e) -> {
+            keyboardOff(v);
+            return true;
+        });
+    }
+
+    private void openSearch() {
+        if (searching) return;
+        searching = true;
+        syncBack();
+        searchBar.animate().cancel();
+        searchBar.setVisibility(View.VISIBLE);
+        // the bar grows out of the search button
+        searchBar.setPivotX(searchBtn.getLeft() + searchBtn.getWidth() / 2f);
+        searchBar.setPivotY(searchBar.getHeight() / 2f);
+        searchBar.setScaleX(0.3f);
+        searchBar.setScaleY(0.8f);
+        searchBar.setAlpha(0f);
+        searchBar.animate().scaleX(1f).scaleY(1f).alpha(1f).setStartDelay(0).setDuration(460)
+                .setInterpolator(Ui.SOFT_SPRING).withEndAction(null).start();
+        titleBar.animate().alpha(0f).translationY(-Ui.dp(this, 10)).setStartDelay(0).setDuration(160)
+                .setInterpolator(Ui.EASE).withEndAction(() -> {
+                    if (searching) titleBar.setVisibility(View.INVISIBLE);
+                }).start();
+        searchInput.requestFocus();
+        searchInput.postDelayed(() -> {
+            InputMethodManager imm = getSystemService(InputMethodManager.class);
+            if (imm != null && searching && searchInput.hasFocus()) imm.showSoftInput(searchInput, InputMethodManager.SHOW_IMPLICIT);
+        }, 80);
+    }
+
+    private void closeSearch() {
+        if (!searching) return;
+        searching = false;
+        syncBack();
+        keyboardOff(searchInput);
+        searchInput.clearFocus();
+        searchInput.setText("");
+        titleBar.setVisibility(View.VISIBLE);
+        titleBar.animate().alpha(1f).translationY(0f).setStartDelay(60).setDuration(420)
+                .setInterpolator(Ui.SOFT_SPRING).withEndAction(null).start();
+        searchBar.animate().alpha(0f).scaleX(0.9f).setStartDelay(0).setDuration(150).setInterpolator(Ui.EASE)
+                .withEndAction(() -> {
+                    if (!searching) searchBar.setVisibility(View.INVISIBLE);
+                }).start();
+    }
+
+    private void keyboardOff(View v) {
+        InputMethodManager imm = getSystemService(InputMethodManager.class);
+        if (imm != null) imm.hideSoftInputFromWindow(v.getWindowToken(), 0);
     }
 
     // ------------------------------------------------------------------- grid
@@ -320,9 +452,25 @@ public class MainActivity extends Activity implements Ui.CardHost, Sync.Listener
         LayoutTransition want = editorOpen ? null : gridMotion;
         if (grid.getLayoutTransition() != want) grid.setLayoutTransition(want);
         List<Note> all = store.all();
-        HashSet<Long> keep = new HashSet<>();
-        for (Note n : all) if (!n.isBlank()) keep.add(n.id);
+        all.removeIf(Note::isBlank);
 
+        // Only the order changed (a note went to the top): every card glides to its new place.
+        HashMap<View, int[]> was = null;
+        if (want != null && grid.isLaidOut() && !inOrder(all)) {
+            boolean same = all.size() == grid.getChildCount();
+            for (Note n : all) same &= cards.containsKey(n.id);
+            if (same) {
+                was = new HashMap<>();
+                for (int i = 0; i < grid.getChildCount(); i++) {
+                    View v = grid.getChildAt(i);
+                    was.put(v, new int[]{v.getLeft(), v.getTop()});
+                }
+                grid.setLayoutTransition(null);
+            }
+        }
+
+        HashSet<Long> keep = new HashSet<>();
+        for (Note n : all) keep.add(n.id);
         Iterator<Map.Entry<Long, LinearLayout>> it = cards.entrySet().iterator();
         while (it.hasNext()) {
             Map.Entry<Long, LinearLayout> e = it.next();
@@ -331,10 +479,13 @@ public class MainActivity extends Activity implements Ui.CardHost, Sync.Listener
                 it.remove();
             }
         }
-        int pos = 0, lists = 0;
+        int pos = 0, shown = 0, lists = 0;
         for (Note n : all) {
-            if (n.isBlank()) continue;
-            if (n.isList()) lists++;
+            boolean match = n.matches(Ui.find);
+            if (match) {
+                shown++;
+                if (n.isList()) lists++;
+            }
             LinearLayout card = cards.get(n.id);
             if (card == null) {
                 card = Ui.makeCard(this, n, this);
@@ -348,6 +499,7 @@ public class MainActivity extends Activity implements Ui.CardHost, Sync.Listener
                     return true;
                 });
                 cards.put(n.id, card);
+                card.setVisibility(match ? View.VISIBLE : View.GONE);
                 grid.addView(card, pos);
             } else {
                 Ui.bindCard(card, n, true);
@@ -356,17 +508,50 @@ public class MainActivity extends Activity implements Ui.CardHost, Sync.Listener
                     grid.removeView(card);
                     grid.addView(card, pos);
                 }
+                if ((card.getVisibility() == View.VISIBLE) != match) card.setVisibility(match ? View.VISIBLE : View.GONE);
             }
             pos++;
         }
-        showEmpty(pos == 0);
-        int notes = pos - lists;
+        if (was != null) glide(was);
+        boolean finding = Ui.find.length > 0;
+        searchBtn.setVisibility(all.isEmpty() && !searching ? View.GONE : View.VISIBLE);
+        showEmpty(shown == 0, finding);
+        int notes = shown - lists;
         String nc = getResources().getQuantityString(R.plurals.count, notes, notes);
         String lc = getResources().getQuantityString(R.plurals.count_lists, lists, lists);
-        countView.setText(pos == 0 ? "" : lists == 0 ? nc : notes == 0 ? lc : nc + "  ·  " + lc);
+        if (finding) countView.setText(shown == 0 ? "" : getResources().getQuantityString(R.plurals.found, shown, shown));
+        else countView.setText(shown == 0 ? "" : lists == 0 ? nc : notes == 0 ? lc : nc + "  ·  " + lc);
     }
 
-    private void showEmpty(boolean show) {
+    private boolean inOrder(List<Note> all) {
+        if (all.size() != grid.getChildCount()) return true; // something was added or removed: not a pure move
+        for (int i = 0; i < all.size(); i++) if (grid.getChildAt(i) != cards.get(all.get(i).id)) return false;
+        return true;
+    }
+
+    private void glide(Map<View, int[]> was) {
+        grid.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                grid.getViewTreeObserver().removeOnPreDrawListener(this);
+                for (Map.Entry<View, int[]> e : was.entrySet()) {
+                    View v = e.getKey();
+                    float dx = e.getValue()[0] - v.getLeft(), dy = e.getValue()[1] - v.getTop();
+                    if (dx == 0 && dy == 0) continue;
+                    v.setTranslationX(dx);
+                    v.setTranslationY(dy);
+                    v.animate().translationX(0f).translationY(0f).setStartDelay(0).setDuration(620)
+                            .setInterpolator(Ui.SOFT_SPRING).start();
+                }
+                if (!editorOpen) grid.setLayoutTransition(gridMotion);
+                return true;
+            }
+        });
+    }
+
+    private void showEmpty(boolean show, boolean finding) {
+        ((TextView) findViewById(R.id.empty_title)).setText(finding ? R.string.found_none : R.string.empty_title);
+        ((TextView) findViewById(R.id.empty_sub)).setText(finding ? R.string.found_none_sub : R.string.empty_sub);
         if (show == (empty.getVisibility() == View.VISIBLE)) return;
         empty.setVisibility(show ? View.VISIBLE : View.GONE);
         if (!show) return;
@@ -435,6 +620,8 @@ public class MainActivity extends Activity implements Ui.CardHost, Sync.Listener
         dimAllBut(card, 0.28f);
         holdMenu = new HoldMenu(this)
                 .add(R.drawable.ic_home_add, R.string.pin, () -> pinToHome(id))
+                .add(R.drawable.ic_keep, onTop(id) ? R.string.off_top : R.string.on_top, () -> toggleTop(id))
+                .add(R.drawable.ic_share, R.string.share, () -> share(id))
                 .add(R.drawable.ic_delete, R.string.delete, () -> {
                     Note n = store.find(id);
                     if (n == null) return;
@@ -449,6 +636,11 @@ public class MainActivity extends Activity implements Ui.CardHost, Sync.Listener
                     .withEndAction(() -> card.setStateListAnimator(
                             AnimatorInflater.loadStateListAnimator(this, R.animator.press))).start();
         });
+    }
+
+    private boolean onTop(long id) {
+        Note n = store.find(id);
+        return n != null && n.top;
     }
 
     private void dimAllBut(View card, float alpha) {
@@ -708,7 +900,8 @@ public class MainActivity extends Activity implements Ui.CardHost, Sync.Listener
             return;
         }
         // a kept note goes back into its card, a deleted one into the Undo pill, an empty one into the + button
-        final View card = deleted || n.isBlank() ? null : cards.get(n.id);
+        View shown = deleted || n.isBlank() ? null : cards.get(n.id);
+        final View card = shown != null && shown.getVisibility() == View.VISIBLE ? shown : null;
         final View t = card != null ? card : deleted && !n.isBlank() ? undoBar : fab;
         // let the grid lay out the (possibly new) card before aiming at it
         editor.post(() -> {
@@ -1240,6 +1433,10 @@ public class MainActivity extends Activity implements Ui.CardHost, Sync.Listener
             closeEditor(false);
             return true;
         }
+        if (searching) {
+            closeSearch();
+            return true;
+        }
         return false;
     }
 
@@ -1249,7 +1446,7 @@ public class MainActivity extends Activity implements Ui.CardHost, Sync.Listener
                 editorOpen ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_BEFORE_DESCENDANTS);
         fab.setFocusable(!editorOpen);
         if (Build.VERSION.SDK_INT < 33) return;
-        boolean need = editorOpen || openSheet != null;
+        boolean need = editorOpen || openSheet != null || searching;
         if (need && backCallback == null) backCallback = Back33.register(this,
                 Build.VERSION.SDK_INT >= 34 ? Back34.create(this) : this::handleBack);
         else if (!need && backCallback != null) {

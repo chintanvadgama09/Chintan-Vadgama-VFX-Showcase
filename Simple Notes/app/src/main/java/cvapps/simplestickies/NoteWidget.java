@@ -7,12 +7,20 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
+import android.graphics.Paint;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.SpannableString;
+import android.text.StaticLayout;
+import android.text.TextPaint;
+import android.text.TextUtils;
 import android.text.Spanned;
 import android.text.style.StrikethroughSpan;
+import android.util.DisplayMetrics;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 
@@ -30,9 +38,32 @@ public class NoteWidget extends AppWidgetProvider {
     static final String EXTRA_NOTE = "n";
     static final String EXTRA_ITEM = "i";
 
+    /**
+     * The same note widget with other starting heights (2 rows is {@link NoteWidget} itself).
+     * They are hidden from the widget list: the app picks the one that fits when it adds a note to the home screen.
+     */
+    public static class Rows1 extends NoteWidget {
+    }
+
+    public static class Rows3 extends NoteWidget {
+    }
+
+    public static class Rows4 extends NoteWidget {
+    }
+
+    private static final Class<?>[] NOTE_SIZES = {Rows1.class, NoteWidget.class, Rows3.class, Rows4.class};
+    private static final Class<?>[] LIST_SIZES =
+            {TodoWidget.Rows1.class, TodoWidget.class, TodoWidget.Rows3.class, TodoWidget.Rows4.class};
+
     @Override
     public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
         for (int id : ids) update(c, m, id);
+    }
+
+    /** Resized on the home screen: lay the text out again for the new space. */
+    @Override
+    public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int widgetId, Bundle options) {
+        update(c, m, widgetId);
     }
 
     @Override
@@ -62,10 +93,11 @@ public class NoteWidget extends AppWidgetProvider {
                 .setData(Uri.parse("simplestickies://pinned/" + n.id));
         int mutable = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0; // the launcher adds the widget id
         PendingIntent cb = PendingIntent.getBroadcast(c, 0, placed, PendingIntent.FLAG_UPDATE_CURRENT | mutable);
+        int rows = rowsFor(c, n);
         Bundle extras = new Bundle();
-        extras.putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, preview(c, n));
-        return AppWidgetManager.getInstance(c).requestPinAppWidget(
-                new ComponentName(c, n.isList() ? TodoWidget.class : NoteWidget.class), extras, cb);
+        extras.putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, preview(c, n, rows));
+        Class<?> size = (n.isList() ? LIST_SIZES : NOTE_SIZES)[rows - 1];
+        return AppWidgetManager.getInstance(c).requestPinAppWidget(new ComponentName(c, size), extras, cb);
     }
 
     static void pinned(Context c, int widgetId, long noteId) {
@@ -92,7 +124,7 @@ public class NoteWidget extends AppWidgetProvider {
     }
 
     /** What the launcher shows while asking: the real note, not a sample. */
-    private static RemoteViews preview(Context c, Note n) {
+    private static RemoteViews preview(Context c, Note n, int rows) {
         int[] dn = dayNight(c, n.color);
         RemoteViews rv = new RemoteViews(c.getPackageName(), n.isList() ? R.layout.widget_todo_pin : R.layout.widget_note);
         paintBase(c, rv, dn);
@@ -100,7 +132,10 @@ public class NoteWidget extends AppWidgetProvider {
             fillHeader(c, rv, n, dn);
             int i = 0;
             for (Note.Item it : n.visibleItems()) if (i++ < 6) rv.addView(R.id.w_rows, itemView(c, n.id, it, dn));
-        } else fillNote(c, rv, n);
+        } else {
+            fillNote(c, rv, n);
+            fitBody(c, rv, n, guessWidth(c), Ui.dp(c, rows * ROW_DP - 4));
+        }
         return rv;
     }
 
@@ -129,15 +164,21 @@ public class NoteWidget extends AppWidgetProvider {
 
     static boolean isTodoWidget(AppWidgetManager m, int widgetId) {
         android.appwidget.AppWidgetProviderInfo info = m.getAppWidgetInfo(widgetId);
-        return info != null && TodoWidget.class.getName().equals(info.provider.getClassName());
+        if (info == null) return false;
+        for (Class<?> k : LIST_SIZES) if (k.getName().equals(info.provider.getClassName())) return true;
+        return false;
     }
 
     private static int[] allIds(Context c, AppWidgetManager m) {
-        int[] a = m.getAppWidgetIds(new ComponentName(c, NoteWidget.class));
-        int[] b = m.getAppWidgetIds(new ComponentName(c, TodoWidget.class));
-        int[] r = new int[a.length + b.length];
-        System.arraycopy(a, 0, r, 0, a.length);
-        System.arraycopy(b, 0, r, a.length, b.length);
+        int[] r = new int[0];
+        for (Class<?>[] sizes : new Class<?>[][]{NOTE_SIZES, LIST_SIZES}) {
+            for (Class<?> k : sizes) {
+                int[] a = m.getAppWidgetIds(new ComponentName(c, k));
+                int at = r.length;
+                r = java.util.Arrays.copyOf(r, at + a.length);
+                System.arraycopy(a, 0, r, at, a.length);
+            }
+        }
         return r;
     }
 
@@ -169,6 +210,8 @@ public class NoteWidget extends AppWidgetProvider {
         Intent tap;
         if (n != null) {
             fillNote(c, rv, n);
+            int[] room = room(c, m, widgetId);
+            if (room != null) fitBody(c, rv, n, room[0], room[1]);
             tap = MainActivity.openNoteIntent(c, n.id);
         } else {
             boolean todo = isTodoWidget(m, widgetId);
@@ -179,7 +222,7 @@ public class NoteWidget extends AppWidgetProvider {
                     .setData(Uri.parse("simplestickies://pick/" + widgetId))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         }
-        rv.setOnClickPendingIntent(R.id.widget_root, activity(c, widgetId * 4, tap));
+        rv.setOnClickPendingIntent(R.id.w_card, activity(c, widgetId * 4, tap));
         boolean newList = n == null && isTodoWidget(m, widgetId);
         Intent add = new Intent(c, MainActivity.class)
                 .setAction(newList ? MainActivity.ACTION_NEW_LIST : MainActivity.ACTION_NEW)
@@ -276,6 +319,80 @@ public class NoteWidget extends AppWidgetProvider {
         colorInt(c, rv, R.id.w_add, "setColorFilter", Prefs.ink2(dn[0]), Prefs.ink2(dn[1]));
         if (rv.getLayoutId() == R.layout.widget_note)
             colorInt(c, rv, R.id.w_body, "setTextColor", Prefs.ink2(dn[0]), Prefs.ink2(dn[1]));
+    }
+
+    // ---------------------------------------------------------------- fitting
+
+    /** Roughly how tall one row of home-screen cells is, in dp. */
+    private static final int ROW_DP = 92;
+
+    /** The space a placed widget has right now, in px, or null if the launcher hasn't said. */
+    private static int[] room(Context c, AppWidgetManager m, int widgetId) {
+        Bundle o = m.getAppWidgetOptions(widgetId);
+        if (o == null) return null;
+        boolean land = c.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        int w = o.getInt(land ? AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH : AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
+        int h = o.getInt(land ? AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT : AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
+        return w > 0 && h > 0 ? new int[]{Ui.dp(c, w), Ui.dp(c, h)} : null;
+    }
+
+    /** A note that doesn't fit ends with "…" on its last whole line instead of a line cut in half. */
+    private static void fitBody(Context c, RemoteViews rv, Note n, int width, int height) {
+        if (n.split()[1].isEmpty()) return;
+        int lines = fitNote(c, n, width, height)[1];
+        if (lines == 0) rv.setViewVisibility(R.id.w_body, View.GONE);
+        else rv.setInt(R.id.w_body, "setMaxLines", lines);
+    }
+
+    /**
+     * Lays a note out exactly as widget_note.xml will. Returns the height it would like, in px,
+     * and how many lines of its body fit in the given height.
+     */
+    static int[] fitNote(Context c, Note n, int width, int height) {
+        String[] s = n.split();
+        String title = s[0].isEmpty() ? c.getString(R.string.widget_empty) : s[0];
+        int used = Ui.dp(c, 13 + 10) + text(c, title, 18, true, 1f, width - Ui.dp(c, 14 + 12 + 22), 3).getHeight();
+        int min = Ui.dp(c, 64);
+        if (s[1].isEmpty()) return new int[]{Math.max(used, min), 0};
+        StaticLayout body = text(c, s[1], 16, false, 1.08f, width - Ui.dp(c, 14 + 12), Integer.MAX_VALUE);
+        used += Ui.dp(c, 5);
+        int room = height - used - Ui.dp(c, 2), lines = 0;
+        while (lines < body.getLineCount() && body.getLineBottom(lines) <= room) lines++;
+        return new int[]{Math.max(used + body.getHeight(), min), lines};
+    }
+
+    /** The height a list wants, in px, laid out as widget_todo.xml does. */
+    static int fitList(Context c, Note n, int width) {
+        int h = Ui.dp(c, 5 + 38 + 5);
+        ArrayList<Note.Item> items = n.visibleItems();
+        if (items.isEmpty()) return h + Ui.dp(c, 30);
+        int textWidth = width - Ui.dp(c, 10 + 4 + 32 + 3 + 8);
+        for (Note.Item it : items)
+            h += Math.max(Ui.dp(c, 33), text(c, it.text.trim(), 16, false, 1f, textWidth, 2).getHeight() + Ui.dp(c, 6));
+        return h;
+    }
+
+    /** How many rows of cells a note needs, for a widget two cells wide. */
+    static int rowsFor(Context c, Note n) {
+        int want = n.isList() ? fitList(c, n, guessWidth(c)) : fitNote(c, n, guessWidth(c), Integer.MAX_VALUE)[0];
+        float dp = want / c.getResources().getDisplayMetrics().density;
+        return dp <= ROW_DP - 4 ? 1 : dp <= 2 * ROW_DP - 4 ? 2 : dp <= 3 * ROW_DP - 4 ? 3 : 4;
+    }
+
+    /** About how wide a widget two cells across is on this phone, in px. */
+    private static int guessWidth(Context c) {
+        DisplayMetrics dm = c.getResources().getDisplayMetrics();
+        int screen = Math.round(Math.min(dm.widthPixels, dm.heightPixels) / dm.density);
+        return Ui.dp(c, Math.max(110, (screen - 24) / 2 - 16));
+    }
+
+    private static StaticLayout text(Context c, String s, float sp, boolean medium, float spacing, int width, int maxLines) {
+        TextPaint p = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        p.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, c.getResources().getDisplayMetrics()));
+        if (medium) p.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        return StaticLayout.Builder.obtain(s, 0, s.length(), p, Math.max(1, width))
+                .setIncludePad(false).setLineSpacing(0f, spacing).setMaxLines(maxLines)
+                .setEllipsize(TextUtils.TruncateAt.END).build();
     }
 
     private static PendingIntent activity(Context c, int code, Intent i) {

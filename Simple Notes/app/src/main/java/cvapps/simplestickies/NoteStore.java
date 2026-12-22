@@ -78,6 +78,7 @@ final class NoteStore {
             n.updated = o.optLong("updated", n.created);
             if (local) n.synced = o.optLong("synced", 0);
             n.type = o.optInt("type", Note.NOTE);
+            n.top = o.optBoolean("top");
             JSONArray items = o.optJSONArray("items");
             if (items != null) {
                 for (int j = 0; j < items.length(); j++) {
@@ -110,6 +111,7 @@ final class NoteStore {
                 o.put("created", n.created);
                 o.put("updated", n.updated);
                 if (local && n.synced != 0) o.put("synced", n.synced);
+                if (n.top) o.put("top", true);
                 if (n.isList()) {
                     o.put("type", n.type);
                     JSONArray items = new JSONArray();
@@ -161,7 +163,7 @@ final class NoteStore {
     /** Newest first. */
     synchronized List<Note> all() {
         ArrayList<Note> l = new ArrayList<>(notes);
-        l.sort((a, b) -> Long.compare(b.created, a.created));
+        l.sort((a, b) -> a.top != b.top ? (a.top ? -1 : 1) : Long.compare(b.created, a.created));
         return l;
     }
 

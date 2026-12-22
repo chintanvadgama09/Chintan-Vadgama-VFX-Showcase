@@ -10,15 +10,20 @@ import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextUtils;
+import android.text.style.BackgroundColorSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.PathInterpolator;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.util.ArrayList;
+import java.util.Locale;
 
 final class Ui {
     /** Material "emphasized" easing: quick start, soft landing. */
@@ -32,6 +37,9 @@ final class Ui {
         return t -> t >= 1f ? 1f
                 : (float) (1 - Math.exp(-decay * t) * (Math.cos(wd * t) + decay / wd * Math.sin(wd * t)));
     }
+
+    /** Words being searched for, lower case. Cards mark where they appear. */
+    static String[] find = new String[0];
 
     /** How many list items a card shows before "+N more". */
     private static final int CARD_ITEMS = 7;
@@ -85,6 +93,13 @@ final class Ui {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         clp.leftMargin = dp(c, 8);
         head.addView(count, clp);
+        ImageView keep = new ImageView(c);
+        keep.setImageResource(R.drawable.ic_keep);
+        keep.setContentDescription(c.getString(R.string.on_top));
+        keep.setVisibility(View.GONE);
+        LinearLayout.LayoutParams klp = new LinearLayout.LayoutParams(dp(c, 15), dp(c, 15));
+        klp.leftMargin = dp(c, 6);
+        head.addView(keep, klp);
         card.addView(head);
 
         TextView body = new TextView(c);
@@ -122,11 +137,13 @@ final class Ui {
         LinearLayout rows = (LinearLayout) card.getChildAt(2);
         TextView more = (TextView) card.getChildAt(3);
         card.setTag(R.id.card_note, n.id);
+        int hi = (Prefs.ink(Prefs.noteColor(c, n.color)) & 0x00FFFFFF) | 0x33000000;
+        head.getChildAt(2).setVisibility(n.top ? View.VISIBLE : View.GONE);
 
         if (!n.isList()) {
             String[] s = n.split();
-            setText(title, s[0]);
-            setText(body, s[1]);
+            setText(title, mark(s[0], hi));
+            setText(body, mark(s[1], hi));
             title.setVisibility(View.VISIBLE);
             head.setVisibility(View.VISIBLE);
             body.setVisibility(s[1].isEmpty() ? View.GONE : View.VISIBLE);
@@ -138,7 +155,7 @@ final class Ui {
             int done = 0;
             for (Note.Item i : items) if (i.done) done++;
             String t = n.text.trim();
-            setText(title, t);
+            setText(title, mark(t, hi));
             title.setVisibility(t.isEmpty() ? View.INVISIBLE : View.VISIBLE);
             count.setText(items.isEmpty() ? "" : done + "/" + items.size());
             count.setVisibility(items.isEmpty() ? View.GONE : View.VISIBLE);
@@ -147,7 +164,7 @@ final class Ui {
             int shown = Math.min(items.size(), CARD_ITEMS);
             while (rows.getChildCount() > shown) rows.removeViewAt(rows.getChildCount() - 1);
             while (rows.getChildCount() < shown) rows.addView(makeCardRow(card));
-            for (int i = 0; i < shown; i++) bindCardRow((LinearLayout) rows.getChildAt(i), items.get(i), animate);
+            for (int i = 0; i < shown; i++) bindCardRow((LinearLayout) rows.getChildAt(i), items.get(i), animate, hi);
             rows.setVisibility(shown == 0 ? View.GONE : View.VISIBLE);
             ((LinearLayout.LayoutParams) rows.getLayoutParams()).topMargin = t.isEmpty() ? 0 : dp(c, 4);
             int extra = items.size() - shown;
@@ -157,8 +174,24 @@ final class Ui {
         paintCard(card, Prefs.noteColor(c, n.color), animate);
     }
 
-    private static void setText(TextView v, String s) {
-        if (!TextUtils.equals(v.getText(), s)) v.setText(s);
+    private static void setText(TextView v, CharSequence s) {
+        if (s instanceof Spanned || v.getText() instanceof Spanned || !TextUtils.equals(v.getText(), s)) v.setText(s);
+    }
+
+    /** Marks the searched-for words in a piece of card text. */
+    private static CharSequence mark(String s, int color) {
+        if (find.length == 0 || s.isEmpty()) return s;
+        String low = s.toLowerCase(Locale.ROOT);
+        if (low.length() != s.length()) return s;
+        SpannableString out = null;
+        for (String w : find) {
+            if (w.isEmpty()) continue;
+            for (int i = low.indexOf(w); i >= 0; i = low.indexOf(w, i + w.length())) {
+                if (out == null) out = new SpannableString(s);
+                out.setSpan(new BackgroundColorSpan(color), i, i + w.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+        }
+        return out == null ? s : out;
     }
 
     private static LinearLayout makeCardRow(LinearLayout card) {
@@ -196,12 +229,12 @@ final class Ui {
         return row;
     }
 
-    private static void bindCardRow(LinearLayout row, Note.Item it, boolean animate) {
+    private static void bindCardRow(LinearLayout row, Note.Item it, boolean animate, int hi) {
         row.setTag(it.id);
         CheckView check = (CheckView) row.getChildAt(0);
         TextView text = (TextView) row.getChildAt(1);
         check.setChecked(it.done, animate);
-        setText(text, it.text.trim());
+        setText(text, mark(it.text.trim(), hi));
         int flags = text.getPaintFlags();
         text.setPaintFlags(it.done ? flags | Paint.STRIKE_THRU_TEXT_FLAG : flags & ~Paint.STRIKE_THRU_TEXT_FLAG);
         Object bg = ((View) row.getParent().getParent()).getTag(R.id.card_color);
@@ -233,6 +266,7 @@ final class Ui {
         LinearLayout head = (LinearLayout) card.getChildAt(0);
         ((TextView) head.getChildAt(0)).setTextColor(ink);
         ((TextView) head.getChildAt(1)).setTextColor(ink2);
+        ((ImageView) head.getChildAt(2)).setImageTintList(ColorStateList.valueOf(ink2));
         ((TextView) card.getChildAt(1)).setTextColor(ink2);
         LinearLayout rows = (LinearLayout) card.getChildAt(2);
         for (int i = 0; i < rows.getChildCount(); i++) paintRow((LinearLayout) rows.getChildAt(i), bg);

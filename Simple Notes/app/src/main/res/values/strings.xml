@@ -71,12 +71,26 @@
     <string name="pin">Add to home screen</string>
     <string name="pinned">Added to your home screen</string>
     <string name="pin_unsupported">Your home screen app doesn\'t allow this. Long-press the home screen and choose Widgets instead.</string>
+    <string name="search">Search</string>
+    <string name="search_hint">Search notes</string>
+    <string name="close_search">Close search</string>
+    <string name="found_none">Nothing found</string>
+    <string name="found_none_sub">Try a different word</string>
+    <string name="on_top">Pin to top</string>
+    <string name="off_top">Unpin from top</string>
+    <string name="on_top_done">Pinned to the top</string>
+    <string name="off_top_done">Unpinned</string>
+    <string name="share">Share</string>
     <string name="cancel">Cancel</string>
     <string name="conflict_mark">(other version)</string>
     <string name="note_deleted_elsewhere">This note was deleted on another phone</string>
     <plurals name="count">
         <item quantity="one">%d note</item>
         <item quantity="other">%d notes</item>
+    </plurals>
+    <plurals name="found">
+        <item quantity="one">%d match</item>
+        <item quantity="other">%d matches</item>
     </plurals>
     <plurals name="count_lists">
         <item quantity="one">%d list</item>
