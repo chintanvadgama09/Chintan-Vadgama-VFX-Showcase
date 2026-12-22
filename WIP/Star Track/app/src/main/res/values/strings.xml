@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan">Scan a pack</string>
+    <string name="weigh">Weigh in</string>
+    <string name="add">Add food</string>
+    <string name="drink">Drink a glass of water</string>
+    <string name="left">kcal left</string>
+    <string name="sample_protein">Protein 41 / 60 g</string>
+    <string name="sample_water">Water 1.5 / 2.5 L</string>
+    <string name="widget">Calories left, protein and water for today</string>
+</resources>

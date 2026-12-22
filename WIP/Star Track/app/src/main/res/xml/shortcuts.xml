@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="scan" android:enabled="true" android:icon="@drawable/ic_note" android:shortcutShortLabel="@string/scan">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="cvapps.startrack" android:targetClass="cvapps.startrack.MainActivity"><extra android:name="open" android:value="scan" /></intent>
+    </shortcut>
+    <shortcut android:shortcutId="weigh" android:enabled="true" android:icon="@drawable/ic_note" android:shortcutShortLabel="@string/weigh">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="cvapps.startrack" android:targetClass="cvapps.startrack.MainActivity"><extra android:name="open" android:value="weigh" /></intent>
+    </shortcut>
+</shortcuts>

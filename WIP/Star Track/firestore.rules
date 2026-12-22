@@ -1,0 +1,140 @@
+rules_version = '2';
+// Rules for the whole Firebase project: CVExpense first (unchanged), then Star Track.
+// Firebase keeps one set of rules per project, so both apps have to be in this file.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // ── CVExpense ──
+    function validTxn() {
+      let d = request.resource.data;
+      return d.type in ['expense', 'income']
+        && d.amount is number && d.amount > 0 && d.amount < 1000000000000
+        && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.category is string && d.category.size() < 64
+        && (!('note' in d) || (d.note is string && d.note.size() <= 200));
+    }
+
+    match /users/{uid}/transactions/{id} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validTxn();
+    }
+    match /users/{uid}/meta/{doc} {
+      allow read, write: if isOwner(uid);
+    }
+
+    // ── Star Track: the diary. Nobody but its owner, ever. ──
+    match /startrack/{uid}/d/{doc} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && request.resource.data.t == request.time;
+    }
+
+    // ── Star Track: friends ──
+    // A code leads to a person. You can look one up if you know it, but nobody can list them.
+    match /startrack_codes/{code} {
+      allow get: if request.auth != null;
+      allow list, delete: if isOwner(resource.data.uid);
+      allow create: if isOwner(request.resource.data.uid)
+        && request.resource.data.keys().hasOnly(['uid'])
+        && code.matches('^[2-9A-HJKMNP-Z]{8}$');
+    }
+
+    match /startrack_cards/{uid} {
+      function path(a, b, c) {
+        return /databases/$(database)/documents/startrack_cards/$(a)/$(b)/$(c);
+      }
+      function hello() {
+        let d = request.resource.data;
+        return d.name is string && d.name.size() <= 40 && d.at == request.time;
+      }
+
+      // The card itself: name, level, streak, stars. Only its owner and the people on the owner's friends list.
+      allow get: if isOwner(uid) || (request.auth != null && exists(path(uid, 'friends', request.auth.uid)));
+      allow delete: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['name', 'hue', 'rank', 'level', 'streak', 'days', 'monday', 'week', 'last', 'meals', 'mealsDay'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.week is list && request.resource.data.week.size() == 7
+        && request.resource.data.meals is list && request.resource.data.meals.size() <= 30;
+
+      // Who may see the card. The owner adds people. Somebody else can add themselves only if the owner asked them first.
+      match /friends/{friend} {
+        allow read: if isOwner(uid);
+        allow create: if request.resource.data.keys().hasOnly(['at'])
+          && (isOwner(uid) || (isOwner(friend) && exists(path(friend, 'asks', uid)) && !('no' in get(path(friend, 'asks', uid)).data)));
+        allow delete: if isOwner(uid) || isOwner(friend);
+      }
+
+      // Requests. One per person: a refused one stays, so it cannot be sent again. The sender is not told.
+      match /asks/{from} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(from) && from != uid && hello()
+          && request.resource.data.keys().hasOnly(['name', 'hue', 'at']);
+        allow update: if isOwner(uid) && request.resource.data.keys().hasOnly(['name', 'hue', 'at', 'no']);
+      }
+
+      // Cheers, from friends only.
+      match /cheers/{from} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(from) && exists(path(uid, 'friends', from)) && hello()
+          && request.resource.data.keys().hasOnly(['name', 'kind', 'at'])
+          && request.resource.data.kind is int;
+      }
+    }
+
+    // ── Star Track: competitions ──
+    // Only the people in one can see it. Only your friends can be asked. Each person writes their own totals and nothing else.
+    match /startrack_comps/{cid} {
+      function friendOf(owner, people, i) {
+        return i >= people.size() || exists(/databases/$(database)/documents/startrack_cards/$(owner)/friends/$(people[i]));
+      }
+      function short(l, i) {
+        return i >= l.size() || (l[i] is string && l[i].size() <= 80);
+      }
+      function validComp() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['owner', 'name', 'start', 'end', 'mode', 'metrics', 'people', 'names', 'at'])
+          && d.owner == request.auth.uid
+          && d.name is string && d.name.size() >= 1 && d.name.size() <= 40
+          && d.start is int && d.end is int && d.end >= d.start && d.end - d.start < 400
+          && d.mode in [0, 1, 2]
+          && d.metrics is list && d.metrics.size() >= 1 && d.metrics.size() <= 3 && short(d.metrics, 0) && short(d.metrics, 1) && short(d.metrics, 2)
+          && d.names is map && d.names.size() <= 6
+          && d.at == request.time
+          && d.people is list && d.people.size() >= 2 && d.people.size() <= 6 && d.people[0] == d.owner && d.people.toSet().size() == d.people.size()
+          && friendOf(d.owner, d.people, 1) && friendOf(d.owner, d.people, 2) && friendOf(d.owner, d.people, 3) && friendOf(d.owner, d.people, 4) && friendOf(d.owner, d.people, 5);
+      }
+
+      allow read: if request.auth != null && request.auth.uid in resource.data.people;
+      allow create: if request.auth != null && validComp();
+      // The owner can only move the end. Anybody else can only take themselves out.
+      allow update: if request.auth != null && request.resource.data.at == request.time && (
+        (isOwner(resource.data.owner)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['end', 'at'])
+          && request.resource.data.end is int && request.resource.data.end >= resource.data.start && request.resource.data.end - resource.data.start < 400)
+        || (!isOwner(resource.data.owner) && request.auth.uid in resource.data.people
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['people', 'at'])
+          && request.resource.data.people == resource.data.people.removeAll([request.auth.uid])));
+      allow delete: if isOwner(resource.data.owner);
+
+      // Each person's totals.
+      match /p/{pid} {
+        function comp() {
+          return /databases/$(database)/documents/startrack_comps/$(cid);
+        }
+        function nums(l) {
+          return l is list && l.size() <= 3;
+        }
+        allow read: if request.auth != null && request.auth.uid in get(comp()).data.people;
+        allow create, update: if isOwner(pid) && pid in getAfter(comp()).data.people
+          && request.resource.data.keys().hasOnly(['name', 'hue', 'v', 'goal', 'hit', 'today', 'day', 'at'])
+          && request.resource.data.name is string && request.resource.data.name.size() <= 40
+          && nums(request.resource.data.v) && nums(request.resource.data.goal) && nums(request.resource.data.hit) && nums(request.resource.data.today)
+          && request.resource.data.at == request.time;
+        allow delete: if isOwner(pid) || isOwner(get(comp()).data.owner);
+      }
+    }
+  }
+}

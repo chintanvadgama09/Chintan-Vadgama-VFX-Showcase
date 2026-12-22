@@ -1,0 +1,131 @@
+package cvapps.startrack.ui
+
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
+import cvapps.startrack.Widget
+import cvapps.startrack.data.Active
+import cvapps.startrack.data.Bmi
+import cvapps.startrack.data.Diet
+import cvapps.startrack.data.Goal
+import cvapps.startrack.data.Hub
+import cvapps.startrack.data.Nutri
+import cvapps.startrack.data.Port
+import cvapps.startrack.data.Profile
+import cvapps.startrack.data.Sync
+import cvapps.startrack.scan.Rater
+import java.time.LocalDate
+import kotlin.math.roundToInt
+
+private fun file(ext: String) = "star-track-${LocalDate.now()}.$ext"
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ProfilePage() {
+    val p = pal; val close = LocalClose.current; val v = LocalView.current; val ctx = LocalContext.current; val buzz = rememberBuzz(); val me = Hub.profile; val kg = Hub.kg(); val plan = Hub.plan; val io = rememberFiles { Hub.saved(System.currentTimeMillis()) }
+    var name by remember { mutableStateOf(me.name) }; var born by remember { mutableStateOf(me.born.toString()) }; var target by remember { mutableStateOf(if (me.target > 0) Nutri.trim(me.target) else "") }; var kcal by remember { mutableStateOf(if (me.kcal > 0) me.kcal.toString() else "") }; var sources by remember { mutableStateOf(false) }; var tall by remember { mutableStateOf(false) }
+    val pad = Modifier.padding(horizontal = 16.dp)
+    LazyColumn(Modifier.fillMaxSize().background(p.bg).statusBarsPadding().imeNav(), contentPadding = PaddingValues(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { IcoBtn("back", "Back", onClick = close); T("Profile", 20, 700) } }
+        item { AccountCard(pad) }
+        item { RankCard(pad) }
+        item { Card(pad) { Title("About you"); Spacer(Modifier.height(12.dp)); Field(name, { name = it; Hub.save(Hub.profile.copy(name = it.trim())) }, "Your name", Modifier.fillMaxWidth())
+            Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(10.dp)) { Seg(listOf("Male", "Female"), if (me.male) 0 else 1, Modifier.weight(1.2f)) { Hub.save(Hub.profile.copy(male = it == 0)) }; Field(born, { born = it.take(4); it.toIntOrNull()?.takeIf { y -> y in 1920..LocalDate.now().year - 10 }?.let { y -> Hub.save(Hub.profile.copy(born = y)) } }, "Year", Modifier.weight(1f), number = true, unit = "born") }
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp).tap { tall = !tall }.clip(R16).background(p.sunk).padding(16.dp), Arrangement.SpaceBetween) { T("Height", 15, 500, p.ink2); T(height(me.cm), 15, 700) }; if (tall) Dial(me.cm, 120f, 220f, 1f, 10, Modifier.padding(top = 14.dp)) { Hub.save(Hub.profile.copy(cm = it)) }
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp).tap { Nav.open(Page.Weigh) }.clip(R16).background(p.sunk).padding(16.dp), Arrangement.SpaceBetween) { T("Weight", 15, 500, p.ink2); T(if (kg != null) "${f1(kg)} kg, BMI ${"%.1f".format(Bmi.of(kg, me.cm))}" else "Add it", 15, 700) } } }
+        item { Card(pad) { Title("Goal"); Spacer(Modifier.height(12.dp)); Seg(listOf("Lose", "Hold", "Gain"), me.goal.ordinal) { Hub.save(Hub.profile.copy(goal = Goal.entries[it])) }; Spacer(Modifier.height(10.dp))
+            Active.entries.forEach { a -> Pick(a.label, a.sub, me.active == a) { buzz.tick(); Hub.save(Hub.profile.copy(active = a)) } }
+            Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(10.dp)) { Field(target, { target = it; Hub.save(Hub.profile.copy(target = it.toFloatOrNull()?.takeIf { x -> x in 25f..220f } ?: 0f)) }, "Target", Modifier.weight(1f), number = true, unit = "kg"); Field(kcal, { kcal = it.filter { c -> c.isDigit() }.take(4); Hub.save(Hub.profile.copy(kcal = kcal.toIntOrNull()?.takeIf { x -> x in 1000..6000 } ?: 0)) }, "Auto: ${f0(Hub.planFor(me.copy(kcal = 0), kg ?: 65f).kcal)}", Modifier.weight(1.2f), number = true, unit = "kcal") }
+            T("${f0(plan.kcal)} kcal a day: ${f0(plan.protein)} g protein, ${f0(plan.carb)} g carbs, ${f0(plan.fat)} g fat. Your body uses about ${f0(plan.bmr)} at rest and ${f0(plan.tdee)} with your routine (Mifflin-St Jeor).", 13, 400, p.ink2, Modifier.padding(top = 12.dp)) } }
+        item { Card(pad) { Title("What you eat"); T("Search, tips and warnings follow this.", 13, 400, p.ink2, Modifier.padding(bottom = 12.dp)); Seg(Diet.entries.map { it.label }, me.diet.ordinal) { Hub.save(Hub.profile.copy(diet = Diet.entries[it])) } } }
+        item { Card(pad) { Title("Warn me about"); T("Scanned packs that list these get a red flag.", 13, 400, p.ink2, Modifier.padding(bottom = 12.dp)); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Rater.ALLERGENS.keys.forEach { a -> val on = a in me.avoid; Box(Modifier.tap(a) { buzz.tick(); Hub.save(Hub.profile.copy(avoid = if (on) me.avoid - a else me.avoid + a)) }.clip(CircleShape).background(if (on) p.warn else p.sunk).padding(horizontal = 14.dp, vertical = 9.dp)) { T(a.replaceFirstChar { it.uppercase() }, 14, 600, if (on) androidx.compose.ui.graphics.Color.White else p.ink) } } } } }
+        item { Card(pad) { Title("Reminders"); Remember("Weigh in", "scale", Hub.weighIn, if (Hub.weighIn.on) clock(Hub.weighIn.at) else "Off") { Nav.open(Page.Clock("Weigh-in reminder", "weigh")) }; Line(); Remember("Log your food", "diary", Hub.logUp, if (Hub.logUp.on) clock(Hub.logUp.at) else "Off") { Nav.open(Page.Clock("Food log reminder", "log")) }; Line(); Remember("Drink water", "drop", Hub.drink, if (Hub.drink.on) "Every ${span(Hub.drink.at)}" else "Off") { Nav.open(Page.Clock("Water reminder", "drink")) } } }
+        item { Card(pad) { Title("Look and feel"); Spacer(Modifier.height(12.dp)); var at by remember { mutableStateOf<Offset?>(null) }; val a = rememberAnchor()
+            Seg(listOf("Phone", "Light", "Dark"), Hub.theme, Modifier.anchor(a).pointerInput(Unit) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); e.changes.firstOrNull()?.let { c -> a.rect?.let { r -> at = r.topLeft + c.position } } } } }) { t -> Wipe.run(v, at) { Hub.theme(t) } }
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { T("Vibration", 15, 600); Switch(Hub.haptics) { Hub.haptics(it) } }
+            val w = remember { AppWidgetManager.getInstance(ctx)?.takeIf { it.isRequestPinAppWidgetSupported } }; if (w != null) Row(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T("Home screen widget", 15, 600); T("Calories left, protein and water", 13, 400, p.ink2) }; SoftBtn("Add", icon = "plus") { runCatching { w.requestPinAppWidget(ComponentName(ctx, Widget::class.java), null, null) } } }
+            AccentPicker() } }
+        item { Card(pad) { Title("Your data"); T("A backup file holds everything, and opens on any phone. Android can also keep a daily copy in your Google account.", 13, 400, p.ink2, Modifier.padding(top = 4.dp, bottom = 12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { SoftBtn("Save backup", Modifier.weight(1f), "up2") { io.save(file("json"), "application/json") { Hub.export(false) } }; SoftBtn("Restore", Modifier.weight(1f), "down2") { io.open() } }
+            if (Hub.saved > 0) T("Last saved ${java.time.Instant.ofEpochMilli(Hub.saved).atZone(java.time.ZoneId.systemDefault()).toLocalDate().format(DM)}", 13, 400, p.ink3, Modifier.padding(top = 10.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp).tap { runCatching { ctx.startActivity(Intent("android.settings.BACKUP_AND_RESET_SETTINGS")) }.onFailure { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) } } }.padding(vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Ico("cloud", 20.dp, p.ink2); T("Check that Google backup is on", 14, 600, m = Modifier.weight(1f)); Ico("next", 16.dp, p.ink3) } } }
+        item { Card(pad, onClick = { sources = !sources }) { Title("Where the numbers come from") { Ico(if (sources) "minus" else "plus", 18.dp, p.ink2) }
+            if (sources) { listOf("Indian Nutrient Databank" to "1,014 Indian recipes, measured from ingredients. Frying oil is corrected, because the original counts the whole pan.", "USDA FoodData Central" to "Fruit, vegetables, dals, dairy, meat and other basics. Public domain.", "Open Food Facts" to "Packaged products by barcode. Open Database Licence, made by volunteers. Scanning an unknown barcode sends that number to openfoodfacts.org and nothing else.", "Typical values" to "Street food and regional dishes, worked out from standard recipes.", "Veg marks" to "Worked out from the name of the food, and left out when that is not certain. On a pack, trust the mark printed on it.", "Rating" to "The public Nutri-Score method turned into 0 to 10, UK traffic-light limits for high and medium, and FSSAI reference intakes for the daily shares. When a pack leaves a value out, a typical one is used and the rating says so.", "BMI" to "Cut-offs for Asian Indians: healthy is 18.5 to 22.9.", "Typeface" to "Figtree, SIL Open Font Licence.").forEach { (t, s) -> T(t, 14, 650, m = Modifier.padding(top = 14.dp)); T(s, 13, 400, p.ink2) }
+                T("Star Track is a food diary, not a doctor. For a medical condition, follow your doctor's numbers.", 13, 500, p.ink2, Modifier.padding(top = 16.dp)) } } }
+    }
+}
+private fun height(cm: Float): String { val i = (cm / 2.54f).roundToInt(); return "${cm.roundToInt()} cm, ${i / 12}\u2032${i % 12}\u2033" }
+
+@Composable
+private fun Remember(t: String, icon: String, a: Hub.Alarm, v: String, f: () -> Unit) { val p = pal; Row(Modifier.fillMaxWidth().tap(onClick = f).padding(vertical = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Ico(icon, 20.dp, p.ink2); T(t, 15, 600, m = Modifier.weight(1f)); T(v, 15, 600, if (a.on) p.accentText else p.ink3); Ico("next", 16.dp, p.ink3) } }
+@Composable
+private fun Pick(t: String, s: String, on: Boolean, f: () -> Unit) { val p = pal; Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).tap(onClick = f).clip(R16).background(if (on) p.ink else p.sunk).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T(t, 15, 650, if (on) p.bg else p.ink); T(s, 13, 400, if (on) p.bg.copy(alpha = .72f) else p.ink2) }; if (on) Ico("check", 20.dp, p.bg, w = 2.4f) } }
+
+/** First run: three short steps, then the app. Every answer can be changed later. */
+@Composable
+fun Welcome() {
+    val p = pal; val buzz = rememberBuzz(); val io = rememberFiles(); var step by remember { mutableIntStateOf(0) }; var me by remember { mutableStateOf(Profile(name = Hub.profile.name)) }; var kg by remember { mutableFloatStateOf(65f) }; var born by remember { mutableStateOf("") }
+    val a = remember { Animatable(0f) }; LaunchedEffect(step) { a.snapTo(0f); a.animateTo(1f, tween(460, easing = EaseOut)) }
+    val year = born.toIntOrNull()?.takeIf { it in 1920..LocalDate.now().year - 10 }
+    androidx.activity.compose.BackHandler(step > 0) { step-- }
+    Column(Modifier.fillMaxSize().background(p.bg).pointerInput(Unit) { detectTapGestures { } }.statusBarsPadding().imeNav()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), Arrangement.spacedBy(6.dp)) { for (i in 0..3) Spacer(Modifier.weight(1f).height(5.dp).background(if (i <= step) p.accent else p.line, CircleShape)) }
+        Column(Modifier.weight(1f).fillMaxWidth().graphicsLayer { alpha = a.value; translationX = (1 - a.value) * 40.dp.toPx() }.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
+            when (step) {
+                0 -> { Spacer(Modifier.height(40.dp)); Logo(132.dp, p.mark, p.markCut); T("Star Track", 44, 800, m = Modifier.padding(top = 20.dp), lh = 1.1f); T("Scan a pack, get a rating out of 10, and know what you ate today.", 18, 400, p.ink2, Modifier.padding(top = 10.dp, bottom = 28.dp)); Field(me.name, { me = me.copy(name = it) }, "What should we call you?", Modifier.fillMaxWidth(), fill = p.card)
+                    T("Used Star Track before?", 14, 500, p.ink2, Modifier.padding(top = 26.dp, bottom = 10.dp)); val u = Sync.user; LaunchedEffect(u) { if (me.name.isBlank()) u?.name?.let { me = me.copy(name = it.substringBefore(' ')) } }
+                    if (u == null) GoogleBtn(rememberGoogle(), Modifier.fillMaxWidth(), p.card) else T("Signed in as ${u.email ?: u.name}. There is no diary in this account yet, so let's start one.", 14, 500, p.goodText); Spacer(Modifier.height(8.dp)); Btn("Open a backup file", Modifier.fillMaxWidth(), "down2", p.card, p.ink) { io.open() } }
+                1 -> { T("About you", 32, 750, m = Modifier.padding(top = 16.dp)); T("Used for your calorie goal and BMI, and never shown to anyone.", 15, 400, p.ink2, Modifier.padding(top = 4.dp, bottom = 22.dp)); Seg(listOf("Male", "Female"), if (me.male) 0 else 1, fill = p.card) { me = me.copy(male = it == 0) }; Field(born, { born = it.filter { c -> c.isDigit() }.take(4) }, "Year you were born", Modifier.fillMaxWidth().padding(top = 12.dp), number = true, fill = p.card)
+                    Card(Modifier.fillMaxWidth().padding(top = 12.dp)) { T("Height", 14, 500, p.ink2); T(height(me.cm), 30, 750); Dial(170f, 120f, 220f, 1f, 10, Modifier.padding(top = 10.dp)) { me = me.copy(cm = it) } } }
+                2 -> { T("Your weight", 32, 750, m = Modifier.padding(top = 16.dp)); T("A guess is fine. You can weigh in properly tomorrow morning.", 15, 400, p.ink2, Modifier.padding(top = 4.dp, bottom = 22.dp)); Card(Modifier.fillMaxWidth()) { Amount("%.1f".format(kg), "kg", 52, 750, m = Modifier.align(Alignment.CenterHorizontally)); Dial(kg, 25f, 220f, .1f, 10, Modifier.padding(top = 10.dp)) { kg = it } }
+                    val b = Bmi.of(kg, me.cm); Card(Modifier.fillMaxWidth().padding(top = 12.dp)) { Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { T("BMI %.1f".format(b), 20, 700); T(Bmi.word(b), 15, 600, if (Bmi.level(b) == -2) p.warnText else if (Bmi.level(b) == 1) p.goodText else p.ink2) }; Spacer(Modifier.height(10.dp)); BmiScale(b); val (lo, hi) = Bmi.range(me.cm); T("Healthy for your height is ${lo.roundToInt()} to ${hi.roundToInt()} kg.", 14, 400, p.ink2, Modifier.padding(top = 10.dp)) } }
+                else -> { T("Your goal", 32, 750, m = Modifier.padding(top = 16.dp, bottom = 18.dp)); Goal.entries.forEach { g -> Pick(g.label, g.sub, me.goal == g) { buzz.tick(); me = me.copy(goal = g) } }; T("What do you eat?", 18, 650, m = Modifier.padding(top = 14.dp, bottom = 10.dp)); Seg(Diet.entries.map { it.label }, me.diet.ordinal, fill = p.card) { me = me.copy(diet = Diet.entries[it]) }; T("How active are you?", 18, 650, m = Modifier.padding(top = 20.dp, bottom = 10.dp)); Active.entries.forEach { x -> Pick(x.label, x.sub, me.active == x) { buzz.tick(); me = me.copy(active = x) } }
+                    val pl = Hub.planFor(me.copy(born = year ?: 1998), kg); Card(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp), fill = p.accentSoft) { Amount(f0(rolling(pl.kcal, 400)), "kcal a day", 30, 750); T("${f0(pl.protein)} g protein, ${f0(pl.carb)} g carbs, ${f0(pl.fat)} g fat", 14, 500, p.ink2) } }
+            }
+            Spacer(Modifier.height(20.dp))
+        }
+        Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), Arrangement.spacedBy(10.dp)) { if (step > 0) IcoBtn("back", "Back", size = 54.dp) { step-- }
+            Btn(if (step == 3) "Start" else "Continue", Modifier.weight(1f), enabled = step != 1 || year != null) { buzz.confirm(); if (step < 3) step++ else { Hub.weigh(Hub.now, kg); Hub.save(me.copy(name = me.name.trim(), born = year ?: 1998, setUp = true)) } } }
+    }
+}
