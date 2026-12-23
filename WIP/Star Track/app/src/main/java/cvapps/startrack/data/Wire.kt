@@ -10,8 +10,8 @@ class Combo(val id: String, val name: String, val items: List<Entry>) { val kcal
 object Wire {
     fun entry(e: Entry): String = JSONObject().put("m", e.meal.ordinal).put("f", e.food).put("t", e.name).put("g", e.amount.toDouble()).put("l", if (e.ml) 1 else 0).put("n", e.n.encode()).put("a", e.at).also { o -> e.score?.let { o.put("s", it.toDouble()) } }.toString()
     fun entry(day: Int, gid: String, s: String): Entry? = runCatching { val o = JSONObject(s); Entry(0, day, Meal.entries[o.getInt("m").coerceIn(0, 3)], o.optString("f"), o.getString("t"), o.getDouble("g").toFloat(), o.optInt("l") == 1, Nutri.decode(o.optString("n")), o.optLong("a"), if (o.has("s")) o.getDouble("s").toFloat() else null, gid) }.getOrNull()
-    fun move(m: Move): String = JSONObject().put("t", m.name).put("m", m.mins).put("k", m.kcal).toString()
-    fun move(day: Int, gid: String, s: String): Move? = runCatching { val o = JSONObject(s); Move(0, day, o.getString("t"), o.getInt("m"), o.getInt("k"), gid) }.getOrNull()
+    fun move(m: Move): String = JSONObject().put("t", m.name).put("m", m.mins).put("k", m.kcal).also { if (m.x.isNotEmpty()) it.put("x", m.x) }.toString()
+    fun move(day: Int, gid: String, s: String): Move? = runCatching { val o = JSONObject(s); Move(0, day, o.getString("t"), o.getInt("m"), o.getInt("k"), gid, o.optString("x")) }.getOrNull()
 
     class Plan(val write: Map<String, String>, val drop: List<String>)
     /**

@@ -12,6 +12,7 @@ import cvapps.startrack.data.Hub
 import cvapps.startrack.data.Meal
 import cvapps.startrack.data.Steps
 import cvapps.startrack.data.Sync
+import cvapps.startrack.data.Train
 import cvapps.startrack.ui.Tab
 import cvapps.startrack.data.today
 import cvapps.startrack.ui.Nav
@@ -40,5 +41,5 @@ class MainActivity : ComponentActivity() {
     override fun onStart() { super.onStart(); Hub.front = true; Hub.whenReady { Steps.watch(applicationContext, true) } }
     override fun onStop() { Hub.front = false; Steps.watch(applicationContext, false); super.onStop() }
     private fun open(i: Intent?) { when (i?.getStringExtra("open")) { "weigh" -> { Hub.day = today(); Nav.open(Page.Weigh) }; "add" -> { Hub.day = today(); Nav.open(Page.Add(Meal.now(), today())) }; "water" -> { Hub.day = today(); Nav.open(Page.Water) }; "scan" -> Nav.open(Page.Scan)
-        "friends" -> Nav.open(Page.Friends); "goals" -> { Hub.day = today(); Nav.stack.clear(); Nav.go(Tab.Goals) } }; i?.removeExtra("open") }
+        "friends" -> Nav.open(Page.Friends); "gym" -> Nav.open(if (Train.live != null) Page.Player else Page.Gym); "goals" -> { Hub.day = today(); Nav.stack.clear(); Nav.go(Tab.Goals) } }; i?.removeExtra("open") }
 }

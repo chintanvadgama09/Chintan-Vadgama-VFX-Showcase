@@ -129,5 +129,6 @@ private fun PageContent(page: Page) {
         Page.Weigh -> WeighSheet(); Page.Moves -> MoveSheet(); Page.Water -> WaterSheet(); Page.AllNutrients -> NutrientSheet(); is Page.Clock -> ClockSheet(page.title, page.key)
         Page.Friends -> FriendsPage(); is Page.Friend -> FriendSheet(page.uid); is Page.Mixed -> MixedSheet(page.user); Page.SignOut -> SignOutSheet(); is Page.Keep -> KeepSheet(page.items, page.meal); is Page.Saved -> MealSheet(page.combo, page.meal, page.day)
         Page.Trends -> TrendsPage(); is Page.Habit -> HabitSheet(page.habit); is Page.Tally -> TallySheet(page.habit, page.day); Page.Badges -> BadgesSheet(); is Page.NewComp -> NewCompPage(page.with); is Page.Comp -> CompPage(page.id)
+        Page.Gym -> GymPage(); Page.GymSetup -> GymSetupPage(); is Page.Day -> DayPage(page.id); Page.Player -> PlayerPage(); is Page.Skip -> SkipSheet(page.day); is Page.Exercise -> ExerciseSheet(page.id); is Page.Pick -> PickPage(page)
     }
 }

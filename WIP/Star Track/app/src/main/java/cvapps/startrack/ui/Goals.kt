@@ -78,6 +78,7 @@ fun Goals() {
         item("title") { Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { T("Goals", 28, 750, m = Modifier.weight(1f), lines = 1); if (d != Hub.now) SoftBtn("Today") { Hub.day = Hub.now }; IcoBtn("medal", "Badges") { Nav.open(Page.Badges) } } }
         item("week") { WeekStrip() }
         item("level") { LevelCard(g, d, Modifier.padding(horizontal = 16.dp).reveal("level", 0)) }
+        item("gym") { GymCard(Modifier.padding(horizontal = 16.dp).fillMaxWidth().reveal("gym", 1)) }
         item("plan") { PlanCard(d, Modifier.padding(horizontal = 16.dp).reveal("plan", 1)) }
         item("quests") { QuestsCard(g, d, Modifier.padding(horizontal = 16.dp).reveal("quests", 2)) }
         if (Hub.habits.any { it.steps }) item("steps") { StepsCard(d, Modifier.padding(horizontal = 16.dp).reveal("steps", 3)) }

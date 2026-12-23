@@ -13,11 +13,12 @@ enum class Meal(val label: String, val icon: String, val share: Float) { Breakfa
 class Entry(val id: Long, val day: Int, val meal: Meal, val food: String, val name: String, val amount: Float, val ml: Boolean, val n: Nutri, val at: Long, val score: Float?, /** The same on every phone. */ val gid: String = "") {
     fun with(id: Long = this.id, day: Int = this.day, meal: Meal = this.meal, amount: Float = this.amount, n: Nutri = this.n, gid: String = this.gid) = Entry(id, day, meal, food, name, amount, ml, n, at, score, gid)
 }
-class Move(val id: Long, val day: Int, val name: String, val mins: Int, val kcal: Int, val gid: String = "")
+/** An activity. [x] is the workout behind it, as text, when it was one: see Workout. */
+class Move(val id: Long, val day: Int, val name: String, val mins: Int, val kcal: Int, val gid: String = "", val x: String = "")
 /** One change that still has to be uploaded. [k] is a letter for the kind and then the id; [n] tells a newer change to the same thing from an older one. */
 class Todo(val k: String, val day: Int, val n: Long)
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "startrack.db", null, 3) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "startrack.db", null, 4) {
     override fun onConfigure(db: SQLiteDatabase) { db.enableWriteAheadLogging() }
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE foods(id TEXT PRIMARY KEY, name TEXT, brand TEXT, cat TEXT, ml INTEGER, serving TEXT, grams REAL, flags TEXT, n TEXT, barcode TEXT, ingredients TEXT, made INTEGER)")
@@ -25,7 +26,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "startrack.db
         db.execSQL("CREATE INDEX log_day ON log(day)")
         db.execSQL("CREATE TABLE weight(day INTEGER PRIMARY KEY, kg REAL)")
         db.execSQL("CREATE TABLE water(day INTEGER PRIMARY KEY, ml INTEGER)")
-        db.execSQL("CREATE TABLE move(id INTEGER PRIMARY KEY AUTOINCREMENT, day INTEGER, name TEXT, mins INTEGER, kcal INTEGER, gid TEXT)")
+        db.execSQL("CREATE TABLE move(id INTEGER PRIMARY KEY AUTOINCREMENT, day INTEGER, name TEXT, mins INTEGER, kcal INTEGER, gid TEXT, x TEXT)")
         db.execSQL(GOAL)
         queue(db)
     }
@@ -37,6 +38,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "startrack.db
             db.execSQL("ALTER TABLE move ADD COLUMN gid TEXT"); db.execSQL("UPDATE move SET gid = 'b' || day || '_' || id")
             queue(db)
         } else if (from < 3) triggers(db, TABLES.filter { it.first == "goal" })
+        if (from < 4) db.execSQL("ALTER TABLE move ADD COLUMN x TEXT")
     }
     /** Triggers note every change, whichever part of the app made it, so nothing can miss the upload. They are silent until you sign in, and while downloaded changes are written. */
     private fun queue(db: SQLiteDatabase) {
@@ -59,7 +61,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "startrack.db
     fun weightOn(day: Int) = all("SELECT kg FROM weight WHERE day = $day") { it.getFloat(0) }.firstOrNull()
     fun waterOn(day: Int) = all("SELECT ml FROM water WHERE day = $day") { it.getInt(0) }.firstOrNull()
     fun food(id: String) = foods().firstOrNull { it.id == id }
-    fun moves(day: Int? = null) = all("SELECT * FROM move ${if (day != null) "WHERE day = $day " else ""}ORDER BY id") { Move(it.getLong(0), it.getInt(1), it.getString(2), it.getInt(3), it.getInt(4), it.getString(5) ?: "") }
+    fun moves(day: Int? = null) = all("SELECT * FROM move ${if (day != null) "WHERE day = $day " else ""}ORDER BY id") { Move(it.getLong(0), it.getInt(1), it.getString(2), it.getInt(3), it.getInt(4), it.getString(5) ?: "", it.getString(6) ?: "") }
     /** Days with something in the food log. */
     fun days(): Set<Int> = all("SELECT DISTINCT day FROM log") { it.getInt(0) }.toSet()
     /** How far each goal of the plan got, per day. */
@@ -85,7 +87,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "startrack.db
     fun dropEntry(id: Long) = writableDatabase.delete("log", "id=$id", null)
     fun weight(day: Int, kg: Float?) { if (kg == null) writableDatabase.delete("weight", "day=$day", null) else writableDatabase.insertWithOnConflict("weight", null, ContentValues().apply { put("day", day); put("kg", kg) }, SQLiteDatabase.CONFLICT_REPLACE) }
     fun water(day: Int, ml: Int) { writableDatabase.insertWithOnConflict("water", null, ContentValues().apply { put("day", day); put("ml", ml) }, SQLiteDatabase.CONFLICT_REPLACE) }
-    fun put(m: Move): Long = writableDatabase.insertWithOnConflict("move", null, ContentValues().apply { if (m.id > 0) put("id", m.id); put("day", m.day); put("name", m.name); put("mins", m.mins); put("kcal", m.kcal); put("gid", m.gid.ifEmpty { gid() }) }, SQLiteDatabase.CONFLICT_REPLACE)
+    fun put(m: Move): Long = writableDatabase.insertWithOnConflict("move", null, ContentValues().apply { if (m.id > 0) put("id", m.id); put("day", m.day); put("name", m.name); put("mins", m.mins); put("kcal", m.kcal); put("gid", m.gid.ifEmpty { gid() }); put("x", m.x) }, SQLiteDatabase.CONFLICT_REPLACE)
     fun dropMove(id: Long) = writableDatabase.delete("move", "id=$id", null)
     companion object {
         @Volatile private var one: Db? = null

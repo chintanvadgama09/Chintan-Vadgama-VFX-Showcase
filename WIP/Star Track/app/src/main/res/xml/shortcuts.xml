@@ -6,4 +6,7 @@
     <shortcut android:shortcutId="weigh" android:enabled="true" android:icon="@drawable/ic_note" android:shortcutShortLabel="@string/weigh">
         <intent android:action="android.intent.action.VIEW" android:targetPackage="cvapps.startrack" android:targetClass="cvapps.startrack.MainActivity"><extra android:name="open" android:value="weigh" /></intent>
     </shortcut>
+    <shortcut android:shortcutId="gym" android:enabled="true" android:icon="@drawable/ic_note" android:shortcutShortLabel="@string/workout">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="cvapps.startrack" android:targetClass="cvapps.startrack.MainActivity"><extra android:name="open" android:value="gym" /></intent>
+    </shortcut>
 </shortcuts>

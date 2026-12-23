@@ -70,6 +70,7 @@ fun Home() {
         item("top") { Header() }
         item("week") { WeekStrip(Modifier.padding(top = 4.dp, bottom = 4.dp)) }
         item("energy") { EnergyCard(total, d, Modifier.padding(horizontal = 16.dp).reveal("energy", 0)) }
+        item("gym") { GymCard(Modifier.padding(horizontal = 16.dp).fillMaxWidth().reveal("gym", 1)) }
         item("limits") { LimitsCard(total, Modifier.padding(horizontal = 16.dp).reveal("limits", 1)) }
         item("stars") { StarsCard(Modifier.padding(horizontal = 16.dp).reveal("stars", 2)) }
         item("goals") { GoalsCard(Modifier.padding(horizontal = 16.dp).fillMaxWidth().reveal("goals", 3)) }
@@ -180,7 +181,7 @@ private fun MealsCard(m: Modifier) {
 fun MoveCard(d: Int, m: Modifier) {
     val p = pal; val v = Hub.moves[d] ?: emptyList()
     Card(m, onClick = { Nav.open(Page.Moves) }) { Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(42.dp).background(p.sunk, CircleShape), Alignment.Center) { Ico("run", 22.dp, p.ink2) }
-        Column(Modifier.weight(1f)) { T("Activity", 16, 600); T(if (v.isEmpty()) "Log a walk, gym or a cricket match" else v.joinToString(", ") { "${it.name} ${it.mins} min" }, 13, 400, p.ink2, lines = 1) }; if (v.isNotEmpty()) Amount("${v.sumOf { it.kcal }}", "kcal", 16, 650); Ico("plus", 20.dp, p.ink2) } }
+        Column(Modifier.weight(1f)) { T("Activity", 16, 600); T(if (v.isEmpty()) "Log a walk, a run or a cricket match" else v.joinToString(", ") { "${it.name} ${it.mins} min" }, 13, 400, p.ink2, lines = 1) }; if (v.isNotEmpty()) Amount("${v.sumOf { it.kcal }}", "kcal", 16, 650); Ico("plus", 20.dp, p.ink2) } }
 }
 
 private data class Tip(val icon: String, val title: String, val body: String, val nu: Nu?)

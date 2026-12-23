@@ -6,7 +6,7 @@ Scan an Indian food packet, get a rating out of 10, and keep track of what you e
 
 ```powershell
 .\build.ps1          # signed release, copied to StarTrack.apk
-.\build.ps1 test     # unit tests: label reader, rating, search, import/export, sync, colours, levels, quests, streaks, steps, competitions
+.\build.ps1 test     # unit tests: label reader, rating, search, import/export, sync, colours, levels, quests, streaks, steps, competitions, workouts
 .\build.ps1 debug
 ```
 
@@ -19,11 +19,11 @@ To try the shrunk release on an emulator: `.\gradlew.bat assembleRelease -Pemula
 | Folder | What |
 | --- | --- |
 | `scan/` | Text reader, label parser, voting between photos, rating |
-| `data/` | Foods, log database, import/export, all app state (`Hub`), sync (`Sync`, `Wire`), friends, the daily plan (`Plan`), levels, quests and badges (`Game`), competitions (`Race`, `Comps`), step counter (`Steps`) |
+| `data/` | Foods, log database, import/export, all app state (`Hub`), sync (`Sync`, `Wire`), friends, the daily plan (`Plan`), levels, quests and badges (`Game`), competitions (`Race`, `Comps`), step counter (`Steps`), workouts (`Gym` holds the exercises, the plan maker, skipping and progress; `Train` is what the app is doing with them) |
 | `Widget.kt` | Home screen widget |
 | `Pulse.kt` | Hourly background job, only when signed in or counting steps: reads the step counter and sends totals to competitions |
 | `firestore.rules` | Who may read what in the cloud. Holds CVExpense's rules too |
-| `ui/` | Screens, charts, motion |
+| `ui/` | Screens, charts, motion. `Figure.kt` draws the moving figure for each exercise from a few poses |
 | `tools/` | Rebuilds `foods.tsv`, and the logo (`logo.py`). Tests the privacy rules (`test_rules.py`) |
 | `app/src/debug/` | Test screens. Never in a normal release |
 
@@ -36,5 +36,11 @@ To try the shrunk release on an emulator: `.\gradlew.bat assembleRelease -Pemula
 - 335 street and regional dishes, soups and pulaos, worked out from standard recipes.
 
 The rating (`scan/Rating.kt`) follows the 2023 Nutri-Score on a 0-10 scale. Fats and oils are judged by how saturated their fat is. The sugar that is naturally in milk and fruit does not count as added sugar. Fruit, vegetables and pulses earn points for what they are, and protein from red meat counts for less. `RatingTest` holds 63 foods whose band is not in doubt: run it after any change to the rating or the data.
+
+## Workouts
+
+`data/Gym.kt` has no Android in it, so `GymTest` can try thousands of plans. An exercise is one line in `Moves.LIST`: id, name, muscle, equipment (`/` for "or"), level, motion, unit, how to do it. Its motion is one line in `Figure.kt`.
+
+A plan is a queue of sessions and the weekdays you train on. No session belongs to a date: the next training day simply gets the next session. That is why skipping or missing a day moves everything after it along. A finished workout is an activity in the diary with its sets attached, so it syncs, counts and exports like any other.
 
 Typeface: Figtree, SIL Open Font Licence (`licenses/`).

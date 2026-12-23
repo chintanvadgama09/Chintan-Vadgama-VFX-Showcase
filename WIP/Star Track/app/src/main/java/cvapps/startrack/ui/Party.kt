@@ -44,6 +44,7 @@ import kotlin.math.sin
 object Fanfare {
     class Moment(val icon: String, val title: String, val text: String)
     val queue = mutableStateListOf<Moment>()
+    fun cheer(icon: String, title: String, text: String) = add(Moment(icon, title, text))
     private fun add(m: Moment) { if (queue.none { it.title == m.title && it.text == m.text }) queue += m }
 
     /** Compares what is earned now with what was celebrated before. On the first run nothing is celebrated: old progress is simply taken as seen. */

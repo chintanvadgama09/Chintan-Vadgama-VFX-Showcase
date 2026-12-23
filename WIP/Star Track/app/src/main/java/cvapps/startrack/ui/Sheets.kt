@@ -155,7 +155,7 @@ fun MoveSheet() {
         Dial(30f, 5f, 240f, 5f, 6) { mins = it }
         Btn("Log ${MOVES[at].first.lowercase()}", Modifier.fillMaxWidth().padding(top = 14.dp)) { buzz.confirm(); Hub.put(Move(0, d, MOVES[at].first, mins.roundToInt(), kcal)) }
         T(if (Hub.counted) "Your profile says you train often, so your calorie goal already includes it. This is kept for the record." else "Estimated from your weight, on top of what you burn at rest. It is added to today's calorie goal.", 13, 400, p.ink2, Modifier.padding(top = 12.dp))
-        (Hub.moves[d] ?: emptyList()).forEach { m -> Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Ico("run", 20.dp, p.ink2); T("${m.name}, ${m.mins} min", 15, 600, m = Modifier.weight(1f)); T("${m.kcal} kcal", 14, 600, p.ink2); IcoBtn("trash", "Delete", size = 38.dp, fill = p.sunk, ink = p.ink2) { Hub.remove(m) } } }
+        (Hub.moves[d] ?: emptyList()).forEach { m -> Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Ico("run", 20.dp, p.ink2); T("${m.name}, ${m.mins} min", 15, 600, m = Modifier.weight(1f)); T("${m.kcal} kcal", 14, 600, p.ink2); IcoBtn("trash", "Delete", size = 38.dp, fill = p.sunk, ink = p.ink2) { cvapps.startrack.data.Train.remove(m) { t, undo -> Say.it(t, "Undo", undo) } } } }
     } }
 }
 
@@ -187,11 +187,11 @@ fun clock(m: Int) = "%d:%02d %s".format(((m / 60) + 11) % 12 + 1, m % 60, if (m 
 fun span(m: Int) = if (m < 60) "$m min" else if (m == 60) "hour" else "${f1(m / 60f)} hours"
 @Composable
 fun ClockSheet(title: String, key: String) {
-    val p = pal; val ctx = LocalContext.current; val close = LocalClose.current; val buzz = rememberBuzz(); val now = when (key) { "weigh" -> Hub.weighIn; "log" -> Hub.logUp; else -> Hub.drink }
+    val p = pal; val ctx = LocalContext.current; val close = LocalClose.current; val buzz = rememberBuzz(); val now = when (key) { "weigh" -> Hub.weighIn; "log" -> Hub.logUp; "gym" -> Hub.trainUp; else -> Hub.drink }
     var h by remember { mutableIntStateOf(now.at / 60) }; var m by remember { mutableIntStateOf(now.at % 60) }; var every by remember { mutableIntStateOf(now.at) }
     fun save(on: Boolean) = Hub.alarm(key, Hub.Alarm(on, if (key == "drink") every else h * 60 + m))
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) { save(true); close() } else Say.it("Notifications are off for Star Track in your phone's settings") }
-    Sheet(title, when (key) { "weigh" -> "Skipped on days you have already weighed in"; "log" -> "Skipped once you have logged three things"; else -> "Between 8 am and 10 pm" }) {
+    Sheet(title, when (key) { "weigh" -> "Skipped on days you have already weighed in"; "log" -> "Skipped once you have logged three things"; "gym" -> "Only on training days, and not once you are done"; else -> "Between 8 am and 10 pm" }) {
         if (key == "drink") Seg(listOf("1 hour", "2 hours", "3 hours"), listOf(60, 120, 180).indexOf(every).coerceAtLeast(0)) { every = listOf(60, 120, 180)[it] }
         else Row(Modifier.fillMaxWidth(), Arrangement.Center, Alignment.CenterVertically) { Wheel(24, h, { val x = (it + 11) % 12 + 1; "$x ${if (it < 12) "am" else "pm"}" }, Modifier.width(140.dp)) { h = it }; T(":", 28, 700, p.ink3); Wheel(12, m / 5, { "%02d".format(it * 5) }, Modifier.width(100.dp)) { m = it * 5 } }
         Row(Modifier.padding(top = 20.dp), Arrangement.spacedBy(10.dp)) { if (now.on) SoftBtn("Turn off", Modifier.weight(.7f), tall = true) { save(false); close() }

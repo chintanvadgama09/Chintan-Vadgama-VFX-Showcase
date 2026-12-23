@@ -13,6 +13,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import cvapps.startrack.data.Db
 import cvapps.startrack.data.Habit
+import cvapps.startrack.data.Routine
 import cvapps.startrack.data.today
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -33,6 +34,8 @@ class Remind : BroadcastReceiver() {
                 if (run >= 2 && db.log(t).isEmpty()) show(ctx, 2, "Your $run-day streak ends at midnight", "Log one thing to keep it going.", "add")
                 else show(ctx, 2, "How did you eat today?", "Log dinner and close the day.", "add") }
             what == "drink" -> { val h = LocalTime.now().hour; val had = db.waterOn(t) ?: 0; if (h in 8..21 && had < sp.getInt("w.water", 2500)) show(ctx, 3, "Water break", if (had > 0) "You are at ${"%.1f".format(had / 1000f)} L so far." else "Nothing logged yet today.", "water") }
+            what == "gym" -> { val p = Routine.read(sp.getString("gym", null)); val s = p?.ahead(t, db.moves(t).any { it.x.isNotEmpty() }, 1)?.firstOrNull()?.let { p.sessions[it.second] }
+                if (s != null) show(ctx, 4, "${s.name} today", "${s.items.size} exercises, about ${s.mins(p.aim)} minutes. Not today? Skip it and the plan moves along.", "gym") }
             what.startsWith("h:") -> { val id = what.drop(2); val h = Habit.read(sp.getString("habits", null)).firstOrNull { it.id == id } ?: return
                 if (h.on(t) && !h.done(db.goalOn(t, h.id) ?: 0f)) show(ctx, 100 + (h.id.hashCode() and 0x3ff), h.name, if (h.check) "On your plan for today. Tap to tick it off." else "On your plan: ${Habit.amount(h.target)} ${h.unit}.", "goals") }
         }
@@ -47,7 +50,7 @@ class Remind : BroadcastReceiver() {
         fun plan(ctx: Context, fired: String? = null) {
             val sp = ctx.getSharedPreferences("startrack", Context.MODE_PRIVATE); val am = ctx.getSystemService(AlarmManager::class.java); val now = LocalDateTime.now()
             fun daily(at: Int) = now.toLocalDate().atTime(at / 60, at % 60).let { if (it.isAfter(now.plusSeconds(20))) it else it.plusDays(1) }
-            listOf(Triple("weigh", 11, 450), Triple("log", 12, 1230), Triple("drink", 13, 120)).forEach { (k, id, def) ->
+            listOf(Triple("weigh", 11, 450), Triple("log", 12, 1230), Triple("drink", 13, 120), Triple("gym", 14, 1080)).forEach { (k, id, def) ->
                 val pi = intent(ctx, k, id); am.cancel(pi); if (!sp.getBoolean("$k.on", false)) return@forEach
                 val at = sp.getInt("$k.at", def)
                 val kept = sp.getLong("drink.next", 0).takeIf { k == "drink" && fired != "drink" && it > System.currentTimeMillis() && it <= System.currentTimeMillis() + at * 60_000L && sp.getInt("drink.of", 0) == at }?.let { java.time.Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDateTime() }

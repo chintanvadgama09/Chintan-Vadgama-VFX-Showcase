@@ -53,6 +53,8 @@ class Buzz(private val v: View) {
     /** A swipe is far enough to act on release. */
     fun armed() = go(if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE else HapticFeedbackConstants.CONTEXT_CLICK)
     fun confirm() = go(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.CONTEXT_CLICK)
+    /** Time is up. Strong enough to feel with the phone on the floor next to you. */
+    fun ring() { if (Hub.haptics) runCatching { v.context.getSystemService(android.os.Vibrator::class.java).vibrate(android.os.VibrationEffect.createWaveform(longArrayOf(0, 160, 110, 160, 110, 260), -1)) } }
     fun reject() = go(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
 }
 @Composable fun rememberBuzz(): Buzz { val v = LocalView.current; return remember(v) { Buzz(v) } }

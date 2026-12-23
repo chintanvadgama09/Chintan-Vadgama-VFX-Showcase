@@ -83,7 +83,7 @@ object Sync {
                 } else if (d.id.startsWith("f") && d.id !in wait) { val id = d.id.drop(1)
                     if (d.getBoolean("x") == true) { if (!first) { db.dropFood(id); changed = true } } else d.getString("j")?.let { Port.food(it) }?.let { db.put(it); changed = true } } }
             db.kv("cursor", cursor.toString()) }
-        me?.let { d -> val p = d.getString("p"); val s = d.getString("s"); val c = d.getString("c"); val a = d.getLong("k")?.toInt(); val h = d.getString("h"); ui.post { Hub.takeMe(p, s, c, a, h, first) } }
+        me?.let { d -> val p = d.getString("p"); val s = d.getString("s"); val c = d.getString("c"); val a = d.getLong("k")?.toInt(); val h = d.getString("h"); val w = d.getString("w"); ui.post { Hub.takeMe(p, s, c, a, h, w, first) } }
         return changed }
 
     // ── going up ──
@@ -126,7 +126,7 @@ object Sync {
                     db.log().forEach { if (it.gid !in ids(it.day).first) db.queue("e" + it.gid, it.day) }; db.moves().forEach { if (it.gid !in ids(it.day).second) db.queue("a" + it.gid, it.day) }
                     db.weight().forEach { (d, _) -> if (there["d$d"]?.get("w") == null) db.queue("w$d", d) }; db.water().forEach { (d, v) -> if ((there["d$d"]?.getLong("h") ?: 0L) < v) db.queue("h$d", d) }
                     db.goals().forEach { (d, h, _) -> if (there["d$d"]?.strings("g")?.containsKey(h) != true) db.queue("g${d}_$h", d) }
-                    db.foods().forEach { if ("f" + it.id !in there) db.queue("f" + it.id) }; if ("me" !in there && Hub.profile.setUp || "me" in there && there["me"]?.getString("h") == null && Hub.habits.isNotEmpty()) db.queue("me")
+                    db.foods().forEach { if ("f" + it.id !in there) db.queue("f" + it.id) }; if ("me" !in there && Hub.profile.setUp || "me" in there && (there["me"]?.getString("h") == null && Hub.habits.isNotEmpty() || there["me"]?.getString("w") == null && Train.plan != null)) db.queue("me")
                     db.kv("owner", u.uid); db.kv("was", u.uid); db.kv("sync", "1") }
                 Hub.reload(); open(u) }
         } catch (e: Throwable) { state = State.Off; throw e } }

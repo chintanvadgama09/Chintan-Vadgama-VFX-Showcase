@@ -2,6 +2,7 @@
 <resources>
     <string name="scan">Scan a pack</string>
     <string name="weigh">Weigh in</string>
+    <string name="workout">Workout</string>
     <string name="add">Add food</string>
     <string name="drink">Drink a glass of water</string>
     <string name="left">kcal left</string>

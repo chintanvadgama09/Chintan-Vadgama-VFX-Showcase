@@ -59,7 +59,7 @@ object Game {
         val atRisk get() = streak > 0 && alive < today
         val badgesGot get() = badges.count { it.got }
     }
-    class Extra(val mine: Int = 0, val friends: Int = 0, val wins: Int = 0)
+    class Extra(val mine: Int = 0, val friends: Int = 0, val wins: Int = 0, val workouts: Int = 0)
 
     /** Plays the diary through from [first] to [today]. [facts] gives null for a day with nothing in it. */
     fun play(first: Int, today: Int, facts: (Int) -> Facts?, extra: Extra = Extra()): Status {
@@ -93,6 +93,8 @@ object Game {
             Badge("scale", "On the scale", "Weigh in on 10 days", "scale", weighIns.toFloat(), 10f),
             Badge("friend", "Better together", "Make a friend on Star Track", "people", extra.friends.toFloat(), 1f),
             Badge("champion", "Champion", "Win a competition", "trophy", extra.wins.toFloat(), 1f),
+            Badge("workout", "Warmed up", "Finish your first workout", "dumbbell", extra.workouts.toFloat(), 1f),
+            Badge("iron", "Iron habit", "Finish 25 workouts", "barbell", extra.workouts.toFloat(), 25f),
             Badge("ten", "Level 10", "Reach level 10", "medal", lv.toFloat(), 10f),
             Badge("twentyfive", "Level 25", "Reach level 25", "crown", lv.toFloat(), 25f))
         return Status(xp, lv, xp - need(lv), need(lv + 1) - need(lv), streak, shields, best, alive, days, badges, quests, perfect, today)
