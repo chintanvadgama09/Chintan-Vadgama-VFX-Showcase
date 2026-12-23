@@ -9,11 +9,25 @@ class DataTest {
     private fun foods() { if (Catalog.foods.isEmpty()) File("src/main/assets/foods.tsv").useLines { Catalog.fill(it) } }
 
     @Test fun findsFoodsHoweverTheyAreSpelt() {
-        foods(); assertTrue("only ${Catalog.foods.size} foods", Catalog.foods.size > 1900)
+        foods(); assertTrue("only ${Catalog.foods.size} foods", Catalog.foods.size > 12000)
         val want = mapOf("parantha" to "paratha", "wada pav" to "vada pav", "chapati" to "chapati", "dahi" to "dahi|curd|yogurt", "poori" to "poori|puri", "panner" to "paneer", "khichri" to "khich", "dhokla" to "dhokla|khaman", "maggi" to "maggi", "kurkure" to "kurkure", "banana" to "banana", "samosa" to "samosa", "rajma" to "rajma|kidney", "chai" to "chai|tea", "biriyani" to "biryani|biriyani", "bhindi" to "bhindi|okra|lady")
         val bad = want.mapNotNull { (q, r) -> val hits = Catalog.search(q, null, emptyList()).take(5); if (hits.any { Regex(r).containsMatchIn(it.key().lowercase()) }) null else "$q -> ${hits.map { it.name }}" }
         assertTrue(bad.joinToString("\n"), bad.isEmpty())
     }
+    @Test fun plainFoodsComeBeforeTheirBrands() { foods()
+        val bad = listOf("milk", "banana", "rice", "egg", "curd", "paneer", "chapati", "dal", "apple", "samosa", "idli", "tea", "almonds", "ghee").filter { Catalog.search(it, null, emptyList()).first().packaged }; assertTrue(bad.toString(), bad.isEmpty())
+        for ((q, r) in mapOf("milk" to "^milk,", "coffee" to "coffee$|coffee,", "egg" to "^egg,", "oats" to "^oats, dry", "ghee" to "^ghee$", "rice" to "^(white|brown|basmati).*rice", "paneer" to "^paneer", "bread" to "bread$", "thali" to "thali$")) assertTrue("$q -> ${Catalog.search(q, null, emptyList()).take(3).map { it.name }}", Regex(r).containsMatchIn(Catalog.search(q, null, emptyList()).first().name.lowercase()))
+        for (q in listOf("amul butter", "parle g", "good day", "lays", "bingo", "horlicks", "bournvita", "thums up", "haldiram bhujia", "kissan jam", "aashirvaad atta", "dairy milk", "yippee", "frooti")) assertTrue(q, Catalog.search(q, null, emptyList()).any { it.packaged }) }
+    @Test fun barcodesLeadToAFood() { foods()
+        val lines = File("src/main/assets/foods.tsv").readLines(); val same = lines.filter { it.startsWith("=") }.map { it.drop(1).split('\t') }; assertTrue("${same.size}", same.size > 500)
+        same.forEach { (a, b) -> assertTrue(a, Catalog.byBarcode(a) != null && Catalog.byBarcode(a) === Catalog.byId("p$b") && Catalog.byId("p$a") === Catalog.byBarcode(b)) }
+        val only = lines.filter { it.startsWith("p") && 'B' in it.split('\t')[7] }.map { it.substringBefore('\t') }; assertTrue(only.isNotEmpty()); only.forEach { id -> assertTrue(id, Catalog.byId(id) != null && Catalog.byBarcode(id.drop(1).padStart(14, '0')) === Catalog.byId(id)) }
+        val shown = Catalog.foods.map { it.id }.toSet(); assertTrue(only.none { it in shown }); assertNull(Catalog.byBarcode("0000000000000")) }
+    @Test fun spellingRulesAreTheSameInOnePass() { foods()
+        fun old(s: String): String { val b = StringBuilder(s.length); val t = s.lowercase().replace("'", "").replace("parantha", "paratha").replace("panner", "paneer").replace("ee", "i").replace("oo", "u").replace("aa", "a").replace("ph", "f").replace("sh", "s").replace("th", "t").replace("dh", "d").replace("kh", "k").replace("gh", "g").replace("bh", "b").replace("ch", "c").replace('w', 'v').replace('z', 'j')
+            var last = ' '; for (c in t) { val d = if (c.isLetterOrDigit()) c else ' '; if (d != last || d.isDigit()) b.append(d); last = d }; return b.trim().toString() }
+        val off = Catalog.foods.filter { old(it.key()) != Catalog.norm(it.key()) }; assertTrue(off.take(8).joinToString { "${it.key()}: ${old(it.key())} / ${Catalog.norm(it.key())}" }, off.isEmpty()) }
+    @Test fun loadsFast() { val f = File("src/main/assets/foods.tsv"); repeat(3) { f.useLines { Catalog.fill(it) } }; val t = System.nanoTime(); f.useLines { Catalog.fill(it) }; val load = (System.nanoTime() - t) / 1e6; Catalog.search("dal makhni xyz", null, emptyList()); val u = System.nanoTime(); repeat(10) { Catalog.search("chokolate biskit", null, emptyList()) }; val typo = (System.nanoTime() - u) / 10e6; println("load $load ms, search with typos $typo ms"); assertTrue("$load", load < 600); assertTrue("$typo", typo < 60) }
     @Test fun searchIsFast() { foods(); repeat(20) { Catalog.search("dal makhani", null, emptyList()) }; val t = System.nanoTime(); repeat(50) { Catalog.search("dal makhani", null, emptyList()) }; val ms = (System.nanoTime() - t) / 50e6; println("search $ms ms"); assertTrue("$ms ms", ms < 20) }
     @Test fun everyFoodIsSane() { foods(); val bad = Catalog.foods.filter { f -> val n = f.n; !n.has(Nu.KCAL) || n[Nu.KCAL] > 920 || n[Nu.SAT] > n[Nu.FAT] + 1.5f || n[Nu.PROTEIN] + n[Nu.FAT] + n[Nu.CARB] > 108 || f.grams <= 0 || f.name.isBlank() }; assertTrue(bad.take(10).joinToString { "${it.id} ${it.name}" }, bad.isEmpty()); assertEquals(Catalog.foods.size, Catalog.foods.map { it.id }.toSet().size) }
 

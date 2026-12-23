@@ -36,34 +36,65 @@ object Kind {
     fun asked(q: String) = q.lowercase().let { MEAT.containsMatchIn(it) || EGG.containsMatchIn(it) }
 }
 
-/** The built-in foods: read once from assets, kept in memory (about 1 MB). */
+/** The built-in foods: read once from assets, kept in memory (about 8 MB for 15,000 of them). */
 object Catalog {
     @Volatile var foods: List<Food> = emptyList(); private set
     @Volatile private var keys: Array<String> = emptyArray()
+    /** "|milk|dud|": the name up to its first comma, then each of the other names. */
+    @Volatile private var heads: Array<String> = emptyArray()
     private var byId: Map<String, Food> = emptyMap()
-    val cats = listOf("Main dishes", "Breakfast", "Grains", "Snacks", "Sweets", "Drinks", "Fruit", "Vegetables", "Dal & beans", "Dairy", "Eggs & meat", "Nuts & seeds", "Soups & salads", "Chips & namkeen", "Biscuits", "Noodles & pasta", "Chocolates", "Pickles & chutneys", "Fats & oils", "Drink mixes", "Packaged")
+    /** Barcode without leading zeros, to its product. Several barcodes can lead to one product. */
+    private var byCode: Map<String, Food> = emptyMap()
+    val cats = listOf("Main dishes", "Breakfast", "Grains", "Snacks", "Sweets", "Drinks", "Fruit", "Vegetables", "Dal & beans", "Dairy", "Eggs & meat", "Nuts & seeds", "Soups & salads", "Chips & namkeen", "Biscuits", "Noodles & pasta", "Chocolates", "Pickles & chutneys", "Fats & oils", "Drink mixes", "Spices", "Supplements", "Packaged")
 
     @Synchronized fun load(ctx: Context) {
         if (foods.isNotEmpty()) return
         ctx.assets.open("foods.tsv").bufferedReader().useLines { fill(it) }
     }
+    /** Lines are foods, or "=barcode, tab, barcode": the first is the same product as the second. Foods with flag B are only found by their barcode. */
     internal fun fill(lines: Sequence<String>) {
-        val out = ArrayList<Food>(2100); val cols = Nu.all.size; lines.forEach { s -> parse(s, cols)?.let { out += it } }
-        keys = Array(out.size) { norm(out[it].key()) }; byId = out.associateBy { it.id }; foods = out
+        val all = ArrayList<Food>(16000); val same = ArrayList<String>(2000); val cols = Nu.all.size; val words = HashMap<String, String>()
+        lines.forEach { s -> if (s.startsWith('=')) same += s else parse(s, cols, words)?.let { all += it } }
+        val ids = HashMap<String, Food>(all.size * 2); val codes = HashMap<String, Food>(all.size * 2)
+        for (f in all) { ids[f.id] = f; f.barcode?.let { codes[it.trimStart('0')] = f } }
+        for (s in same) { val i = s.indexOf('\t'); if (i > 0) ids["p" + s.substring(i + 1)]?.let { codes[s.substring(1, i).trimStart('0')] = it } }
+        val out = all.filter { 'B' !in it.flags }
+        keys = Array(out.size) { norm(out[it].key()) }; heads = Array(out.size) { head(out[it]) }; vocab = null; byId = ids; byCode = codes; foods = out
     }
-    fun parse(s: String, cols: Int = Nu.all.size): Food? { val p = s.split('\t'); if (p.size < 8 + cols) return null
-        return Food(p[0], p[1], p[2], p[3], p[4] == "ml", p[5], p[6].toFloatOrNull() ?: 100f, p[7], Nutri(FloatArray(cols) { i -> p[8 + i].toFloatOrNull() ?: Float.NaN }), barcode = if (p[0][0] == 'p') p[0].drop(1) else null) }
-    fun byId(id: String) = byId[id]
-    fun byBarcode(c: String) = byId["p$c"] ?: byId["p" + c.trimStart('0')]
+    /** [words] keeps one copy of texts that repeat, such as the category. */
+    fun parse(s: String, cols: Int = Nu.all.size, words: HashMap<String, String> = HashMap()): Food? {
+        val p = arrayOfNulls<String>(8); val n = FloatArray(cols) { Float.NaN }; var from = 0; var k = 0
+        while (from <= s.length) { var to = s.indexOf('\t', from); if (to < 0) to = s.length
+            if (k < 8) p[k] = s.substring(from, to) else if (k - 8 < cols && to > from) n[k - 8] = s.substring(from, to).toFloatOrNull() ?: Float.NaN
+            k++; from = to + 1 }
+        if (k < 8 + cols) return null
+        fun one(i: Int) = words.getOrPut(p[i]!!) { p[i]!! }
+        return Food(p[0]!!, p[1]!!, one(2), one(3), p[4] == "ml", one(5), p[6]!!.toFloatOrNull() ?: 100f, one(7), Nutri(n), barcode = if (p[0]!!.startsWith('p')) p[0]!!.drop(1) else null) }
+    fun byId(id: String) = byId[id] ?: if (id.startsWith('p')) byBarcode(id.drop(1)) else null
+    fun byBarcode(c: String) = byCode[c.trimStart('0')]
 
     /** Spelling of Hindi words in English varies a lot. This maps "paratha", "parantha" and "parotha", or "dahi" and "dahee", close together. */
-    fun norm(s: String): String { val b = StringBuilder(s.length); val t = s.lowercase().replace("parantha", "paratha").replace("ee", "i").replace("oo", "u").replace("aa", "a").replace("ph", "f").replace("sh", "s").replace("th", "t").replace("dh", "d").replace("kh", "k").replace("gh", "g").replace("bh", "b").replace("ch", "c").replace('w', 'v').replace('z', 'j')
-        var last = ' '; for (c in t) { val d = if (c.isLetterOrDigit()) c else ' '; if (d != last || d.isDigit()) b.append(d); last = d }; return b.trim().toString() }
+    fun norm(s: String): String { val t = s.lowercase().replace("'", "").replace("\u2019", "").replace("parantha", "paratha").replace("panner", "paneer"); val b = StringBuilder(t.length); var last = ' '; var i = 0
+        while (i < t.length) { var c = t[i]; val x = if (i + 1 < t.length) t[i + 1] else ' '; i++
+            if (x == c && (c == 'e' || c == 'o' || c == 'a')) { i++; c = when (c) { 'e' -> 'i'; 'o' -> 'u'; else -> 'a' } }
+            else if (x == 'h') when (c) { 'p' -> { c = 'f'; i++ }; 's', 't', 'd', 'k', 'g', 'b', 'c' -> i++ }
+            if (c == 'w') c = 'v' else if (c == 'z') c = 'j' else if (!c.isLetterOrDigit()) c = ' '
+            if (c != last || c.isDigit()) b.append(c); last = c }
+        return b.trim().toString() }
+    /** Every word in the names, once. Made the first time a search finds almost nothing, to look for spelling slips. */
+    @Volatile private var vocab: List<String>? = null
+    private fun vocab() = vocab ?: HashSet<String>(20000).also { v -> for (k in keys) { var a = 0; while (a < k.length) { var e = k.indexOf(' ', a); if (e < 0) e = k.length; if (e > a) v += k.substring(a, e); a = e + 1 } } }.toList().also { vocab = it }
+    private fun hasWord(key: String, w: String): Boolean { var i = key.indexOf(w); while (i >= 0) { if ((i == 0 || key[i - 1] == ' ') && (i + w.length == key.length || key[i + w.length] == ' ')) return true; i = key.indexOf(w, i + 1) }; return false }
 
     private val cache = ConcurrentHashMap<String, List<Food>>()
-    private fun score(key: String, q: String, words: List<String>): Int { var s = if (key == q) 100 else if (key.startsWith(q)) 60 else 0
+    private fun score(key: String, q: String, words: List<String>): Int { var s = if (key == q) 100 else if (key.startsWith(q)) (if (key[q.length] == ' ') 60 else 30) else 0
         for (w in words) { val i = key.indexOf(w); if (i < 0) return -1; s += if (i == 0) 24 else if (key[i - 1] == ' ') 14 else if (w.length > 3 && key.indexOf(" $w") >= 0) 14 else if (w.length < 3) return -1 else 2; val e = i + w.length; if (e == key.length || key[e] == ' ') s += 7 }
         return s * 4 - key.length / 3 }
+    /** "Milk" should bring milk first, and then the brands of it. */
+    private const val PLAIN = 120
+    private fun head(f: Food) = buildString { append('|').append(norm(f.name.substringBefore(','))).append('|'); if (f.alt.isNotEmpty()) f.alt.split(',').forEach { append(norm(it)).append('|') } }
+    /** The last word says what a thing is: black coffee is a coffee, coffee drops are not. So "coffee" brings coffees first. */
+    private fun whole(h: String, q: String): Int { val end = h.indexOf('|', 1); return when { end == q.length + 1 && h.startsWith(q, 1) -> 420; h.contains("|$q|") -> 340; end > q.length + 1 && h.startsWith(q, end - q.length) && h[end - q.length - 1] == ' ' -> 300; else -> 0 } }
     // ── better picks ──
     private val SHELF = listOf("Noodles & pasta" to "noodle|maggi|pasta|macaroni|ramen|vermicelli", "Chips & namkeen" to "chip|namkeen|bhujia|kurkure|nacho|mixture|sev|crisps|puff", "Biscuits" to "biscuit|cookie|cracker|rusk|parle", "Chocolates" to "chocolate|wafer|kitkat|candy", "Drinks" to "juice|cola|drink|lassi|soda|shake", "Breakfast" to "oats|muesli|flakes|granola", "Pickles & chutneys" to "ketchup|sauce|pickle|chutney|achar").map { (c, r) -> c to Regex(r) }
     fun shelf(f: Food) = if (f.cat != "Packaged") f.cat else f.name.lowercase().let { n -> SHELF.firstOrNull { it.second.containsMatchIn(n) }?.first }
@@ -77,12 +108,15 @@ object Catalog {
     fun search(query: String, cat: String?, mine: List<Food>, limit: Int = 60, diet: Diet = Diet.All): List<Food> = if (diet == Diet.All || Kind.asked(query)) find(query, cat, mine, limit) else find(query, cat, mine, limit * 2).filter { it.mine || Kind.fits(it.kind, diet) }.take(limit)
     private fun find(query: String, cat: String?, mine: List<Food>, limit: Int): List<Food> {
         val q = norm(query); val words = q.split(' ').filter { it.isNotEmpty() }
-        val pool = foods; val k = keys
+        val pool = foods; val k = keys; val h = heads; if (k.size != pool.size || h.size != pool.size) return emptyList()
         if (words.isEmpty()) return if (cat == null) emptyList() else mine.filter { it.cat == cat } + pool.filter { it.cat == cat }
         val hit = ArrayList<Pair<Int, Food>>()
         mine.forEach { f -> if (cat == null || f.cat == cat) { val s = score(norm(f.key()), q, words); if (s >= 0) hit += s + 60 to f } }
-        for (i in pool.indices) { if (cat != null && pool[i].cat != cat) continue; val s = score(k[i], q, words); if (s >= 0) hit += s to pool[i] }
-        if (hit.size < 4 && q.length >= 4) for (i in pool.indices) if (words.all { w -> k[i].split(' ').any { x -> cvapps.startrack.scan.LabelParser.distance(w, if (x.length > w.length + 1) x.take(w.length) else x, 1) <= 1 } }) pool[i].let { f -> if (hit.none { it.second === f }) hit += -50 to f }
+        for (i in pool.indices) { if (cat != null && pool[i].cat != cat) continue; val s = score(k[i], q, words); if (s >= 0) hit += s + (if (pool[i].packaged) -i / 1500 else if (pool[i].id[0] == 'u') PLAIN + 60 else PLAIN) + whole(h[i], q) to pool[i] }
+        if (hit.size < 4 && q.length >= 4) {
+            val near = words.map { w -> vocab().filter { x -> x.length >= w.length - 1 && cvapps.startrack.scan.LabelParser.distance(w, if (x.length > w.length + 1) x.take(w.length) else x, 1) <= 1 } }
+            if (near.none { it.isEmpty() }) for (i in pool.indices) if ((cat == null || pool[i].cat == cat) && near.all { l -> l.any { hasWord(k[i], it) } }) pool[i].let { f -> if (hit.none { it.second === f }) hit += -50 to f }
+        }
         return hit.sortedByDescending { it.first }.take(limit).map { it.second }
     }
 }

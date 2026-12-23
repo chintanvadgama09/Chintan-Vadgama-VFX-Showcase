@@ -173,3 +173,93 @@ French fries||Snacks|medium|117|Fast foods, potato, french fried in vegetable oi
 Soy milk, unsweetened||Drinks|glass|243|Soymilk, original and vanilla, unfortified
 Almond milk, unsweetened|Badam doodh|Drinks|glass|240|Beverages, almond milk, unsweetened, shelf stable
 Whey protein powder||Supplements|scoop|30|Beverages, Whey protein powder isolate
+Zucchini, boiled|Courgette|Vegetables|1 cup|180|Squash, summer, zucchini, includes skin, cooked, boiled, drained, without salt
+Ash gourd, boiled|Petha, Winter melon, Kohla|Vegetables|1 cup|175|Waxgourd, (chinese preserving melon), cooked, boiled, drained, without salt
+Ridge gourd, boiled|Turai, Torai, Tori, Sponge gourd|Vegetables|1 cup|175|Gourd, dishcloth (towelgourd), cooked, boiled, drained, without salt
+Turnip, boiled|Shalgam|Vegetables|1 cup|155|Turnips, cooked, boiled, drained, without salt
+Spring onion|Hari pyaz, Scallion|Vegetables|1/4 cup|25|Onions, spring or scallions
+Celery||Vegetables|stalk|40|Celery, raw
+Mustard greens, boiled|Sarson, Rai leaves|Vegetables|1 cup|140|Mustard greens, cooked, boiled, drained, without salt
+Amaranth leaves, boiled|Chaulai, Cholai, Rajgira bhaji|Vegetables|1 cup|130|Amaranth leaves, cooked, boiled, drained, without salt
+Lotus root, boiled|Kamal kakdi, Nadru, Bhee|Vegetables|1/2 cup|60|Lotus root, cooked, boiled, drained, without salt
+Kohlrabi, boiled|Ganth gobi, Navalkol|Vegetables|1 cup|165|Kohlrabi, cooked, boiled, drained, without salt
+Red cabbage|Purple cabbage|Vegetables|1 cup|89|Cabbage, red, raw
+Broccoli, raw||Vegetables|1 cup|91|Broccoli, raw
+Cauliflower, raw|Phool gobi|Vegetables|1 cup|107|Cauliflower, raw
+Kale, raw||Vegetables|1 cup|21|Kale, raw
+Asparagus, boiled|Shatavari|Vegetables|1/2 cup|90|Asparagus, cooked, boiled, drained
+Raw banana, boiled|Kacha kela, Plantain|Vegetables|1 cup|154|Plantains, green, boiled
+Cassava|Tapioca root, Kappa, Mogo|Vegetables|1/2 cup|100|Cassava, raw
+Green olives|Olives|Vegetables|5 olives|20|Olives, pickled, canned or bottled, green
+Raspberries||Fruit|1 cup|123|Raspberries, raw
+Mulberries|Shahtoot|Fruit|1 cup|140|Mulberries, raw
+Gooseberries|Amla type berries|Fruit|1/2 cup|75|Gooseberries, raw
+Starfruit|Kamrakh, Carambola|Fruit|fruit|90|Carambola, (starfruit), raw
+Passion fruit|Krishna phal|Fruit|fruit|18|Passion-fruit, (granadilla), purple, raw
+Persimmon|Japani phal, Ramphal|Fruit|fruit|168|Persimmons, japanese, raw
+Grapefruit|Chakotra|Fruit|half|123|Grapefruit, raw, pink and red and white, all areas
+Pummelo|Chakotra, Batabi nebu|Fruit|1 cup|190|Pummelo, raw
+Tangerine|Mandarin, Kinnow, Santra small|Fruit|fruit|88|Tangerines, (mandarin oranges), raw
+Lime juice|Nimbu ras|Fruit|tablespoon|15|Lime juice, raw
+Apple juice, no added sugar||Drinks|glass|240|Apple juice, canned or bottled, unsweetened, without added ascorbic acid
+Pineapple juice, no added sugar|Ananas juice|Drinks|glass|240|Pineapple juice, canned or bottled, unsweetened, without added ascorbic acid
+Tomato juice||Drinks|glass|240|Tomato juice, canned, without salt added
+Carrot juice|Gajar juice|Drinks|glass|240|Carrot juice, canned
+Pomegranate juice|Anar juice|Drinks|glass|240|Pomegranate juice, bottled
+White wine||Drinks|glass|150|Alcoholic beverage, wine, table, white
+Rice flour|Chawal ka atta|Grains|1/4 cup|40|Rice flour, white, unenriched
+Jowar flour|Sorghum flour, Jowar atta|Grains|1/4 cup|30|Sorghum flour, whole-grain
+Millet flour|Bajra type flour|Grains|1/4 cup|30|Millet flour
+Maize flour|Makki atta, Corn flour|Grains|1/4 cup|30|Corn flour, whole-grain, yellow
+Corn starch|Cornflour|Grains|tablespoon|8|Cornstarch
+Wheat bran|Choker|Grains|1/4 cup|15|Wheat bran, crude
+Oat bran||Grains|1/4 cup|25|Oat bran, raw
+Couscous, cooked||Grains|1 cup|157|Couscous, cooked
+Rice noodles, cooked|Rice vermicelli|Grains|1 cup|176|Rice noodles, cooked
+Pine nuts|Chilgoza|Nuts & seeds|small handful|28|Nuts, pine nuts, dried
+Hazelnuts|Pahadi badam|Nuts & seeds|small handful|28|Nuts, hazelnuts or filberts
+Pecans||Nuts & seeds|small handful|28|Nuts, pecans
+Macadamia nuts||Nuts & seeds|small handful|28|Nuts, macadamia nuts, raw
+Brazil nuts||Nuts & seeds|3 nuts|15|Nuts, brazilnuts, dried, unblanched
+Almonds, roasted & salted|Namkeen badam|Nuts & seeds|small handful|28|Nuts, almonds, dry roasted, with salt added
+Dry coconut|Copra, Khopra, Desiccated coconut|Nuts & seeds|2 tablespoons|15|Nuts, coconut meat, dried (desiccated), not sweetened
+Coconut milk|Nariyal ka doodh|Fats & oils|1/4 cup|60|Nuts, coconut milk, raw (liquid expressed from grated meat and water)
+Watermelon seeds|Magaz, Tarbooj ke beej|Nuts & seeds|tablespoon|10|Seeds, watermelon seed kernels, dried
+Poppy seeds|Khus khus, Posto|Nuts & seeds|teaspoon|3|Spices, poppy seed
+Goat milk|Bakri ka doodh|Dairy|glass|240|Milk, goat, fluid
+Cottage cheese, western||Dairy|1/2 cup|110|Cheese, cottage, creamed, large or small curd
+Cream cheese||Dairy|tablespoon|15|Cheese, cream
+Parmesan||Dairy|tablespoon|5|Cheese, parmesan, grated
+Feta||Dairy|small piece|28|Cheese, feta
+Sour cream||Dairy|2 tablespoons|24|Cream, sour, cultured
+Egg yolk|Anda zardi|Eggs & meat|yolk|17|Egg, yolk, raw, fresh
+Quail egg|Bater ka anda|Eggs & meat|3 eggs|27|Egg, quail, whole, fresh, raw
+Duck egg|Battakh ka anda|Eggs & meat|egg|70|Egg, duck, whole, fresh, raw
+Chicken liver, cooked|Kaleji|Eggs & meat|100 g|100|Chicken, liver, all classes, cooked, simmered
+Mutton liver, cooked|Kaleji, Lamb liver|Eggs & meat|100 g|100|Lamb, variety meats and by-products, liver, cooked, braised
+Turkey breast, cooked||Eggs & meat|100 g|100|Turkey, all classes, breast, meat and skin, cooked, roasted
+Duck, cooked|Battakh|Eggs & meat|100 g|100|Duck, domesticated, meat only, cooked, roasted
+Tilapia, cooked||Eggs & meat|fillet|87|Fish, tilapia, cooked, dry heat
+Catfish, cooked|Singhara fish|Eggs & meat|fillet|87|Fish, catfish, channel, wild, cooked, dry heat
+Pomfret, cooked|Paplet|Eggs & meat|100 g|100|Fish, pompano, florida, cooked, dry heat
+Sardines, canned in oil|Mathi, Tarli|Eggs & meat|small tin|90|Fish, sardine, atlantic, canned in oil, drained solids with bone
+Crab, cooked|Kekda|Eggs & meat|100 g|100|Crustaceans, crab, blue, cooked, moist heat
+Squid, fried|Calamari, Koonthal|Eggs & meat|100 g|100|Mollusks, squid, mixed species, cooked, fried
+Green peas, raw|Matar|Vegetables|1/2 cup|75|Peas, green, raw
+Edamame, boiled|Green soybeans|Dal & beans|1 cup|155|Edamame, frozen, prepared
+Broad beans, boiled|Fava, Bakla, Sem beans|Dal & beans|1 cup|170|Broadbeans (fava beans), mature seeds, cooked, boiled, without salt
+Pigeon peas, green, boiled|Lilva, Tuver|Dal & beans|1 cup|150|Pigeonpeas, immature seeds, cooked, boiled, drained, without salt
+Soy sauce||Pickles & chutneys|tablespoon|16|Soy sauce made from soy and wheat (shoyu)
+Vinegar|Sirka|Pickles & chutneys|tablespoon|15|Vinegar, distilled
+Mustard sauce||Pickles & chutneys|teaspoon|5|Mustard, prepared, yellow
+Brown sugar||Sweets|teaspoon|4|Sugars, brown
+Maple syrup||Sweets|tablespoon|20|Syrups, maple
+Cocoa powder, unsweetened||Drink mixes|tablespoon|5|Cocoa, dry powder, unsweetened
+Black pepper powder|Kali mirch|Spices|teaspoon|2|Spices, pepper, black
+Coriander seeds|Dhania|Spices|teaspoon|2|Spices, coriander seed
+Fenugreek seeds|Methi dana|Spices|teaspoon|4|Spices, fenugreek seed
+Fennel seeds|Saunf|Spices|teaspoon|2|Spices, fennel seed
+Mustard seeds|Rai, Sarson|Spices|teaspoon|2|Spices, mustard seed, ground
+Cinnamon|Dalchini|Spices|teaspoon|3|Spices, cinnamon, ground
+Cardamom|Elaichi|Spices|teaspoon|2|Spices, cardamom
+Cloves|Laung|Spices|teaspoon|2|Spices, cloves, ground

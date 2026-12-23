@@ -1,14 +1,15 @@
 """Builds app/src/main/assets/foods.tsv from four sources:
-  INDB   1,014 Indian recipes (Indian Nutrient Databank, Vijayakumar et al. 2024)     cache/INDB.xlsx
+  INDB   Indian recipes (Indian Nutrient Databank, Vijayakumar et al. 2024)     cache/INDB.xlsx
   USDA   basic foods, public domain (FoodData Central, SR Legacy)                     cache/sr.zip + basics.txt
-  OFF    packaged Indian products, ODbL (Open Food Facts)                             cache/off.json (fetch_off.py)
+  OFF    packaged Indian products, ODbL (Open Food Facts)                             cache/off.json (fetch_off.py), cleaned by packs.py
   EST    popular dishes the others miss, typical values                               street.txt
 Every row: id, name, other names, category, unit, serving label, serving grams, flags, then one column per nutrient per 100 g/ml.
 Flags: S recipe has no table salt counted, O frying oil corrected, D cooking water added back, E typical values, U ultra-processed, P palm oil, M maida, G flavour enhancer,
-       C synthetic colour, W sweetener, H sugar syrups."""
+       C synthetic colour, W sweetener, H sugar syrups, B found by barcode only."""
 import json, os, re, sys, zipfile
 here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, here)
 from xlsx import rows
+from packs import packs
 C = os.path.join(here, 'cache'); OUT = os.path.join(here, '..', 'app', 'src', 'main', 'assets', 'foods.tsv')
 N = ['kcal', 'protein', 'carb', 'sugar', 'added', 'fibre', 'fat', 'sat', 'trans', 'mufa', 'pufa', 'chol', 'sodium', 'potassium', 'calcium', 'iron', 'magnesium', 'zinc', 'vitc', 'vita', 'vitd', 'folate']
 MG = set(N[11:])
@@ -62,11 +63,12 @@ for r in R[1:]:
     name = m.group(1) or full; alt = (m.group(2) or '')
     if re.fullmatch(r'\((toasted|salted|grilled|baked|steamed|stirred|dry|wet|thin|medium|thick|instant|dhokla|vegetarian|savory pancake|with [^()]*|curry)\).*', alt, re.I):
         q = re.match(r'(\([^()]*\))\s*(.*)', alt); name += ' ' + q.group(1); alt = q.group(2)
-    dup = {'parantha/paratha': 'Paratha', 'biryani/biriyani': 'Biryani', 'pakora/pakoda': 'Pakora', 'omelette/omlet': 'Omelette', 'cheela/chilla': 'Cheela', 'chilla/cheela': 'Cheela', 'khichri/khichdi': 'Khichdi', 'khitchdi/khichri': 'Khichdi', 'khichdi/khichri': 'Khichdi', 'kheel': 'Kheel', 'khitchdi': 'Khichdi'}
+    dup = {'parantha/paratha': 'Paratha', 'biryani/biriyani': 'Biryani', 'pakora/pakoda': 'Pakora', 'omelette/omlet': 'Omelette', 'cheela/chilla': 'Cheela', 'chilla/cheela': 'Cheela', 'khichri/khichdi': 'Khichdi', 'khitchdi/khichri': 'Khichdi', 'khichdi/khichri': 'Khichdi', 'kheel': 'Kheel', 'paaner': 'Paneer', 'khitchdi': 'Khichdi'}
     extra = [k for k in dup if k in name.lower()]
     for k in extra: name = re.sub(re.escape(k), dup[k], name, flags=re.I)
     alt = clean(re.sub(r'[()]+', ' ', alt) + ' ' + ' '.join(extra)).replace('/', ', ')
     name = name[:1].upper() + name[1:]
+    if name == 'Paneer, apple and pineapple salad': name = 'Salad with paneer, apple and pineapple'
     kc = g('energy_kcal'); us = g('unit_serving_energy_kcal'); cat = category(full)
     if not kc and cat != 'Drinks': continue
     unit = clean(r.get(ix['servings_unit'])) or 'serving'
@@ -117,7 +119,7 @@ for l in open(os.path.join(here, 'basics.txt'), encoding='utf-8'):
     for n in f['foodNutrients']:
         k = CODE.get(n['nutrient']['number'])
         if k and n.get('amount') is not None: d[k] = n['amount']
-    d.setdefault('added', d.get('sugar') if name in ('Sugar', 'Honey', 'Jam', 'Condensed milk', 'Milk chocolate') else 0)
+    d.setdefault('added', d.get('sugar') if name in ('Sugar', 'Honey', 'Jam', 'Condensed milk', 'Milk chocolate', 'Brown sugar', 'Maple syrup') else 0)
     if 'dark chocolate' in name.lower(): d['added'] = d.get('sugar')
     if name == 'Sweet lime': d.update(kcal=43, sugar=6.5, carb=9.3, fibre=.5)
     unit = 'ml' if cat == 'Drinks' or name.startswith(('Milk, ', 'Buffalo milk', 'Buttermilk')) and 'powder' not in name.lower() else 'g'
@@ -134,86 +136,21 @@ for l in open(os.path.join(here, 'street.txt'), encoding='utf-8'):
     if add('e%d' % est, name, alt, cat, 'ml' if cat == 'Drinks' else 'g', serv, float(grams), 'E', d): est += 1
 
 # ── Open Food Facts ─────────────────────────────────────────────────────────────────
-TAGS = [('P', r'palm'), ('M', r'maida|refined wheat flour|wheat flour \(maida'), ('G', r'\b6(2[0-9]|3[0-5])\b|glutamate|flavou?r enhancer'),
-        ('C', r'\b1(02|10|22|24|27|29|32|33|43|55)\b|tartrazine|sunset yellow'), ('W', r'\b9(50|51|52|54|55|60|61|65|67|68)\b|sucralose|aspartame|acesulfame|steviol|stevia|maltitol|sweetener'),
-        ('H', r'invert|glucose syrup|corn syrup|liquid glucose|dextrose|maltodextrin')]
-CATS = [('Drinks', r'en:(beverages|juices|sodas|carbonated|soft-drinks|waters|teas|coffees|energy-drinks)'), ('Noodles & pasta', r'noodles|pasta|vermicelli'), ('Biscuits', r'biscuit|cookies|crackers|rusks|cakes|breads'), ('Chocolates', r'chocolate|candies|confection|sweets|ice-cream|desserts'),
-        ('Dairy', r'milks|cheeses|yogurt|dairies|butters|curd|paneer|ghee'), ('Breakfast', r'breakfast|oats|muesli|flakes|granola|spreads|jams|honey'), ('Chips & namkeen', r'crisps|chips|namkeen|salty-snacks|appetizers|snacks|nuts'), ('Pickles & chutneys', r'sauces|condiments|pickles|ketchup|spices'), ('Fats & oils', r'oils|fats')]
-# The shop's own category tags file yoghurt under desserts, bread under biscuits and peanut butter under dairy, so a clear name wins: (shelf, name, not when).
-SHELF = [('Supplements', r'oral rehydration|\bors\b|electral|whey|protein powder|mass gainer', r'^$'),
-         ('Pickles & chutneys', r'\b(mayonnaise|mayo|ketchup|sauce|dressing|chutney|pickle|achaar|achar|dip)\b', r'chips|crisps|nachos|puffs|biscuit|cracker|bhujia|namkeen|instant|cup noodles|kurkure|lays|bingo'),
-         ('Drinks', r'\b(shake|kool|cold coffee|iced tea|flavou?red milk|badam milk|milk drink)\b', r'powder|mix\b|premix'),
-         ('Nuts & seeds', r'(peanut|almond|cashew) butter', r'chikki|cookie|biscuit|\bbars?\b|\bcups?\b'),
-         ('Nuts & seeds', r'\b(almonds?|cashews?|kaju|walnuts?|akhrot|pistachios?|pista|peanuts?|groundnuts?|seeds|chia|flax|makhana|foxnuts?)\b',
-          r'chocolate|choco|cookie|biscuit|good ?day|\bmilk\b|drink|shake|chikki|\bbar\b|ice ?cream|cake|\boil\b|namkeen|bhujia|chips|mix\b|mixture|chakna|stix|flavou?r|shrikhand|kulfi|\blassi\b|yogh?urt|muesli|granola|oats|cereal|flakes'),
-         ('Fruit', r'\b(dates|khajur|raisins?|kishmish|figs|anjeer|apricots?|prunes)\b', r'chocolate|choco|cookie|biscuit|\bbar\b|cake|pickle|chutney|muesli|oats|syrup|mix\b'),
-         ('Fats & oils', r'\b(oil|ghee|gee|vanaspati|margarine|butter|buttery)\b', r'peanut|cookie|biscuit|naan|chicken|\bmilk\b|scotch|popcorn|chips|masala|paneer|bread|rusk|cracker'),
-         ('Dairy', r'\b(milk|curd|dahi|yogh?urt|paneer|cheese|\blassi\b|chaas|chhach|chach|chaach|buttermilk|khoa|khoya|shrikhand|whitener|mozzarella|amul masti|fresh cream)\b',
-          r'chocolate|choco|cookie|biscuit|bikis|cake|ice ?cream|chips|puffs|balls|cheeslings|crackers|straws|pizza|sandwich|bread|rusk|shake|kool|coffee|wafer|candy|toffee|\bbar\b|dessert|noodle|pasta|macaroni|popcorn|flavou?r\b|doritos?|nachos|spicy|ramen|dairy milk|silk|5 ?star|kit ?kat|perk|munch'),
-         ('Sweets', r'ice ?cream|kulfi|frozen dessert|rasgulla|gulab jamun|soan papdi|ladoo|laddu|barfi|burfi|halwa|chikki|jalebi|\bpeda\b|katli', r'^$'),
-         ('Snacks', r'\b(protein|energy|granola|muesli|nutrition|breakfast|fibre|fiber|snack)\b.*\bbars?\b|yoga ?bar|max protein|ritebite', r'muesli(?! bar)|oats|peanut butter'),
-         ('Breakfast', r'chocos|corn ?flakes|muesli|granola|\boats\b|cereal', r'\bbars?\b|biscuit|cookie'),
-         ('Grains', r'\b(bread|pav|atta|flour|rice|poha|rava|suji|sooji|semolina|dalia|daliya|millets?|quinoa)\b', r'cake|chips|crisps|cracker|biscuit|rusk|noodle|puff|flakes|murmura|bran oil|besan|gram flour|muesli|granola|oats|kurkure|corn|snack'),
-         ('Dal & beans', r'\b(besan|gram flour|soya chunks|soya|dal|daal|rajma|chana|chole|moong|masoor|toor|urad|lentils?)\b', r'namkeen|chips|fried|bhujia|mix\b|masala|makhani|ready|instant|curry|halwa|ladoo|\bsev\b|crisp|milk|sauce|oil')]
-def shelf(low, tags, d):
-    for c, r, no in SHELF:
-        if re.search(r, low) and not re.search(no, low) and (c != 'Dal & beans' or d['fat'] < 10): return c
-    return next((c for c, r in CATS if re.search(r, tags)), 'Packaged')
-SPICE = r'masala|seasoning|peri peri|chill?i powder|spice'; NOT_SPICE = r'noodle|oats|penne|pazzta|chips|crisp|stix|munch|kurkure|curlz|balls|sev|murmura|flavour'
-# A dry food cannot be mostly water. These hold the numbers for one serving, or for one date, on the per-100 g line.
-DRY = r'chip|crisp|wafer|namkeen|bhujia|\bsev\b|mixture|\bmix\b|chivda|chiwda|biscuit|cookie|cracker|rusk|chocolate|choco|candy|toffee|dates|khajur|almond|cashew|raisin|peanut|\bnuts\b|makhana|\bbar\b|oats|muesli|flakes|granola|powder|atta|flour|besan|sugar|jaggery|noodle|soya chunks|seeds'
-WET = r'sauce|dressing|ketchup|ice ?cream|shake|drink|smoodh|kool|\blassi\b|juice|spread|\bmilk\b(?! chocolate)'
-SAUCY = r'ketchup|sauce|syrup|\boil\b|vinegar|dressing|honey|ghee|mayo|dip\b|paste|pickle|chutney'
-DRINK = r'juice|drink|beverage|\bcola\b|\bcoke\b|\bsoda\b|lemonade|frooti|maaza|mazza|\bslice\b|sprite|fanta|pepsi|limca|thums|mirinda|appy|paper boat|jaljeera|nimbu|shikanji|iced tea|cold coffee|smoodh|\blassi\b|chaas|chhach|chaach|chaasa|buttermilk|\bmilk\b|kool|shake|coconut water|\bwater\b'
-NOT_DRINK = r'powder|\bmix\b|premix|syrup|concentrate|squash|whitener|condensed|milkmaid|chocolate|biscuit|bread|rusk|cake|toffee|candy|cookie'
-SALTY = r'soup|masala|seasoning|noodle|sauce|ketchup|pickle|achar|chips|crisps|namkeen|bhujia|papad|cheese|sev\b|mixture'
-G = {'protein': 'proteins', 'carb': 'carbohydrates', 'sugar': 'sugars', 'added': 'added-sugars', 'fibre': 'fiber', 'fat': 'fat', 'sat': 'saturated-fat', 'trans': 'trans-fat', 'mufa': 'monounsaturated-fat', 'pufa': 'polyunsaturated-fat'}
-M = {'chol': 'cholesterol', 'sodium': 'sodium', 'potassium': 'potassium', 'calcium': 'calcium', 'iron': 'iron', 'magnesium': 'magnesium', 'zinc': 'zinc', 'vitc': 'vitamin-c'}
-off = bad = serving = slips = 0; tests = []
-for p in sorted(json.load(open(os.path.join(C, 'off.json'), encoding='utf-8')), key=lambda p: -(p.get('unique_scans_n') or 0)):
-    nu = p.get('nutriments') or {}; q = lambda k: num(nu.get(k + '_100g'))
-    name = clean(p.get('product_name_en') or p.get('product_name')); brand = clean((p.get('brands') or '').split(',')[0])
-    d = {k: q(v) for k, v in G.items()}; d['kcal'] = q('energy-kcal') if q('energy-kcal') is not None else (q('energy-kj') / 4.184 if q('energy-kj') else None)
-    for k, v in M.items(): x = q(v); d[k] = None if x is None else x * 1000
-    if len(name) < 3 or not re.search(r'[A-Za-z]{3}', name) or None in (d['kcal'], d['protein'], d['carb'], d['fat']): bad += 1; continue
-    at = 4 * d['protein'] + 4 * d['carb'] + 9 * d['fat']
-    if d['kcal'] > 905 or d['protein'] + d['carb'] + d['fat'] > 101.5 or abs(at - d['kcal']) > max(14, .16 * d['kcal']): bad += 1; continue
-    if (d['sat'] or 0) > d['fat'] + .3 or (d['sugar'] or 0) > d['carb'] + .5: bad += 1; continue
-    low = name.lower(); tags = ' '.join(p.get('categories_tags') or []); ing = (p.get('ingredients_text_en') or p.get('ingredients_text') or '').lower()
-    qty = (p.get('quantity') or '').lower(); ss = (p.get('serving_size') or '').lower(); liquid = bool(re.search(r'\d\s*(ml|l|ltr|litre)\b', qty)) and not re.search(SAUCY, low)
-    drinkish = re.search(DRINK, low) and not re.search(NOT_DRINK, low)
-    spice = d['fat'] < 20 and re.search(SPICE, low) and not re.search(NOT_SPICE, low) and ((d['sodium'] or 0) > 4000 or re.search(r'condiments|spices', tags))
-    if (spice and d['kcal'] < 100 or not spice and re.search(DRY, low) and not re.search(WET, low) and not drinkish and not liquid
-            and d['protein'] + d['carb'] + d['fat'] < 55): bad += 1; serving += 1; continue
-    if (d['sodium'] or 0) > 9000 and not spice: d['sodium'] = None
-    if d['sodium'] is not None and 0 < d['sodium'] < 20 and at > 60 and re.search(SALTY, low): d['sodium'] = d['sodium'] * 1000 if d['sodium'] <= 9 else None; slips += 1
-    elif d['sodium'] is not None and 0 < d['sodium'] < 2 and at > 60: d['sodium'] = None   # grams typed as milligrams
-    for k, top in (('trans', 8), ('chol', 400), ('iron', 60), ('calcium', 2500), ('potassium', 5000)):
-        if (d[k] or 0) > top: d[k] = None
-    if d['added'] is not None and d['sugar'] is not None and d['added'] > d['sugar'] + .5: d['added'] = d['sugar']
-    # Glucose powders give their dextrose as carbohydrate and 0 g of sugar.
-    if (re.search(r'gluco|dextrose', low) or re.match(r'\W*(dextrose|glucose)', ing)) and d['carb'] > 80 and (d['sugar'] or 0) < d['carb'] * .5: d['sugar'] = d['added'] = d['carb']; slips += 1
-    cat = 'Spices' if spice else shelf(f'{low} {brand.lower()}', tags, d)
-    # Dried fruit says nothing of added sugar when it has none; its sugar is its own unless the pack says otherwise.
-    if cat == 'Fruit' and d['added'] is None and not re.search(r'sweeten|candied|coated|glazed|syrup|sugar|honey', f'{low} {ing}'): d['added'] = 0
-    ml = (cat == 'Drinks' and 'powder' not in tags or liquid or bool(drinkish)) and d['kcal'] < 140
-    if ml and cat not in ('Drinks', 'Dairy'): cat = 'Drinks'
-    if ml and (d['sodium'] or 0) > 1000: d['sodium'] = None   # 3 g of sodium in 100 ml of flavoured milk is a typing slip
-    if cat == 'Drinks' and not ml and d['kcal'] > 200: cat = 'Drink mixes'
-    m = re.search(r'([\d.]+)\s*(g|gm|gms|gram|grams|ml)\b', ss); grams = float(m.group(1)) if m and m.group(1).count('.') < 2 and m.group(1) != '.' else num(p.get('serving_quantity'))
-    if not grams or not 2 <= grams <= 500:
-        m = re.search(r'([\d.]+)\s*(g|gm|gms|ml)\b', qty); t = float(m.group(1)) if m and m.group(1).count('.') < 2 and m.group(1) != '.' else 0
-        grams = t if 5 <= t <= 100 else 200 if ml else 30
-    title = name if name.isupper() is False else name.title()
-    title = title[:1].upper() + title[1:]
-    if brand and brand.lower().split()[0] not in title.lower(): title = f'{brand[:1].upper() + brand[1:]} {title}'
-    fl = ''.join(k for k, r in TAGS if ing and re.search(r, ing)); fl += 'U' if p.get('nova_group') == 4 else ''
-    if add('p' + p['code'], title[:70], brand, cat, 'ml' if ml else 'g', 'serving', grams, fl, d):
-        off += 1
-        if p.get('image_nutrition_url') and d['sodium'] and d['sat'] is not None: tests.append(dict(code=p['code'], name=title, url=p['image_nutrition_url'], v={k: d[k] for k in N if d[k] is not None}))
+# Shown in search: one entry a product. Flag B: found by its barcode only (its name is taken by another product, or says too little).
+# "=barcode <tab> barcode" lines: the same product under another barcode.
+show, hide, also, why = packs(os.path.join(C, 'off.json')); shown = 0
+def pack(x, flags):
+    d = x['d']
+    row = ['p' + x['code'], x['name'], '' if x['brand'].lower() in x['name'].lower() else x['brand'], x['cat'], 'ml' if x['ml'] else 'g', 'serving', fmt(x['grams']), x['flags'] + flags]
+    out.append('\t'.join(row + [fmt(d.get(n)) for n in N]))
+for x in show:
+    if x['name'].lower() in seen: hide.append(x)
+    else: seen.add(x['name'].lower()); pack(x, ''); shown += 1
+for x in sorted(hide, key=lambda x: x['code']): pack(x, 'B')
+out += [f'={a}\t{b}' for a, b in sorted(also.items())]
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 with open(OUT, 'w', encoding='utf-8', newline='\n') as f: f.write('\n'.join(out) + '\n')
-json.dump(tests, open(os.path.join(C, 'label_tests.json'), 'w', encoding='utf-8'), indent=1)
 print(f'INDB {indb} (broken left out {broken}, fat split fixed {fixed}, frying oil fixed {oil}, cooking water added {wet})  USDA {usda}  typical {est}')
-print(f'packaged {off} (dropped {bad}, of them per serving {serving}; slips fixed {slips})  total {len(out)}  {os.path.getsize(OUT)//1024} KB  label photos {len(tests)}')
+print(f'packaged {shown}, by barcode only {len(hide)}, same product under another barcode {len(also)}  foods in search {len(seen)}  {os.path.getsize(OUT)//1024} KB')
+print('left out:', dict(why.most_common()))
 print('not found in USDA:', miss)

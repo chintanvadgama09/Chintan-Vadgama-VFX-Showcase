@@ -155,3 +155,186 @@ Chicken clear soup|Chicken consomme, Chicken soup|Soups & salads|bowl|250|25 2.5
 Chicken pulao|Chicken pilaf|Main dishes|plate|250|165 7.5 20 0.5 0 0.8 6 1.6 0 25 380
 Mutton pulao|Mutton pilaf, Yakhni pulao|Main dishes|plate|250|175 7.5 19 0.5 0 0.8 7.5 2.8 0.1 28 380
 Chicken manchurian|Chicken manchurian gravy|Main dishes|bowl|200|150 9.5 9 2.5 1.5 0.8 8.5 1.4 0.1 35 620
+Idiyappam|String hoppers, Nool puttu|Breakfast|3 pieces|120|140 2.4 31 0.2 0 0.9 0.6 0.2 0 0 150
+Kuzhi paniyaram|Paddu, Guntapunukulu, Gunta ponganalu|Breakfast|5 pieces|100|200 4.5 29 1 0 1.6 7.2 1.2 0 0 380
+Adai|Adai dosa, Mixed dal dosa|Breakfast|piece|100|205 8 28 1 0 4.5 6.5 1 0 0 340
+Mysore masala dosa||Breakfast|piece|200|205 4.2 27 1.8 0.3 2.2 8.8 2.6 0.1 5 420
+Mysore bonda|Mysore bajji, Goli baje|Snacks|3 pieces|90|310 6.5 37 1.8 0 1.6 15 2.4 0.1 2 430
+Mirchi bajji|Mirchi bhajiya, Chilli bajji|Snacks|2 pieces|100|250 6 24 2.5 0 3.8 14.5 2 0.1 0 420
+Punugulu|Punukulu|Snacks|6 pieces|90|275 6 33 0.8 0 1.8 13.2 1.9 0.1 0 410
+Sakkarai pongal|Sweet pongal, Chakkara pongal|Sweets|bowl|150|240 3.6 40 22 21 1 7.4 4.2 0.1 16 40
+Kothu parotta|Kottu roti|Main dishes|plate|300|225 7.5 26 2.2 0.3 1.8 10 2.6 0.1 60 480
+Sambar rice|Sambar sadam|Main dishes|bowl|300|115 3.6 18.5 1.4 0 2 3 0.8 0 2 310
+Rasam rice||Main dishes|bowl|300|95 2.2 18 0.8 0 0.9 1.6 0.5 0 1 290
+Chicken ghee roast|Mangalorean ghee roast|Main dishes|bowl|180|225 19 5 1.8 0.6 1 14.5 6.2 0.2 85 520
+Andhra chicken curry|Kodi kura|Main dishes|bowl|200|165 15 4.5 1.6 0 1.2 9.8 2 0 62 460
+Gongura mutton|Gongura mamsam|Main dishes|bowl|200|175 14 4 1.2 0 1.6 11.4 3.4 0.1 52 480
+Mutton sukka|Mutton chukka, Mutton dry fry|Main dishes|bowl|150|225 20 5 1.5 0 1.4 14 4.6 0.1 75 520
+Kerala beef fry|Beef ularthiyathu, Beef roast|Main dishes|bowl|150|240 22 5 1.2 0 1.6 14.6 6 0.2 70 500
+Meen moilee|Fish molee, Kerala fish stew|Main dishes|bowl|200|125 11.5 3.5 1.2 0 0.7 7.4 4.6 0 35 380
+Kerala fish curry|Meen curry, Nadan meen curry|Main dishes|bowl|200|115 12 3.6 1 0 1 5.8 2.6 0 34 460
+Nadan egg roast|Kerala egg roast, Mutta roast|Main dishes|bowl|150|150 8.5 6 2.6 0 1.3 10.2 2.4 0 220 400
+Vegetable thoran|Cabbage thoran, Poriyal|Main dishes|bowl|100|95 2.2 7 2.6 0 3.2 6.4 4 0 0 280
+Kootu|Vegetable kootu, Kootu curry|Main dishes|bowl|150|95 4 11 1.8 0 3 3.8 2 0 0 270
+Erissery|Pumpkin erissery|Main dishes|bowl|150|120 3.6 13 2.6 0 3.4 6 4.4 0 0 260
+Kerala sadya|Onam sadya|Main dishes|full meal|700|135 3 20 3.5 1.8 2 4.6 2.4 0 3 260
+South Indian meals|Tamil meals, Andhra meals|Main dishes|full plate|650|130 3.4 20.5 1.8 0.4 1.9 3.8 1.2 0 3 300
+Pazham pori|Banana fritters, Ethakka appam|Snacks|2 pieces|120|245 2.4 35 14 3 1.8 10.6 1.8 0.1 0 90
+Unniyappam|Unni appam, Neyyappam|Sweets|2 pieces|60|330 3.6 53 24 22 1.8 11.6 5 0.1 5 60
+Ada pradhaman|Palada payasam|Sweets|cup|150|175 2 28 19 18 0.6 6 5 0 2 35
+Chicken vindaloo|Goan vindaloo|Main dishes|bowl|200|155 15 5 1.8 0.5 1 8.6 1.8 0 60 480
+Chicken xacuti|Xacuti, Shagoti|Main dishes|bowl|200|175 14.5 5.5 1.5 0 1.8 10.8 4.6 0 58 460
+Bebinca|Goan bebinca|Sweets|slice|70|390 5 42 28 26 0.5 22.5 14.5 0.4 165 70
+Sol kadhi|Solkadi, Kokum curry|Drinks|glass|200|55 0.6 3.4 2 0.6 0.4 4.4 3.8 0 0 190
+Batata vada|Aloo bonda|Snacks|2 pieces|110|235 4.8 28 1.5 0 3.2 11.8 1.6 0.1 0 420
+Bharli vangi|Stuffed brinjal, Maharashtrian|Main dishes|bowl|150|140 3.4 10.5 4.5 1.2 3.6 9.6 1.8 0 0 360
+Kolhapuri mutton|Mutton Kolhapuri, Tambda rassa|Main dishes|bowl|200|180 14 5 1.4 0 1.5 11.6 4 0.1 52 520
+Matki usal|Moth bean usal, Sprouts usal|Main dishes|bowl|150|120 6 15 1.4 0 4 4 0.7 0 0 330
+Amti|Maharashtrian dal, Katachi amti|Main dishes|bowl|200|85 4 11.5 1.6 1 2.4 2.6 0.5 0 0 310
+Shrikhand puri||Sweets|plate|180|330 6.5 45 24 22 1 13.6 5.4 0.2 20 150
+Sev usal|Vadodara sev usal|Snacks|plate|300|155 6 18 1.8 0.3 4.2 6.8 1.1 0 0 440
+Muthiya, steamed|Dudhi muthia, Methi muthia, Rasiya muthia|Snacks|6 pieces|120|185 5.5 27 2.4 1 3.4 6.2 0.9 0 0 380
+Lilva kachori|Tuver kachori|Snacks|3 pieces|90|300 6.5 35 2 0.5 4.2 15 2.4 0.1 0 380
+Chorafali|Cholafali|Chips & namkeen|bowl|40|510 14 47 1.8 0 6 29.5 4 0.1 0 850
+Lapsi|Fada lapsi, Kansar|Sweets|bowl|120|290 3.8 45 22 21 2.8 10.4 6 0.2 24 15
+Sheera|Suji sheera, Shiro, Rava sheera|Sweets|bowl|120|310 3.4 43 24 23 0.8 13.8 8 0.3 33 25
+Batata nu shaak|Gujarati potato sabzi, Bateta nu shaak|Main dishes|bowl|150|115 1.9 15.5 2.4 0.8 1.8 5.2 0.7 0 0 320
+Bhinda nu shaak|Bhindi sabzi, Okra sabzi|Main dishes|bowl|120|115 2.2 8.5 2 0 3.4 8.4 1.1 0 0 320
+Tindora sabzi|Tindora nu shaak, Ivy gourd, Tendli|Main dishes|bowl|120|95 1.6 6.5 2.4 0 2.2 7 0.9 0 0 310
+Lasaniya batata|Garlic potatoes, Kathiyawadi|Snacks|bowl|150|150 2.2 18 1.4 0 2.2 7.8 1 0 0 440
+Kathiyawadi sev tameta with rotlo|Kathiyawadi thali|Main dishes|plate|400|190 5.4 24 2.6 0.8 3.8 8 1.6 0 3 360
+Gujarati thali||Main dishes|full thali|700|175 4.8 25 5 3.4 2.6 6.2 1.6 0.1 5 300
+Vagharela khichdi|Masala khichdi, Kathiyawadi khichdi|Main dishes|bowl|250|125 4 18.5 1.2 0 2.2 3.8 0.9 0 2 300
+Khichdi kadhi|Kadhi khichdi|Main dishes|bowl|350|100 3.4 14.5 2.4 0.8 1.3 3.2 1.1 0 4 290
+Vagharelo rotlo|Vagharela rotla|Main dishes|bowl|200|175 5 24 1.8 0 3.4 6.6 1.3 0 4 350
+Vagharela bhaat|Tadka rice, Leftover fried rice|Main dishes|bowl|200|155 2.8 25.5 0.8 0 0.9 4.6 0.6 0 0 320
+Doodh pak|Dudhpak|Sweets|cup|150|165 4.2 22 17 13.5 0.1 6.6 4 0.2 20 60
+Adadiya|Adadiya pak, Urad pak|Sweets|piece|40|500 9 48 32 31 3 30.5 13.5 0.4 45 20
+Surti ghari|Ghari|Sweets|piece|80|490 8 47 30 28 1.8 30 16 0.6 50 60
+Farali pattice|Farali petis, Fasting pattice|Snacks|2 pieces|120|230 3.2 29 3 1 3 11.6 2.8 0.1 0 330
+Samo khichdi|Moraiyo, Sama rice, Vrat ke chawal khichdi|Main dishes|bowl|200|125 2.6 20 0.8 0 1.4 3.8 0.7 0 2 290
+Rajgira puri|Amaranth puri, Vrat ki puri|Grains|3 pieces|75|330 8 41 1.2 0 5 14.8 2.2 0.1 0 300
+Kuttu puri|Buckwheat puri, Vrat puri|Grains|3 pieces|75|325 7 43 1 0 5 13.6 2 0.1 0 300
+Sabudana kheer|Sago kheer|Sweets|bowl|150|130 2.8 21 13 9.5 0.1 3.8 2.3 0.1 12 40
+Pyaaz kachori|Jodhpuri kachori, Onion kachori|Snacks|piece|100|370 6.5 40 3 0.5 2.8 20.5 4 0.2 0 480
+Mirchi vada|Jodhpuri mirchi vada|Snacks|piece|100|245 5.2 25.5 2 0 3.2 13.6 1.9 0.1 0 450
+Ker sangri|Panchkuta|Main dishes|bowl|120|190 5 15 3.5 0.5 8 12.4 1.8 0 0 520
+Bajra khichdi|Bajre ki khichdi|Main dishes|bowl|250|130 4.2 20 0.6 0 2.6 3.8 1.4 0 5 260
+Churma ladoo|Churma laddu|Sweets|piece|50|455 6 55 28 27 2.6 23.6 12.5 0.4 50 20
+Amritsari kulcha|Aloo kulcha, Stuffed kulcha|Grains|piece|150|275 7 41 2.4 0.6 2.6 9 3.8 0.2 14 480
+Pindi chole|Pindi chana, Amritsari chole|Main dishes|bowl|200|150 7 19.5 2.4 0 5.6 5 0.8 0 0 420
+Amritsari fish|Amritsari machhi, Fish pakora Punjabi|Snacks|4 pieces|150|235 18 12.5 0.6 0 1.2 12.6 1.8 0.1 48 460
+Punjabi thali||Main dishes|full thali|700|165 6 21 3 1.2 2.8 6.4 2.6 0.1 12 340
+Paneer thali|North Indian thali|Main dishes|full thali|650|175 6.4 21 3 1.1 2.4 7.2 3.2 0.1 14 350
+Bedmi puri|Bedai, Bedmi poori sabzi|Snacks|2 pieces|100|350 8.5 42 1.2 0 3.6 16.5 2.4 0.1 0 380
+Galouti kebab|Tunday kabab, Galawati kebab|Eggs & meat|2 pieces|100|260 17 8 1.2 0 1.4 17.8 6.6 0.2 72 520
+Sattu paratha|Bihari sattu paratha|Grains|piece|120|265 8.5 37 1.2 0 5.4 9.2 1.8 0 3 340
+Thekua|Khajuria, Tikari|Sweets|2 pieces|50|460 6 62 26 25 2.6 20.8 9.5 0.3 25 20
+Chicken chaap|Kolkata chicken chaap|Main dishes|piece|200|210 15.5 5.5 2.2 1 0.8 14 4.6 0.1 68 460
+Kosha mangsho|Bengali mutton curry|Main dishes|bowl|200|190 14.5 5 2 0.6 0.9 12.4 4 0.1 54 440
+Shorshe ilish|Hilsa in mustard, Ilish bhapa|Main dishes|piece with gravy|150|230 16 3 0.8 0 0.9 17 4.2 0 58 480
+Macher jhol|Bengali fish curry, Rui macher jhol|Main dishes|bowl|200|105 11.5 4.8 1.2 0 0.8 4.4 0.8 0 34 380
+Chingri malai curry|Prawn malai curry|Main dishes|bowl|200|155 11 4.5 2.2 0.8 0.6 10.4 6.8 0 92 420
+Luchi|Bengali puri|Grains|3 pieces|60|370 6.4 44 0.8 0 1.6 18.4 2.8 0.1 0 240
+Aloo posto|Potato in poppy seeds|Main dishes|bowl|150|150 3 14 1.2 0 2.4 9.2 1 0 0 300
+Shukto||Main dishes|bowl|150|90 2.2 8.5 3 0.6 2.4 5.2 1.2 0 3 260
+Begun bhaja|Fried brinjal|Main dishes|2 slices|80|170 1.6 8 3 0 2.8 14.6 1.8 0 0 260
+Cholar dal|Bengali chana dal|Main dishes|bowl|200|135 6 18 2.6 1 4 4.2 1.8 0 4 280
+Ghugni|Ghoogni, Matar ghugni|Snacks|bowl|200|125 6 18 1.8 0 4.8 3.2 0.5 0 0 360
+Jhalmuri|Jhal muri, Masala muri|Snacks|cone|60|390 9 57 2 0 4.4 14 2 0 0 720
+Pantua|Ledikeni, Langcha|Sweets|2 pieces|100|320 6 48 38 36 0.4 11.6 5 0.3 20 60
+Patishapta|Pati shapta pitha|Sweets|2 pieces|120|245 5 40 20 17 1.2 7.6 4.6 0.1 14 55
+Pakhala bhata|Water rice, Panta bhat, Pazhaya sadam|Main dishes|bowl|350|60 1.2 13.2 0.2 0 0.3 0.2 0.1 0 0 130
+Dahibara aloodum|Dahi bara aloo dum, Cuttack|Snacks|plate|250|165 5.6 20 2.4 0.5 2.8 7 1.6 0 5 390
+Masor tenga|Assamese fish curry|Main dishes|bowl|200|85 11 3.5 1.8 0 0.8 3 0.6 0 34 340
+Thukpa|Veg thukpa, Noodle soup|Soups & salads|bowl|400|65 2.6 10.5 1.2 0 1 1.5 0.3 0 0 380
+Chicken thukpa||Soups & salads|bowl|400|75 5.2 9 1 0 0.8 2 0.5 0 16 380
+Pork with bamboo shoot|Naga pork|Main dishes|bowl|200|230 14.5 2.5 0.8 0 1 18 6.4 0 58 420
+Siddu|Himachali siddu|Snacks|piece|150|240 7.4 38 1.2 0 2.6 6.4 2 0 5 240
+Chana madra|Himachali madra|Main dishes|bowl|200|155 6.4 15 2.6 0 4 7.8 3.6 0.1 14 330
+Gushtaba|Goshtaba, Kashmiri meatballs|Main dishes|bowl|200|200 13.5 4 2.6 0 0.2 14.5 6.6 0.2 62 460
+Mirchi ka salan|Hyderabadi salan|Main dishes|bowl|100|155 3.4 8.5 3 0.5 3 12.4 1.9 0 0 420
+Bagara baingan|Baghara baingan|Main dishes|bowl|150|150 3 9.5 4 0.5 3.4 11.6 2 0 0 380
+Double ka meetha|Hyderabadi bread pudding|Sweets|piece|120|330 5 44 30 28 0.8 14.8 7.6 0.3 28 170
+Qubani ka meetha|Khubani ka meetha, Apricot dessert|Sweets|bowl|120|180 1.6 36 32 18 3 3.4 2 0.1 9 10
+Ragda pattice|Ragda patties|Snacks|plate|280|145 4.8 23 3 1.4 3.8 4 0.6 0 0 420
+Bhutta, roasted with masala|Roasted corn on the cob, Masala makai|Snacks|cob|120|115 3.4 21 5 0 2.6 2.4 0.7 0 2 260
+Masala toast sandwich|Bombay toast sandwich, Aloo toast|Snacks|sandwich|180|225 5.8 31 3.2 1 2.8 8.8 3.8 0.2 15 470
+Cheese Maggi|Cheese masala noodles|Main dishes|plate|300|165 5.4 18.6 1.4 0.3 1 7.6 4 0.1 10 480
+Tandoori momos|Momos, tandoori|Snacks|6 pieces|180|220 7 27 2.4 0.4 1.8 9.4 3 0.1 12 490
+Tawa pulao|Bombay tawa pulao|Main dishes|plate|300|165 3.2 24.5 2 0 1.8 6 2.6 0.1 10 420
+Honey chilli potato|Honey chilli aloo|Snacks|plate|200|270 2.8 37 9.5 7.5 2.4 12.4 1.7 0.1 0 520
+Chilli potato|Crispy chilli potato|Snacks|plate|200|245 2.8 31.5 4.8 3.4 2.6 12 1.6 0.1 0 540
+American chopsuey|Chop suey|Main dishes|plate|350|190 4 25 7.2 5.4 1.5 8.4 1.3 0.1 0 460
+Chinese bhel|Crispy noodle bhel|Snacks|plate|180|270 5 33 6 4 2.4 13.2 1.9 0.1 0 590
+Schezwan noodles|Szechuan noodles|Main dishes|plate|300|175 4.2 24 2.4 1 1.6 7 1 0 0 540
+Paneer manchurian||Main dishes|bowl|200|215 9 15 4 2.4 1.2 13.4 5.6 0.2 24 520
+White sauce pasta|Pasta alfredo, Bechamel pasta|Main dishes|plate|300|165 5.4 18.5 2.6 0 1.1 7.8 4.2 0.2 18 350
+Red sauce pasta|Pasta arrabbiata, Tomato pasta|Main dishes|plate|300|135 4 20.5 3 0.6 1.9 4.2 1 0 3 340
+Pink sauce pasta||Main dishes|plate|300|155 4.6 19.5 2.8 0.4 1.5 6.6 3 0.1 13 350
+Peri peri fries||Snacks|regular|120|310 3.6 40 0.8 0.2 3.8 15 2 0.1 0 520
+Cheese fries|Loaded fries|Snacks|plate|200|280 5.5 30 1.2 0.2 2.8 15.4 4.6 0.2 15 540
+Cheese garlic bread|Garlic bread with cheese|Snacks|4 pieces|120|330 10.5 38 2.8 1.2 2 15 7.4 0.3 30 620
+Cheese burst pizza|Cheese burst, fast food|Snacks|2 slices|200|300 11 30 2.8 1 1.8 15 7.6 0.3 32 610
+Paneer pizza, fast food|Paneer tikka pizza, Peppy paneer|Snacks|2 slices|180|255 11 30 3 1 2 10 4.8 0.2 24 540
+Chicken pizza, fast food||Snacks|2 slices|180|255 13 29 2.8 1 1.7 9.6 4.4 0.2 32 570
+Fried chicken, fast food|KFC style chicken, Crispy chicken|Eggs & meat|piece|120|280 19 11 0.3 0 0.6 17.8 4.2 0.1 82 640
+Chicken nuggets, fried|Nuggets, fast food|Snacks|6 pieces|100|290 15 17 0.4 0 1 18 3.4 0.1 45 570
+Paneer burger|Paneer zinger, fast food|Snacks|burger|190|270 9.5 29 4 2 1.8 13 5 0.2 22 520
+Nachos with cheese sauce||Snacks|plate|150|330 6 36 2.6 0.8 3 18 5.4 0.2 14 610
+Chocolate waffle|Belgian waffle|Sweets|waffle|140|380 6 49 24 21 2 17.6 8.4 0.2 55 320
+Thick shake, chocolate|Chocolate milkshake|Drinks|glass|300|135 3.4 19.5 17.5 13 0.6 4.9 3 0.1 17 75
+Oreo shake|Cookie shake, KitKat shake|Drinks|glass|300|150 3.4 21 17 12.5 0.4 5.8 3.2 0.1 16 90
+Cold coco|Surti cold coco|Drinks|glass|250|110 3.4 16 14 10 0.7 3.6 2.2 0.1 11 50
+Bubble tea|Boba milk tea|Drinks|glass|400|75 0.8 15 9 8.4 0 1.3 0.8 0 3 25
+Virgin mojito|Mojito mocktail|Drinks|glass|300|40 0.1 9.8 9.4 9.2 0.1 0 0 0 0 10
+Fresh lime soda, sweet|Lemon soda, Nimbu soda|Drinks|glass|300|38 0.1 9.2 8.9 8.7 0.1 0 0 0 0 15
+Fresh lime soda, salted|Nimbu soda, namkeen|Drinks|glass|300|4 0.1 0.9 0.3 0 0.1 0 0 0 0 190
+Kokum sharbat|Kokum juice|Drinks|glass|250|48 0.1 11.8 11.2 10.8 0.2 0 0 0 0 80
+Aam panna|Kairi panha, Raw mango sharbat|Drinks|glass|250|50 0.2 12.2 11.2 10.4 0.4 0.1 0 0 0 130
+Bournvita milk with sugar|Chocolate health drink with milk, Horlicks milk|Drinks|glass|220|90 3.4 12.2 11 6.4 0.2 3 1.9 0.1 9 55
+Haldi doodh|Turmeric milk, Golden milk|Drinks|glass|200|72 3.1 7.6 7 2.4 0.2 3.2 1.9 0.1 10 42
+Rose milk|Rooh Afza milk|Drinks|glass|220|88 2.9 13 12.6 8.2 0 2.8 1.7 0.1 9 40
+Cappuccino, no sugar|Coffee cappuccino|Drinks|cup|180|40 2.2 3.3 3.2 0 0 2 1.2 0.1 7 30
+Caffe latte, no sugar|Latte|Drinks|cup|240|48 2.7 4 3.9 0 0 2.4 1.5 0.1 8 36
+Ragi ambli|Ragi java, Ragi malt, savoury|Drinks|glass|250|38 1.2 6.8 0.8 0 0.8 0.6 0.3 0 1 110
+Kanji vada|Rajasthani kanji vada|Snacks|bowl|200|95 4 9 0.5 0 2 4.8 0.6 0 0 430
+Jeera rice|Cumin rice|Main dishes|bowl|180|160 2.9 26.5 0.1 0 0.6 4.6 1.8 0.1 7 260
+Ghee rice|Neychoru|Main dishes|bowl|180|190 3 27.5 0.8 0 0.7 7.4 4.2 0.2 18 260
+Chapati with ghee|Roti with ghee, Phulka with ghee|Grains|2 pieces|80|310 8.2 46 1.6 0 6.8 10.4 5 0.2 22 180
+Phulka, no oil|Roti without oil, Sukhi roti|Grains|2 pieces|60|255 8.8 50 1.6 0 7.4 1.6 0.3 0 0 10
+Sprouts chaat|Moong sprouts chaat, Sprout bhel|Soups & salads|bowl|150|85 5.2 14 2.8 0 3.6 0.9 0.2 0 0 260
+Chana chaat|Kala chana chaat|Snacks|bowl|150|135 6.8 21 2.6 0 6 2.6 0.4 0 0 320
+Fruit chaat||Fruit|bowl|200|62 0.8 14.8 11.5 0.6 2 0.2 0 0 0 130
+Dahi with sugar|Curd with sugar, Dahi cheeni|Dairy|bowl|150|95 3.4 12.4 12.2 8 0 3.5 2.2 0.1 12 42
+Boiled eggs with masala|Egg chaat|Eggs & meat|2 eggs|110|150 12 2 1.2 0 0.3 10.4 3.2 0 360 380
+Half fry egg|Bullseye, Sunny side up|Eggs & meat|2 eggs|100|195 13.2 0.8 0.4 0 0 15.4 4.2 0 400 320
+Tawa chicken, less oil|Grilled chicken, home style|Eggs & meat|piece|150|165 25 1.8 0.4 0 0.4 6.4 1.6 0 85 420
+Chicken seekh kebab||Eggs & meat|2 pieces|100|190 19 4 1 0 0.8 10.8 3 0.1 75 560
+Reshmi kebab|Malai tikka, Chicken malai kebab|Eggs & meat|4 pieces|120|205 20 3.4 1.6 0 0.3 12.4 4.8 0.1 82 480
+Rawa fried fish|Rava fish fry, Bombil fry, Bombay duck fry|Eggs & meat|2 pieces|120|215 16 13 0.4 0 0.8 11 1.6 0.1 46 430
+Crab curry|Kekda masala, Nandu masala|Main dishes|bowl|200|115 10.5 5 1.6 0 1.2 6 2.4 0 48 440
+Prawn fry|Jhinga fry, Prawn masala fry|Main dishes|bowl|120|165 18 5.5 1.2 0 0.8 7.8 1.2 0 145 520
+Dal pakwan|Sindhi dal pakwan|Breakfast|plate|250|220 7.5 27 1.4 0 4 9.2 1.4 0.1 0 380
+Sai bhaji|Sindhi spinach dal|Main dishes|bowl|200|80 3.8 8.6 1.6 0 3 3.4 0.5 0 0 290
+Sindhi kadhi||Main dishes|bowl|250|85 2.8 10.4 2.2 0 2.4 3.8 0.6 0 0 310
+Koki|Sindhi koki|Grains|piece|100|330 8 43 2 0 5.4 14 2.6 0.1 4 380
+Chicken dhansak|Parsi dhansak|Main dishes|bowl|250|130 10 11 1.6 0 3 5.2 1.2 0 34 380
+Salli boti|Parsi mutton with potato sticks|Main dishes|bowl|200|215 13 11 3 1 1.4 13.4 3.8 0.1 48 460
+Bun maska|Irani bun maska, Maska pav|Breakfast|piece|90|375 7.4 45 8 6 1.8 18.4 10.8 0.5 45 460
+Khari biscuit|Khari, Puff biscuit|Biscuits|3 pieces|40|520 7.5 52 2 1 1.6 31.5 15 0.5 5 650
+Nankhatai|Naan khatai|Biscuits|2 pieces|40|510 6 60 26 25 1.6 27.5 14.5 0.5 40 120
+Khaja|Silao khaja, Puri khaja|Sweets|piece|40|480 5 62 34 33 1 23.6 8.6 0.3 8 40
+Malpua with rabri|Malpua rabdi|Sweets|plate|150|330 5.4 45 31 28 0.8 14.4 7 0.3 30 70
+Kulfi falooda||Sweets|plate|200|180 4 27 20 16 0.4 6.2 3.8 0.2 18 60
+Gola|Ice gola, Baraf ka gola, Chuski|Sweets|piece|200|75 0 18.8 18.6 18.6 0 0 0 0 0 10
+Paan, sweet|Meetha paan|Sweets|piece|30|230 1.8 46 34 30 4 4.6 3 0 0 40
+Bombay halwa|Karachi halwa|Sweets|2 pieces|60|390 1 70 50 49 0.3 12 6.8 0.2 25 20
+Kopra pak|Coconut barfi with sugar, Topra pak|Sweets|2 pieces|50|430 4.5 52 44 42 4.4 23.5 18.5 0.1 6 35
+Dal vada|Paruppu vadai, Masala vadai, Dalwada|Snacks|3 pieces|90|285 11 29 1.4 0 6 14 1.8 0.1 0 400
+Veg cheese frankie|Cheese roll, Veg kathi roll|Snacks|roll|200|235 6.8 30 2.6 0.8 2.4 9.8 3.8 0.1 14 500
+Paneer paratha with curd|Paneer paratha dahi|Main dishes|plate|250|205 8 22 2.8 0 2.4 9.4 4.2 0.2 17 320
+Aloo paratha with curd|Aloo paratha dahi|Main dishes|plate|250|180 5 24 2.6 0 2.4 7 2.2 0.1 8 320
+Rajma rice bowl||Main dishes|bowl|350|135 4.8 23 1.2 0 3.6 2.6 0.5 0 1 270
+Paneer|Indian cottage cheese|Dairy|100 g|100|295 18.5 3.5 2.6 0 0 23 14 0.6 66 25
+Paneer, low fat|Diet paneer, Skimmed milk paneer|Dairy|100 g|100|185 22 5 4 0 0 8.5 5.2 0.2 28 40

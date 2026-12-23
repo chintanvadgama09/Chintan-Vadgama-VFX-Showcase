@@ -14,7 +14,7 @@ import java.io.File
 /** The rating against foods whose place is not in doubt. Bands: 0 red alert, 1 limit it, 2 okay, 3 good, 4 stellar. */
 class RatingTest {
     private fun foods() { if (Catalog.foods.isEmpty()) File("src/main/assets/foods.tsv").useLines { Catalog.fill(it) } }
-    private fun f(id: String) = Catalog.foods.first { it.id == id }
+    private fun f(id: String) = Catalog.byId(id) ?: error("no food $id")
     private fun s(id: String) = f(id).rating!!.score
     private fun band(s: Float) = when { s >= 8 -> 4; s >= 6.5f -> 3; s >= 5 -> 2; s >= 3 -> 1; else -> 0 }
 
@@ -50,12 +50,13 @@ class RatingTest {
     }
 
     @Test fun shelvesInOrder() {
-        foods(); fun median(c: String) = Catalog.foods.filter { it.cat == c }.mapNotNull { it.rating?.score }.sorted().let { it[it.size / 2] }
-        for (c in listOf("Fruit", "Vegetables", "Dal & beans")) assertTrue("$c ${median(c)}", median(c) >= 8.5f)
+        foods(); fun median(c: String, plain: Boolean = false) = Catalog.foods.filter { it.cat == c && !(plain && it.packaged) }.mapNotNull { it.rating?.score }.sorted().let { it[it.size / 2] }
+        for (c in listOf("Fruit", "Vegetables", "Dal & beans")) assertTrue("$c ${median(c, true)}", median(c, true) >= 8.5f)
         for (c in listOf("Biscuits", "Chips & namkeen", "Chocolates", "Noodles & pasta")) assertTrue("$c ${median(c)}", median(c) < 3f)
         assertTrue("Sweets ${median("Sweets")}", median("Sweets") < 4f)
         val good = Catalog.foods.filter { it.cat in setOf("Sweets", "Biscuits", "Chocolates", "Chips & namkeen") && (it.rating?.score ?: 0f) >= 6.5f }
-        println("TREATS rated good: " + good.joinToString { "${it.name} ${it.rating!!.score}" }); assertTrue(good.size <= 6)
+        val treats = Catalog.foods.count { it.cat in setOf("Sweets", "Biscuits", "Chocolates", "Chips & namkeen") }
+        println("TREATS rated good: ${good.size} of $treats: " + good.take(40).joinToString { "${it.name} ${it.rating!!.score}" }); assertTrue("${good.size} of $treats", good.size < treats * .02)
         assertTrue(Catalog.foods.filter { it.cat in Rater.UNRATED }.all { it.rating == null })
     }
 
