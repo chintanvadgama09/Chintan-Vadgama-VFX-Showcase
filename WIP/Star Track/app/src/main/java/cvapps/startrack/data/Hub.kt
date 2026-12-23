@@ -31,7 +31,11 @@ enum class Diet(val label: String) { Veg("Veg"), Egg("Veg + egg"), All("Everythi
 @Immutable
 data class Profile(val name: String = "", val male: Boolean = true, val born: Int = 1998, val cm: Float = 170f, val goal: Goal = Goal.Keep, val active: Active = Active.Light, val target: Float = 0f, val kcal: Int = 0, val avoid: Set<String> = emptySet(), val diet: Diet = Diet.All, val setUp: Boolean = false,
                    /** Calories burned can be eaten on top of the goal. Off, the goal stays the same whatever you burn. */
-                   val eatBurned: Boolean = false) {
+                   val eatBurned: Boolean = false,
+                   /** What to look out for and what to work on when training. Like the rest of the profile it syncs to the person's own account only; friends never get to see it. */
+                   val cares: Set<Care> = emptySet(), val focus: Set<Focus> = emptySet(),
+                   /** Offers a softer session on period days. Only whether it is offered is kept, never when it was used for that. */
+                   val periodDays: Boolean = false) {
     /** For active people the goal already has their training in it, so burning more never raises it twice. */
     val counted get() = active == Active.Mid || active == Active.High
     val addsBurned get() = eatBurned && !counted
@@ -135,14 +139,14 @@ object Hub {
         theme = sp.getInt("theme", 0); haptics = sp.getBoolean("haptics", true); saved = sp.getLong("saved", 0); stars = sp.getStringSet("stars", emptySet())!!.toSet(); accent = sp.getInt("accent", 0); combos = Wire.combos(sp.getString("combos", null))
         habits = Habit.read(sp.getString("habits", null)); autoSteps = sp.getBoolean("steps.auto", false); wins = sp.getStringSet("wins", emptySet())!!.toSet(); Train.load(sp.getString("gym", null), sp.getString("gym.live", null))
         weighIn = readAlarm("weigh", Alarm(false, 450)); logUp = readAlarm("log", Alarm(false, 1230)); drink = readAlarm("drink", Alarm(false, 120)); trainUp = readAlarm("gym", Alarm(false, 1080))
-        profile = Profile(sp.getString("name", "")!!, sp.getBoolean("male", true), sp.getInt("born", 1998), sp.getFloat("cm", 170f), Goal.entries[sp.getInt("goal", 1).coerceIn(0, 2)], Active.entries[sp.getInt("active", 1).coerceIn(0, 3)], sp.getFloat("target", 0f), sp.getInt("kcal", 0), sp.getStringSet("avoid", emptySet())!!.toSet(), Diet.entries[sp.getInt("diet", 2).coerceIn(0, 2)], sp.getBoolean("setup", false), sp.getBoolean("eatburned", false))
+        profile = Profile(sp.getString("name", "")!!, sp.getBoolean("male", true), sp.getInt("born", 1998), sp.getFloat("cm", 170f), Goal.entries[sp.getInt("goal", 1).coerceIn(0, 2)], Active.entries[sp.getInt("active", 1).coerceIn(0, 3)], sp.getFloat("target", 0f), sp.getInt("kcal", 0), sp.getStringSet("avoid", emptySet())!!.toSet(), Diet.entries[sp.getInt("diet", 2).coerceIn(0, 2)], sp.getBoolean("setup", false), sp.getBoolean("eatburned", false), Care.read(sp.getString("cares", "")!!), Focus.read(sp.getString("focus", "")!!), sp.getBoolean("perioddays", false))
     }
     /** Every change goes through here: written on the database thread, then uploaded, shown to friends and drawn on the widget. */
     private fun work(f: () -> Unit) { edits++; io.execute { runCatching(f); Sync.poke(); Friends.poke(); Comps.poke(); Widget.refresh(app) } }
 
     // ── what is the same on all your phones, besides the diary ──
     private fun touchMe() = work { if (db.kv("sync") == "1") db.queue("me") }
-    internal fun giveMe(): Map<String, Any> = mapOf("p" to Port.profile(profile).toString(), "s" to JSONArray(stars.toList()).toString(), "c" to Wire.combos(combos), "k" to accent, "h" to Habit.write(habits), "w" to (Train.plan?.write() ?: ""))
+    internal fun giveMe(): Map<String, Any> = mapOf("p" to Port.profile(profile).toString(), "s" to JSONArray(stars.toList()).toString(), "c" to Wire.combos(combos), "k" to accent, "h" to Habit.write(habits), "w" to (Train.write() ?: ""))
     /** Settings from another phone. The first time, starred foods, saved meals and plans from both sides are kept. */
     internal fun takeMe(p: String?, s: String?, c: String?, a: Int?, h: String?, w: String?, first: Boolean) {
         // The workout plan: the cloud's, unless only this phone has one. An older version of the app sends none at all.
@@ -161,7 +165,7 @@ object Hub {
 
     // ── profile and plan ──
     fun save(p: Profile) { keep(p); touchMe() }
-    private fun keep(p: Profile) { profile = p; replan(); sp.edit().putInt("diet", p.diet.ordinal).putString("name", p.name).putBoolean("male", p.male).putInt("born", p.born).putFloat("cm", p.cm).putInt("goal", p.goal.ordinal).putInt("active", p.active.ordinal).putFloat("target", p.target).putInt("kcal", p.kcal).putStringSet("avoid", p.avoid).putBoolean("setup", p.setUp).putBoolean("eatburned", p.eatBurned).apply() }
+    private fun keep(p: Profile) { profile = p; replan(); sp.edit().putInt("diet", p.diet.ordinal).putString("name", p.name).putBoolean("male", p.male).putInt("born", p.born).putFloat("cm", p.cm).putInt("goal", p.goal.ordinal).putInt("active", p.active.ordinal).putFloat("target", p.target).putInt("kcal", p.kcal).putStringSet("avoid", p.avoid).putBoolean("setup", p.setUp).putBoolean("eatburned", p.eatBurned).putString("cares", Care.write(p.cares)).putString("focus", Focus.write(p.focus)).putBoolean("perioddays", p.periodDays).apply() }
     fun kg(on: Int = Int.MAX_VALUE): Float? = weights.lastOrNull { it.first <= on }?.second ?: weights.firstOrNull()?.second
     fun planFor(p: Profile, kg: Float): Plan {
         val age = (LocalDate.now().year - p.born).coerceIn(14, 100); val bmr = 10 * kg + 6.25f * p.cm - 5 * age + if (p.male) 5 else -161
@@ -271,7 +275,7 @@ object Hub {
     fun saved(t: Long) { saved = t; sp.edit().putLong("saved", t).apply() }
 
     // ── moving data in and out ──
-    fun export(onlyFoods: Boolean): String = Port.write(onlyFoods, mine, log, weights, water, moves, profile, combos, stars, habits, goals, Train.plan)
+    fun export(onlyFoods: Boolean): String = Port.write(onlyFoods, mine, log, weights, water, moves, profile, combos, stars, habits, goals, Train.plan, Train.kept.values)
     /** Adds what is in [text] to what is here. Nothing already logged is lost. Returns a sentence saying what came in. */
     fun import(text: String, done: (String) -> Unit) { val p = try { Port.read(text) } catch (e: Exception) { done("That file is not a Star Track backup, a food list or a CSV."); return }
         io.execute {
@@ -282,7 +286,7 @@ object Hub {
                     p.weights.forEach { db.weight(it.first, it.second) }; p.water.forEach { db.water(it.first, it.second) }; p.moves.forEach { if ("${it.day}|${it.name}|${it.mins}" !in hadMoves) db.put(Move(0, it.day, it.name, it.mins, it.kcal, x = it.x)) }
                     p.goals.forEach { (d, h, v) -> if ((db.goalOn(d, h) ?: 0f) < v) db.goal(d, h, v) } }
                 reload(); Sync.poke()
-                ui.post { if (p.profile != null && !profile.setUp) save(p.profile.copy(setUp = true)); p.combos.filter { c -> combos.none { it.id == c.id } }.forEach { keep(it) }; p.stars.filter { it !in stars }.forEach { star(it) }; p.habits.filter { h -> habits.none { it.id == h.id } }.forEach { put(it) }; if (Train.plan == null && p.routine != null) Train.set(p.routine) }
+                ui.post { if (p.profile != null && !profile.setUp) save(p.profile.copy(setUp = true)); p.combos.filter { c -> combos.none { it.id == c.id } }.forEach { keep(it) }; p.stars.filter { it !in stars }.forEach { star(it) }; p.habits.filter { h -> habits.none { it.id == h.id } }.forEach { put(it) }; if (Train.plan == null && p.routine != null) Train.restore(p.routine, p.waiting.associateBy { it.mode }) }
                 listOfNotNull(if (foods > 0) "$foods foods" else null, if (logs > 0) "$logs log entries" else null, if (p.weights.isNotEmpty()) "${p.weights.size} weights" else null).joinToString(", ").ifEmpty { "nothing new" }.let { "Imported $it." }
             }.getOrElse { "Import failed. Nothing was changed." }
             ui.post { done(r) }

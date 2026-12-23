@@ -10,11 +10,32 @@ import kotlin.math.roundToInt
  * so calories, XP, competitions, sync and backups treat it like any other.
  */
 object Train {
+    /** The plan that is followed now. */
     var plan by mutableStateOf<Routine?>(null); private set
+    /** The plans of the other modes, waiting. One at a time is followed, so a week never asks for more than one body can do. */
+    var kept by mutableStateOf<Map<Mode, Routine>>(emptyMap()); private set
     var live by mutableStateOf<Live?>(null); private set
-    internal fun load(p: String?, l: String?) { plan = Routine.read(p); live = Live.read(l) }
+    internal fun load(p: String?, l: String?) { val a = Routine.all(p); plan = a.firstOrNull(); kept = a.drop(1).associateBy { it.mode }; live = Live.read(l) }
+    internal fun write(): String? = plan?.let { Routine.write(it, kept.values) }
 
-    fun set(r: Routine?) { plan = r; Hub.keepPlan(r?.write()) }
+    fun of(m: Mode) = plan?.takeIf { it.mode == m } ?: kept[m]
+    /** Changes the plan that is followed. One of another mode takes over, and the old one waits. */
+    fun set(r: Routine) { val old = plan; kept = (if (old != null && old.mode != r.mode) kept + (old.mode to old) else kept) - r.mode; plan = r; Hub.keepPlan(write()) }
+    /** Changes a plan where it is: the one followed, or one that waits. */
+    fun put(r: Routine) { if (plan == null || plan?.mode == r.mode) plan = r else kept = kept + (r.mode to r); Hub.keepPlan(write()) }
+    /** The session with this id in any of the plans. */
+    fun find(id: String): Pair<Routine, Session>? = (listOfNotNull(plan) + kept.values).firstNotNullOfOrNull { p -> p.sessions.firstOrNull { it.id == id }?.let { p to it } }
+    /** Follows [m] from today on. The days since it was last followed do not count as missed. */
+    fun follow(m: Mode) { kept[m]?.let { set(it.fresh(Hub.now)) } }
+    /** Throws the plan of [m] away. If it was the one followed, one that waits takes over. */
+    fun delete(m: Mode) { if (plan?.mode != m) kept = kept - m else { val n = kept.values.firstOrNull(); kept = if (n == null) kept else kept - n.mode; plan = n?.fresh(Hub.now) }; Hub.keepPlan(write()) }
+    /** Puts everything back as it was, for undoing. */
+    fun restore(p: Routine?, k: Map<Mode, Routine>) { plan = p; kept = k; Hub.keepPlan(write()) }
+
+    // ── whose body it is ──
+    fun fit(level: Int = plan?.level ?: 1, of: Profile = Hub.profile) = Fit.of(of, Hub.kg(), level, Hub.now.date().year)
+    /** Makes [p] again for the body as it is now: same goal, days and equipment. */
+    fun refit(p: Routine): Routine { val r = Maker.plan(p.mode, p.aim, p.mins, p.days, p.gear, p.styles, Hub.now, System.nanoTime(), fit(p.level)); return r.copy(off = p.off, extra = p.extra) }
     private fun set(l: Live?) { live = l; Hub.note("gym.live", l?.write()) }
 
     // ── what was done ──
@@ -31,15 +52,22 @@ object Train {
     fun planned(d: Int): Session? = plan?.let { p -> if (d < Hub.now) null else ahead(d - Hub.now + 1).lastOrNull()?.takeIf { it.first == d }?.let { p.sessions[it.second] } }
     fun missed(): Int? = plan?.missed(Hub.now, ::did)
     /** What to try for an exercise, from the last time. */
-    fun coach(i: Item) = Coach.next(i, past(i.ex).firstOrNull()?.second)
+    fun coach(i: Item) = Coach.next(i, past(i.ex).firstOrNull()?.second, if (i.e.loaded) Starter.kg(i.e, of(Mode.Gym)?.gear ?: emptySet(), fit(of(Mode.Gym)?.level ?: 1), aim(Mode.Gym)) else 0f)
     /** The set that a tick stands for: the same as the last one of today, or what the coach would try. */
     fun target(i: Item, today: List<SetDone> = emptyList()): SetDone = today.lastOrNull() ?: coach(i).let { SetDone(it.reps, if (i.e.loaded) it.kg else 0f) }
-    fun kcal(met: Float, mins: Int) = ((met - 1) * (Hub.kg() ?: 65f) * mins / 60).roundToInt().coerceAtLeast(1)
-    fun aim() = plan?.aim ?: Aim.Fit
+    /** What moving burns on top of resting. Resting is worked out from weight, height, age and sex, so two people doing the same get different numbers. */
+    fun kcal(met: Float, mins: Int) = ((met - 1) * Hub.plan.bmr / 1440 * mins).roundToInt().coerceAtLeast(1)
+    fun aim(m: Mode) = of(m)?.aim ?: Aim.of(m).first()
+    fun mins(s: Session) = s.mins(aim(s.mode))
+    /** Remembers how the last session felt: next time it is a little more, or a little less. Gives the sentence that says so. */
+    fun felt(s: Session, feel: Int): String? { val (p, was) = find(s.id) ?: return null; val (n, say) = Tune.after(was, feel, fit(p.level).tempo); put(p.with(n)); return say }
+    /** Whether asking makes sense: a lighter version, or a bit of it, says nothing about the whole. */
+    fun whole(l: Live) = find(l.session.id)?.second?.let { mins(l.session) >= mins(it) * .85f && l.done >= l.of * .6f } == true
 
     // ── going through one ──
     /** Starts [s]. If it is not the one whose turn it is, the two swap places in the plan. */
-    fun start(s: Session) { val p = plan; val i = p?.sessions?.indexOfFirst { it.id == s.id } ?: -1; if (p != null && i >= 0 && p.now.id != s.id) set(p.instead(i)); set(Live.begin(s, Hub.now, System.currentTimeMillis())) }
+    fun start(s: Session) { turn(s); set(Live.begin(s, Hub.now, System.currentTimeMillis())) }
+    private fun turn(s: Session) { val p = find(s.id)?.first ?: return; if (p.now.id != s.id) put(p.instead(p.sessions.indexOfFirst { it.id == s.id })) }
     fun edit(l: Live) = set(l)
     /** Ticks exercise [i] of [s] off, or takes the tick back. The first tick of the day starts the workout. */
     fun tick(s: Session, i: Int) { if (live == null) start(s); val l = live ?: return; if (i !in l.sets.indices) return; set(if (l.full(i)) l.untick(i) else l.tick(i, target(l.session.items[i], l.sets[i]), System.currentTimeMillis())) }
@@ -48,16 +76,16 @@ object Train {
     /** Puts a finished workout in the diary and gives the next session its turn. [mins] can differ from the clock: only you know when you stopped. */
     fun finish(l: Live, mins: Int) { save(l.session, l.workout(), l.day, mins); set(null as Live?) }
     /** Done without the app: the session as planned, with last time's weights. */
-    fun did(s: Session) { val p = plan; val i = p?.sessions?.indexOfFirst { it.id == s.id } ?: -1; if (p != null && i >= 0 && p.now.id != s.id) set(p.instead(i))
-        save(s, Workout(s.id, s.items.map { x -> val t = coach(x); val kg = past(x.ex).firstOrNull()?.second?.maxOf { it.kg } ?: 0f; x.ex to List(x.sets) { SetDone(if (kg > 0) x.reps else t.reps.coerceAtMost(x.reps), kg) } }), Hub.now, s.mins(aim())) }
+    fun did(s: Session) { turn(s)
+        save(s, Workout(s.id, s.items.map { x -> val t = coach(x); val kg = past(x.ex).firstOrNull()?.second?.maxOf { it.kg } ?: 0f; x.ex to List(x.sets) { SetDone(if (kg > 0) x.reps else t.reps.coerceAtMost(x.reps), kg) } }), Hub.now, mins(s)) }
     private fun save(s: Session, w: Workout, day: Int, mins: Int) {
-        Hub.put(Move(0, day, s.name, mins, kcal(s.met(aim()), mins), x = w.write())); plan?.let { p -> set(p.finished(s.id)) }
+        Hub.put(Move(0, day, s.name, mins, kcal(s.met(aim(s.mode)), mins), x = w.write())); find(s.id)?.let { (p, _) -> put(p.finished(s.id)) }
         // "Go to the gym" on the day's plan is then done too.
         Hub.planned(day).firstOrNull { it.check && GYM.containsMatchIn(it.name) && !it.done(Hub.value(day, it)) }?.let { Hub.set(day, it.id, 1f) }
     }
-    private val GYM = Regex("\\b(gym|work ?out|training|exercise)\\b", RegexOption.IGNORE_CASE)
+    private val GYM = Regex("\\b(gym|work ?out|training|exercise|yoga|dance|garba|zumba)\\b", RegexOption.IGNORE_CASE)
     /** Takes an activity out of the diary, with a way back: a whole workout is too much to lose to one tap. */
-    fun remove(m: Move, say: (String, () -> Unit) -> Unit) { Hub.remove(m); say("${m.name} removed") { Hub.put(m); val w = Workout.read(m.x); if (w != null && m.day == Hub.now) plan?.let { set(it.finished(w.session)) } } }
+    fun remove(m: Move, say: (String, () -> Unit) -> Unit) { Hub.remove(m); say("${m.name} removed") { Hub.put(m); val w = Workout.read(m.x); if (w != null && m.day == Hub.now) find(w.session)?.let { (p, _) -> put(p.finished(w.session)) } } }
     /** A workout was deleted from the diary. If it was today's, its session gets its turn back. */
-    internal fun undone(m: Move) { if (m.day != Hub.now) return; val w = Workout.read(m.x) ?: return; plan?.let { set(it.undone(w.session)) } }
+    internal fun undone(m: Move) { if (m.day != Hub.now) return; val w = Workout.read(m.x) ?: return; find(w.session)?.let { (p, _) -> put(p.undone(w.session)) } }
 }

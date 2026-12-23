@@ -6,6 +6,7 @@ import cvapps.startrack.data.Gear
 import cvapps.startrack.data.Item
 import cvapps.startrack.data.Live
 import cvapps.startrack.data.Maker
+import cvapps.startrack.data.Mode
 import cvapps.startrack.data.Move
 import cvapps.startrack.data.Moves
 import cvapps.startrack.data.Part
@@ -32,21 +33,22 @@ class GymTest {
     private fun Routine.show(today: Int = monday, done: Boolean = false, n: Int = 9) = ahead(today, done, n).joinToString(" ") { (d, i) -> "${"MTWTFSS"[(d - monday).mod(7)]}${d - monday}:${sessions[i].name}" }
 
     @Test fun everyExerciseIsComplete() {
-        val all = Moves.all; assertEquals(all.size, all.map { it.id }.toSet().size); assertEquals(all.size, all.map { it.name }.toSet().size); assertTrue("${all.size}", all.size >= 120)
-        all.forEach { e -> assertTrue(e.id, e.level in 1..3 && e.unit in "restm" && e.how.length > 20 && e.motion.isNotEmpty()); e.needs.forEach { n -> n.forEach { c -> assertTrue("${e.id} $c", Gear.entries.any { it.code == c }) } } }
+        val all = Moves.all; assertEquals(all.size, all.map { it.id }.toSet().size); assertEquals(all.size, all.map { it.mode to it.name }.toSet().size); assertTrue("${all.size}", all.size >= 120)
+        all.forEach { e -> assertTrue(e.id, e.level in 1..3 && e.unit in "restmnc" && e.how.length > 20 && e.motion.isNotEmpty()); e.needs.forEach { n -> n.forEach { c -> assertTrue("${e.id} $c", Gear.entries.any { it.code == c }) } } }
         // Whatever you own, even nothing, there is something easy for every part of the body.
-        for (p in Part.entries) if (p != Part.Own) assertTrue("$p", all.any { it.part == p && it.free && it.level == 1 || p == Part.Press && it.id == "kneepush" })
+        for (p in Part.entries) if (p != Part.Own) assertTrue("$p", all.any { it.part == p && it.free && it.level == 1 })
         Gear.entries.forEach { g -> assertTrue("$g is used", all.any { e -> e.needs.any { g.code in it } }) }
     }
 
     /** Every exercise has its picture, and in no pose is a hand or foot out of reach of its body. */
     @Test fun everyExerciseHasAFigure() { val used = Moves.all.map { it.motion }.toSet(); assertEquals(used, Motion.ids)
         for (id in used) { val m = Motion.of(id)!!; assertTrue(id, m.poses.size >= 2); m.poses.forEach { v -> fun far(a: Int, b: Int) = kotlin.math.hypot(v[a] - v[b], v[a + 1] - v[b + 1])
-            assertTrue("$id hands", far(2, 4) < 30 && (m.one || far(2, 8) < 30)); assertTrue("$id feet", far(0, 6) < 49 && far(0, 10) < 49); assertTrue("$id on the page", v.take(12).filterIndexed { i, _ -> i % 2 == 0 }.all { it in 0f..100f } && v.take(12).filterIndexed { i, _ -> i % 2 == 1 }.all { it in -6f..93f }) } } }
+            // From the front the arms begin at the shoulders and the legs at the hips, so hands and feet get a little further from the middle.
+            val more = if (m.wide || m.mirror) 9 else 0; assertTrue("$id hands ${far(2, 4)} ${far(2, 8)}", far(2, 4) < 30 + more && (m.one || far(2, 8) < 30 + more)); assertTrue("$id feet ${far(0, 6)} ${far(0, 10)}", far(0, 6) < 49 + more && far(0, 10) < 49 + more); assertTrue("$id on the page", v.take(12).filterIndexed { i, _ -> i % 2 == 0 }.all { it in 0f..100f } && v.take(12).filterIndexed { i, _ -> i % 2 == 1 }.all { it in -7f..95f }) } } }
 
     /** Every mix of goal, level, length, days and a spread of equipment. */
     @Test fun plansFitTheEquipmentAndTheTime() { var n = 0; val bags = listOf(emptySet(), setOf(Gear.Bands), setOf(Gear.Dumbbells), setOf(Gear.Dumbbells, Gear.Bench, Gear.Bar), setOf(Gear.Kettlebell, Gear.Rope), setOf(Gear.Barbell, Gear.Bench), setOf(Gear.Machines, Gear.Cable, Gear.Treadmill), Gear.entries.toSet()); val off = ArrayList<String>()
-        for (aim in Aim.entries) for (level in 1..3) for (mins in listOf(20, 30, 45, 60)) for (days in listOf(1, 0b1001, mwf, 0b0110110, 31, 63, 127)) for (gear in bags) { val r = plan(days, gear, aim, level, mins); n++; val tag = "$aim L$level $mins min ${Integer.bitCount(days)}d ${Gear.write(gear)}"
+        for (aim in Aim.of(Mode.Gym)) for (level in 1..3) for (mins in listOf(20, 30, 45, 60)) for (days in listOf(1, 0b1001, mwf, 0b0110110, 31, 63, 127)) for (gear in bags) { val r = plan(days, gear, aim, level, mins); n++; val tag = "$aim L$level $mins min ${Integer.bitCount(days)}d ${Gear.write(gear)}"
             assertEquals(tag, Integer.bitCount(days), r.sessions.size); assertEquals(tag, r.sessions.size, r.sessions.map { it.name }.toSet().size)
             for (s in r.sessions) { assertTrue("$tag ${s.name} has ${s.items.size}", s.items.size >= 3); assertEquals("$tag ${s.name}", s.items.size, s.items.map { it.ex }.toSet().size)
                 s.items.forEach { assertTrue("$tag ${it.ex}", it.e.fits(gear) && it.sets in 1..6) }

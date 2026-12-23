@@ -35,7 +35,7 @@ class Remind : BroadcastReceiver() {
                 else show(ctx, 2, "How did you eat today?", "Log dinner and close the day.", "add") }
             what == "drink" -> { val h = LocalTime.now().hour; val had = db.waterOn(t) ?: 0; if (h in 8..21 && had < sp.getInt("w.water", 2500)) show(ctx, 3, "Water break", if (had > 0) "You are at ${"%.1f".format(had / 1000f)} L so far." else "Nothing logged yet today.", "water") }
             what == "gym" -> { val p = Routine.read(sp.getString("gym", null)); val s = p?.ahead(t, db.moves(t).any { it.x.isNotEmpty() }, 1)?.firstOrNull()?.let { p.sessions[it.second] }
-                if (s != null) show(ctx, 4, "${s.name} today", "${s.items.size} exercises, about ${s.mins(p.aim)} minutes. Not today? Skip it and the plan moves along.", "gym") }
+                if (s != null) show(ctx, 4, "${s.name} today", "${s.count.replaceFirstChar { it.uppercase() }}, about ${s.mins(p.aim)} minutes. Not today? Skip it and the plan moves along.", "gym") }
             what.startsWith("h:") -> { val id = what.drop(2); val h = Habit.read(sp.getString("habits", null)).firstOrNull { it.id == id } ?: return
                 if (h.on(t) && !h.done(db.goalOn(t, h.id) ?: 0f)) show(ctx, 100 + (h.id.hashCode() and 0x3ff), h.name, if (h.check) "On your plan for today. Tap to tick it off." else "On your plan: ${Habit.amount(h.target)} ${h.unit}.", "goals") }
         }

@@ -6,7 +6,7 @@ import org.json.JSONObject
 /** Reads and writes backups. JSON holds everything; CSV is for a food list made in Excel or Google Sheets. */
 object Port {
     class Bundle(val foods: List<Food>, val log: List<Entry> = emptyList(), val weights: List<Pair<Int, Float>> = emptyList(), val water: List<Pair<Int, Int>> = emptyList(), val moves: List<Move> = emptyList(), val profile: Profile? = null, val combos: List<Combo> = emptyList(), val stars: Set<String> = emptySet(),
-                 val habits: List<Habit> = emptyList(), val goals: List<Triple<Int, String, Float>> = emptyList(), val routine: Routine? = null)
+                 val habits: List<Habit> = emptyList(), val goals: List<Triple<Int, String, Float>> = emptyList(), val routine: Routine? = null, val waiting: List<Routine> = emptyList())
 
     /** One food of your database as text, and back. */
     fun food(s: String): Food? = runCatching { foods(JSONArray().put(JSONObject(s))).firstOrNull() }.getOrNull()
@@ -15,20 +15,20 @@ object Port {
     private fun nutri(o: JSONObject?): Nutri { if (o == null) return Nutri.EMPTY; val m = HashMap<Nu, Float>(); o.keys().forEach { k -> val v = o.optDouble(k); Nu.byKey[k]?.let { if (v.isFinite() && v >= 0) m[it] = v.toFloat() } }; return Nutri.EMPTY.with(m) }
 
     fun write(onlyFoods: Boolean, mine: List<Food>, log: Map<Int, List<Entry>>, weights: List<Pair<Int, Float>>, water: Map<Int, Int>, moves: Map<Int, List<Move>>, p: Profile, combos: List<Combo> = emptyList(), stars: Set<String> = emptySet(),
-              habits: List<Habit> = emptyList(), goals: Map<Int, Map<String, Float>> = emptyMap(), routine: Routine? = null): String {
+              habits: List<Habit> = emptyList(), goals: Map<Int, Map<String, Float>> = emptyMap(), routine: Routine? = null, waiting: Collection<Routine> = emptyList()): String {
         val o = JSONObject().put("app", "Star Track").put("version", 1).put("foods", JSONArray(mine.map { food(it) }))
         if (!onlyFoods) {
             o.put("log", JSONArray(log.toSortedMap().values.flatten().map { e -> JSONObject().put("day", e.day.date().toString()).put("meal", e.meal.name).put("food", e.food).put("name", e.name).put("amount", e.amount.toDouble()).put("unit", if (e.ml) "ml" else "g").put("at", e.at).put("gid", e.gid).put("n", nutri(e.n)).also { j -> e.score?.let { j.put("score", it.toDouble()) } } }))
             o.put("weight", JSONObject().also { j -> weights.forEach { j.put(it.first.date().toString(), it.second.toDouble()) } }); o.put("water", JSONObject().also { j -> water.forEach { (d, v) -> j.put(d.date().toString(), v) } })
-            o.put("activity", JSONArray(moves.values.flatten().map { JSONObject().put("day", it.day.date().toString()).put("name", it.name).put("minutes", it.mins).put("kcal", it.kcal).also { j -> if (it.x.isNotEmpty()) j.put("workout", JSONObject(it.x)) } })); if (routine != null) o.put("workouts", JSONObject(routine.write()))
+            o.put("activity", JSONArray(moves.values.flatten().map { JSONObject().put("day", it.day.date().toString()).put("name", it.name).put("minutes", it.mins).put("kcal", it.kcal).also { j -> if (it.x.isNotEmpty()) j.put("workout", JSONObject(it.x)) } })); if (routine != null) o.put("workouts", JSONObject(Routine.write(routine, waiting)))
             o.put("profile", profile(p)); if (combos.isNotEmpty()) o.put("meals", JSONArray(Wire.combos(combos))); if (stars.isNotEmpty()) o.put("starred", JSONArray(stars.toList()))
             if (habits.isNotEmpty()) o.put("plan", JSONArray(Habit.write(habits))); if (goals.isNotEmpty()) o.put("done", JSONObject().also { j -> goals.toSortedMap().forEach { (d, m) -> j.put(d.date().toString(), JSONObject(m.mapValues { it.value.toDouble() })) } })
         }
         return o.toString(1)
     }
 
-    fun profile(p: Profile): JSONObject = JSONObject().put("name", p.name).put("male", p.male).put("born", p.born).put("cm", p.cm.toDouble()).put("goal", p.goal.name).put("active", p.active.name).put("target", p.target.toDouble()).put("kcal", p.kcal).put("avoid", JSONArray(p.avoid.toList())).put("diet", p.diet.name).put("eat_burned", p.eatBurned)
-    fun profile(p: JSONObject): Profile? = runCatching { Profile(p.optString("name"), p.optBoolean("male", true), p.optInt("born", 1998), p.optDouble("cm", 170.0).toFloat(), Goal.valueOf(p.optString("goal", "Keep")), Active.valueOf(p.optString("active", "Light")), p.optDouble("target", 0.0).toFloat(), p.optInt("kcal"), strings(p.optJSONArray("avoid")), Diet.valueOf(p.optString("diet", "All")), eatBurned = p.optBoolean("eat_burned")) }.getOrNull()
+    fun profile(p: Profile): JSONObject = JSONObject().put("name", p.name).put("male", p.male).put("born", p.born).put("cm", p.cm.toDouble()).put("goal", p.goal.name).put("active", p.active.name).put("target", p.target.toDouble()).put("kcal", p.kcal).put("avoid", JSONArray(p.avoid.toList())).put("diet", p.diet.name).put("eat_burned", p.eatBurned).put("cares", Care.write(p.cares)).put("focus", Focus.write(p.focus)).put("period_days", p.periodDays)
+    fun profile(p: JSONObject): Profile? = runCatching { Profile(p.optString("name"), p.optBoolean("male", true), p.optInt("born", 1998), p.optDouble("cm", 170.0).toFloat(), Goal.valueOf(p.optString("goal", "Keep")), Active.valueOf(p.optString("active", "Light")), p.optDouble("target", 0.0).toFloat(), p.optInt("kcal"), strings(p.optJSONArray("avoid")), Diet.valueOf(p.optString("diet", "All")), eatBurned = p.optBoolean("eat_burned"), cares = Care.read(p.optString("cares")), focus = Focus.read(p.optString("focus")), periodDays = p.optBoolean("period_days")) }.getOrNull()
     fun strings(a: JSONArray?): Set<String> = if (a == null) emptySet() else (0 until a.length()).map { a.getString(it) }.toSet()
 
     fun csv(mine: List<Food>): String { val q = { s: String -> "\"" + s.replace("\"", "\"\"") + "\"" }
@@ -42,14 +42,14 @@ object Port {
         if (text.startsWith("[")) return Bundle(foods(JSONArray(text)))
         if (!text.startsWith("{")) return Bundle(csvFoods(text))
         val o = JSONObject(text); require(o.has("foods") || o.has("log")) { "not ours" }
-        val w = o.optJSONObject("weight"); val h = o.optJSONObject("water")
+        val w = o.optJSONObject("weight"); val h = o.optJSONObject("water"); val plans = Routine.all(o.optJSONObject("workouts")?.toString())
         return Bundle(foods(o.optJSONArray("foods")),
             each(o.optJSONArray("log")) { Entry(0, day(it.getString("day")), Meal.valueOf(it.getString("meal")), it.optString("food"), it.getString("name"), it.getDouble("amount").toFloat(), it.optString("unit") == "ml", nutri(it.optJSONObject("n")), it.optLong("at"), if (it.has("score")) it.getDouble("score").toFloat() else null, it.optString("gid")) },
             w?.keys()?.asSequence()?.mapNotNull { k -> runCatching { day(k) to w.getDouble(k).toFloat() }.getOrNull() }?.filter { it.second in 20f..400f }?.toList() ?: emptyList(),
             h?.keys()?.asSequence()?.mapNotNull { k -> runCatching { day(k) to h.getInt(k) }.getOrNull() }?.toList() ?: emptyList(),
             each(o.optJSONArray("activity")) { Move(0, day(it.getString("day")), it.getString("name"), it.getInt("minutes"), it.getInt("kcal"), x = it.optJSONObject("workout")?.toString() ?: "") },
             o.optJSONObject("profile")?.let { profile(it) }, Wire.combos(o.optJSONArray("meals")?.toString()), strings(o.optJSONArray("starred")), Habit.read(o.optJSONArray("plan")?.toString()),
-            o.optJSONObject("done")?.let { j -> j.keys().asSequence().flatMap { k -> runCatching { val d = day(k); val m = j.getJSONObject(k); m.keys().asSequence().map { Triple(d, it, m.getDouble(it).toFloat()) }.filter { it.third > 0 && it.third.isFinite() }.toList() }.getOrDefault(emptyList()) }.toList() } ?: emptyList(), Routine.read(o.optJSONObject("workouts")?.toString()))
+            o.optJSONObject("done")?.let { j -> j.keys().asSequence().flatMap { k -> runCatching { val d = day(k); val m = j.getJSONObject(k); m.keys().asSequence().map { Triple(d, it, m.getDouble(it).toFloat()) }.filter { it.third > 0 && it.third.isFinite() }.toList() }.getOrDefault(emptyList()) }.toList() } ?: emptyList(), plans.firstOrNull(), plans.drop(1))
     }
 
     private var n = 0

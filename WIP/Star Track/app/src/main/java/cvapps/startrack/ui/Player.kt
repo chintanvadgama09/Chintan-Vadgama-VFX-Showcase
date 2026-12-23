@@ -33,14 +33,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import cvapps.startrack.data.Beat
 import cvapps.startrack.data.Coach
+import cvapps.startrack.data.Mode
+import cvapps.startrack.data.Speak
 import cvapps.startrack.data.Item
 import cvapps.startrack.data.Live
 import cvapps.startrack.data.Maker
-import cvapps.startrack.data.Moves
 import cvapps.startrack.data.SetDone
 import cvapps.startrack.data.Train
 import kotlinx.coroutines.delay
@@ -59,13 +62,13 @@ private fun mmss(s: Int) = "%d:%02d".format(s / 60, s % 60)
 /** The workout going on: one exercise at a time, one big button. Closing the page does not end it. */
 @Composable
 fun PlayerPage(end: Boolean = false) { val p = pal; val close = LocalClose.current; val v = LocalView.current; val live = Train.live; var ending by remember { mutableStateOf(end) }
-    DisposableEffect(v) { v.keepScreenOn = true; onDispose { v.keepScreenOn = false } }
-    val kept = remember { arrayOfNulls<Live>(1) }; if (live != null) kept[0] = live; val l = kept[0] ?: return
+    val ctx = LocalContext.current; DisposableEffect(v) { v.keepScreenOn = true; Sound.open(ctx); onDispose { v.keepScreenOn = false; Sound.close() } }
+    val kept = remember { arrayOfNulls<Live>(1) }; if (live != null) kept[0] = live; val l = kept[0] ?: return; val over = ending || l.over && l.restTo == 0L
     Column(Modifier.fillMaxSize().background(p.bg).statusBarsPadding().imeNav()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { IcoBtn("down", "Put it aside, it keeps going", onClick = close)
-            Column(Modifier.weight(1f)) { T(l.session.name, 17, 700, lines = 1); Elapsed(l) }; if (!ending) SoftBtn("Finish") { ending = true } }
-        Track(l, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-        if (ending || l.over && l.restTo == 0L) Ending(l, { ending = false; if (l.over) Train.edit(l.copy(restTo = 1L)) }, close) else Going(l)
+            Column(Modifier.weight(1f)) { T(l.session.name, 17, 700, lines = 1); if (l.session.guided) GuideLeft(l) else Elapsed(l) }; if (!over) { IcoBtn("sound", "Sound and voice") { Nav.open(Page.Sounds) }; SoftBtn("Finish") { ending = true } } }
+        if (over || !l.session.guided) Track(l, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        if (over) Ending(l, { ending = false; if (l.over && l.session.guided) guideAgain(); if (l.over) Train.edit(l.copy(restTo = 1L)) }, close) else if (l.session.guided) Guided(l) { ending = true } else Going(l)
     } }
 
 @Composable private fun Elapsed(l: Live) { val t by rememberClock(true, 1000); T(mmss(((t - l.start) / 1000).toInt().coerceIn(0, 86_399)) + " \u00b7 ${l.done} of ${l.of} sets", 13, 500, pal.ink2, lines = 1) }
@@ -81,9 +84,10 @@ private fun Track(l: Live, m: Modifier) { val p = pal; val done = rolling(l.done
 private fun ColumnScope.Going(l: Live) { val p = pal; val buzz = rememberBuzz(); val i = l.item ?: return; val e = i.e; val sets = l.sets[l.at]; val coach = remember(i.ex, i.reps, i.sets) { Train.coach(i) }
     // The numbers for the next set: the last one of today, else what the coach suggests.
     var kg by remember(i.ex) { mutableFloatStateOf(sets.lastOrNull()?.kg ?: coach.kg) }; var reps by remember(i.ex) { mutableIntStateOf(sets.lastOrNull()?.reps?.takeIf { e.timed || e.minutes } ?: coach.reps) }
-    fun log(n: Int) { val now = ms(); val s = l.sets.mapIndexed { k, x -> if (k == l.at) x + SetDone(n, if (e.loaded) kg else 0f) else x }; val y = l.copy(sets = s, last = now); val r = Maker.rest(e, Train.aim())
+    fun log(n: Int) { val now = ms(); val s = l.sets.mapIndexed { k, x -> if (k == l.at) x + SetDone(n, if (e.loaded) kg else 0f) else x }; val y = l.copy(sets = s, last = now); val r = Maker.rest(e, Train.aim(Mode.Gym)) * l.session.slow / 100
         buzz.confirm(); Train.edit(if (y.over) y.copy(restTo = 0, rest = 0) else y.copy(at = if (y.full(y.at)) y.next() else y.at, restTo = now + r * 1000L, rest = r)) }
-    val resting = l.restTo > 1L; LaunchedEffect(l.restTo) { if (l.restTo > 1L) { val w = l.restTo - ms(); if (w > 0) { delay(w); buzz.ring() }; Train.live?.let { if (it.restTo == l.restTo) Train.edit(it.copy(restTo = if (it.over) 1L else 0L)) } } }
+    val resting = l.restTo > 1L; LaunchedEffect(l.restTo) { if (l.restTo > 1L) { Sound.say(Speak.REST, true); val w = l.restTo - ms(); if (w > 0) { count(w); buzz.ring() }; Train.live?.let { if (it.restTo == l.restTo) Train.edit(it.copy(restTo = if (it.over) 1L else 0L)) } } }
+    LaunchedEffect(l.at, sets.size, resting) { if (!resting && !l.full(l.at)) Sound.say(Speak.set(i, sets.size, if (e.loaded) kg else 0f, reps), true) }
     // The figure takes the room a taller phone has to spare.
     val tall = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp - 640).coerceIn(170, 270).dp
     val page = rememberScrollState(); val scope = rememberCoroutineScope()
@@ -111,7 +115,7 @@ private fun ColumnScope.Going(l: Live) { val p = pal; val buzz = rememberBuzz();
 
 /** Another exercise in place of the one at [at]. Sets already done of the old one are gone, so it is only for one not started, or the rest of it. */
 private fun swap(at: Int, n: cvapps.startrack.data.Ex) { val l = Train.live ?: return; val old = l.session.items[at]; val done = l.sets[at]
-    val x = Maker.item(n, Train.plan).copy(sets = (old.sets - done.size).coerceAtLeast(1)); val items = l.session.items.toMutableList(); val sets = l.sets.toMutableList()
+    val x = Maker.item(n, Train.of(Mode.Gym), Train.fit(Train.of(Mode.Gym)?.level ?: 1)).copy(sets = (old.sets - done.size).coerceAtLeast(1)); val items = l.session.items.toMutableList(); val sets = l.sets.toMutableList()
     if (done.isEmpty()) items[at] = x else { items[at] = old.copy(sets = done.size); items.add(at + 1, x); sets.add(at + 1, emptyList()) }
     Train.edit(l.copy(session = l.session.copy(items = items), sets = sets, at = if (done.isEmpty()) at else at + 1, restTo = 0)); Say.it("${n.name} instead, today only") }
 
@@ -123,6 +127,9 @@ private fun Big(label: String, v: Float, step: Float, m: Modifier, on: (Float) -
         else Row(Modifier.fillMaxWidth().height(56.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { IcoBtn("minus", "Less $label", size = 44.dp, fill = p.sunk) { buzz.tick(); on(max(0f, v - step)) }
             Box(Modifier.weight(1f).tap("Type the $label") { text = Coach.kg(v); typing = true }, Alignment.Center) { T(Coach.kg(v), if (Coach.kg(v).length > 4) 22 else 28, 750, lines = 1, align = TextAlign.Center) }
             IcoBtn("plus", "More $label", size = 44.dp, fill = p.sunk) { buzz.tick(); on(v + step) } } } }
+
+/** Waits [w] milliseconds, with a tick for each of the last three seconds and a bell at the end. */
+private suspend fun count(w: Long) { if (w > 3000) delay(w - 3000); for (k in (w.coerceAtMost(3000) / 1000).toInt() downTo 1) { Sound.chime(Beat.Chime.Tick); delay(if (w < 3000 && k == 1) w - (w / 1000 - 1) * 1000 else 1000) }; Sound.chime(Beat.Chime.Go) }
 
 /** Seconds left on a ring. Only this redraws while it runs. */
 @Composable
@@ -138,7 +145,7 @@ private fun Resting(l: Live) { val p = pal; val i = l.item ?: return; val fresh 
 /** Something held or done for a time: a moment to get ready, the time itself, and the other side after it when there is one. */
 @Composable
 private fun Timed(i: Item, n: Int, set: (Int) -> Unit, done: () -> Unit, log: (Int) -> Unit) { val e = i.e; val p = pal; val buzz = rememberBuzz(); val unit = if (e.minutes) 60 else 1; var to by remember(i.ex) { mutableLongStateOf(0L) }; var side by remember(i.ex) { mutableIntStateOf(1) }; val whole = n * unit
-    LaunchedEffect(to) { if (to > 0) { delay(max(0, to - ms())); buzz.ring(); if (e.sides && side == 1) { side = 2; to = ms() + (whole + 5) * 1000L } else { to = 0; side = 1; log(n) } } }
+    LaunchedEffect(to) { if (to > 0) { val lead = to - ms() - whole * 1000L; if (lead > 0) { delay(lead); Sound.chime(Beat.Chime.Go) }; count(max(0, to - ms())); buzz.ring(); if (e.sides && side == 1) { side = 2; to = ms() + (whole + 5) * 1000L } else { to = 0; side = 1; log(n) } } }
     if (to == 0L) { Big(if (e.minutes) "minutes" else if (e.sides) "seconds each side" else "seconds", n.toFloat(), if (e.minutes) 1f else 5f, Modifier.fillMaxWidth()) { set(it.roundToInt().coerceIn(1, 600)) }
         Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(10.dp)) { SoftBtn("Done", Modifier.weight(.6f), "check", tall = true) { done() }; Btn("Start the timer", Modifier.weight(1f), "play", enabled = n > 0) { side = 1; to = ms() + (whole + 4) * 1000L } } }
     else Row(Modifier.fillMaxWidth().clip(R24).background(p.card).padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { val t by rememberClock(true, 250); val left = ceil((to - t) / 1000f).toInt()
@@ -147,17 +154,19 @@ private fun Timed(i: Item, n: Int, set: (Int) -> Unit, done: () -> Unit, log: (I
 
 /** What it came to, and saving it. */
 @Composable
-private fun ColumnScope.Ending(l: Live, back: () -> Unit, close: () -> Unit) { val p = pal; val buzz = rememberBuzz(); var mins by remember { mutableIntStateOf(l.mins(Train.aim())) }; val w = remember(l) { l.workout() }; val kcal = Train.kcal(l.session.met(Train.aim()), mins); var sure by remember { mutableStateOf(false) }
-    val best = remember(l) { val h = Train.history(); Coach.records(w) { id -> h.flatMap { (_, x) -> x.done.filter { it.first == id }.flatMap { it.second } } } }
+private fun ColumnScope.Ending(l: Live, back: () -> Unit, close: () -> Unit) { val p = pal; val buzz = rememberBuzz(); var mins by remember { mutableIntStateOf(l.mins(Train.aim(l.session.mode))) }; val w = remember(l) { l.workout() }; val kcal = Train.kcal(l.session.met(Train.aim(l.session.mode)), mins); var sure by remember { mutableStateOf(false) }; val ask = remember(l) { Train.whole(l) }; var feel by remember { mutableStateOf<Int?>(null) }
+    val best = remember(l) { val h = Train.history(); if (l.session.mode == Mode.Dance) emptyList() else Coach.records(w) { id -> h.flatMap { (_, x) -> x.done.filter { it.first == id }.flatMap { it.second } } } }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
         Column(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) { Box(Modifier.size(84.dp).background(if (l.done > 0) p.accent else p.sunk, CircleShape), Alignment.Center) { Ico(if (l.over) "trophy" else "check", 38.dp, if (l.done > 0) p.accentInk else p.ink2, w = 2.2f) }
-            T(if (l.over) "All of it, done" else if (l.done > 0) "Good work" else "Nothing done yet", 26, 750, m = Modifier.padding(top = 14.dp)); T(if (l.done == 0) "Go back and do a set, or throw it away." else if (l.over) l.session.name else "${l.session.name}, ${l.done} of ${l.of} sets. Some is always better than none.", 14, 400, p.ink2, align = TextAlign.Center) }
+            T(if (l.over) "All of it, done" else if (l.done > 0) "Good work" else "Nothing done yet", 26, 750, m = Modifier.padding(top = 14.dp)); T(if (l.done == 0) "Go back and do some of it, or throw it away." else if (l.over) l.session.name else "${l.session.name}, ${l.tell}. Some is always better than none.", 14, 400, p.ink2, align = TextAlign.Center) }
         if (l.done > 0) { Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { Card(Modifier.weight(1.3f), PaddingValues(12.dp)) { T("Time", 13, 550, p.ink2); Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { IcoBtn("minus", "Less time", size = 38.dp, fill = p.sunk) { buzz.tick(); mins = (mins - 1).coerceAtLeast(1) }; Amount("$mins", "min", 24, 750); IcoBtn("plus", "More time", size = 38.dp, fill = p.sunk) { buzz.tick(); mins = (mins + 1).coerceAtMost(300) } } }
                 Card(Modifier.weight(1f).fillMaxHeight(), PaddingValues(12.dp)) { T("Burned", 13, 550, p.ink2); Spacer(Modifier.weight(1f)); Amount("$kcal", "kcal", 24, 750) } }
+            if (ask) Card(Modifier.fillMaxWidth()) { Title("How was it?"); Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp)) { listOf("Too hard" to -1, "Just right" to 0, "Too easy" to 1).forEach { (t, v) -> val on = feel == v; Box(Modifier.weight(1f).tap(t) { buzz.tick(); feel = if (on) null else v }.clip(CircleShape).background(if (on) p.ink else p.sunk).height(44.dp), Alignment.Center) { T(t, 14, 600, if (on) p.bg else p.ink, lines = 1) } } }
+                T("The next one is made to match.", 13, 400, p.ink2, Modifier.padding(top = 10.dp)) }
             if (best.isNotEmpty()) Card(Modifier.fillMaxWidth(), fill = p.accentSoft) { Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Ico("trophy", 20.dp, p.accentText, w = 2.1f); T(if (best.size == 1) "A new best" else "${best.size} new bests", 17, 700) }; best.forEach { (e, s) -> Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceBetween) { T(e.name, 15, 550, m = Modifier.weight(1f), lines = 1); T(if (s.kg > 0) "${s.reps} \u00d7 ${Coach.kg(s.kg)} kg" else "${s.reps} ${e.word}", 15, 700) } } }
-            Card(Modifier.fillMaxWidth()) { Title("What you did") { if (w.volume > 0) T("${f0(w.volume)} kg lifted", 13, 600, p.ink2) }; w.done.forEach { (id, s) -> Moves.of(id)?.let { e -> ExRow(e, Coach.short(e, s), onClick = { Nav.open(Page.Exercise(id)) }) } } } }
+            Card(Modifier.fillMaxWidth()) { Title("What you did") { if (w.volume > 0) T("${f0(w.volume)} kg lifted", 13, 600, p.ink2) }; DoneList(w) } }
         Row(Modifier.fillMaxWidth().tap { if (!sure) sure = true else { buzz.reject(); Train.drop(); close(); Say.it("Workout thrown away") } }.padding(vertical = 12.dp), Arrangement.Center) { T(if (sure) "Tap again to throw it away" else "Throw it away", 14, 600, if (sure) p.warnText else p.ink2) }
     }
     Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp)) { SoftBtn("Go back", Modifier.weight(.6f), tall = true, onClick = back)
-        Btn("Save workout", Modifier.weight(1f), "check", enabled = l.done > 0) { buzz.confirm(); val first = best.firstOrNull(); Train.finish(l, mins); close(); Say.it("${l.session.name} saved: $mins min, $kcal kcal")
+        Btn("Save workout", Modifier.weight(1f), "check", enabled = l.done > 0) { buzz.confirm(); val first = best.firstOrNull(); Train.finish(l, mins); val then = feel?.let { Train.felt(l.session, it) }; close(); Say.it("${l.session.name} saved: $mins min, $kcal kcal." + if (then != null) " $then" else "")
             if (first != null) Fanfare.cheer("trophy", if (best.size == 1) "New best" else "${best.size} new bests", first.let { (e, s) -> "${e.name}: ${s.reps} ${e.word}" + (if (s.kg > 0) " at ${Coach.kg(s.kg)} kg" else "") + if (best.size > 1) ", and ${best.size - 1} more." else "." }) } } }

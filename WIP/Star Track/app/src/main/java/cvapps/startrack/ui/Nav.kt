@@ -115,12 +115,13 @@ sealed interface Page { val full: Boolean get() = false
     /** The camera, for a list of ingredients only. */
     class Ingredients(val then: (String) -> Unit) : Page { override val full get() = true }
     /** Making the workout plan, one of its sessions, and the workout going on, or [end]ing it. */
-    data object GymSetup : Page { override val full get() = true }
+    class Setup(val mode: cvapps.startrack.data.Mode) : Page { override val full get() = true }
+    data object Sounds : Page
     class Day(val id: String) : Page { override val full get() = true }
     class Player(val end: Boolean = false) : Page { override val full get() = true }
     class Skip(val day: Int) : Page
     class Exercise(val id: String) : Page
-    class Pick(val title: String, val part: cvapps.startrack.data.Part?, val not: Set<String>, val then: (cvapps.startrack.data.Ex) -> Unit) : Page { override val full get() = true }
+    class Pick(val title: String, val part: cvapps.startrack.data.Part?, val not: Set<String>, val mode: cvapps.startrack.data.Mode = cvapps.startrack.data.Mode.Gym, val then: (cvapps.startrack.data.Ex) -> Unit) : Page { override val full get() = true }
     class NewComp(val with: String? = null) : Page { override val full get() = true }
     class Comp(val id: String) : Page { override val full get() = true }
 }
