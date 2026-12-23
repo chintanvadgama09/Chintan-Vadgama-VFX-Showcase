@@ -57,6 +57,7 @@ import cvapps.startrack.scan.Rating
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.animation.animateContentSize
 
 /** A product being checked or typed in. Everything on the page reads from here, so the score moves as you correct a number. */
 @Stable
@@ -94,7 +95,7 @@ fun ProductPage(d: Draft, title: String, onBack: () -> Unit, again: (() -> Unit)
     val p = pal; val buzz = rememberBuzz(); val st = rememberLazyListState(); val scope = rememberCoroutineScope(); val nameFocus = remember { FocusRequester() }; val r = d.rating(); var more by remember { mutableStateOf(!d.scanned) }
     fun save(then: (Food) -> Unit) {
         val miss = when { d.name.isBlank() -> "Give it a name first"; !d.per100().has(Nu.KCAL) -> "Energy is missing"; d.perServe && d.size == null -> "Add the serving size, so it can work out 100 g"; else -> null }
-        if (miss != null) { buzz.reject(); Say.it(miss); scope.launch { st.animateScrollToItem(if (d.name.isBlank()) 1 else 3); if (d.name.isBlank()) runCatching { nameFocus.requestFocus() } } } else { buzz.confirm(); val f = d.food(); Hub.put(f); then(f) } }
+        if (miss != null) { buzz.reject(); Say.it(miss); scope.launch { st.animateScrollToItem(if (d.name.isBlank()) 1 else 3 + (if (r != null && r.flags.isNotEmpty()) 1 else 0) + if (r != null && r.score < 6) 1 else 0); if (d.name.isBlank()) runCatching { nameFocus.requestFocus() } } } else { buzz.confirm(); val f = d.food(); Hub.put(f); then(f) } }
     Column(Modifier.fillMaxSize().background(p.bg).statusBarsPadding().imeNav()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { IcoBtn("back", "Back", onClick = onBack); T(title, 20, 700, m = Modifier.weight(1f), lines = 1); if (again != null) SoftBtn("Scan again", icon = "scan", onClick = again)
             if (d.id != null) IcoBtn("trash", "Delete", ink = p.warnText) { Hub.food(d.id)?.let { f -> Hub.remove(f); Say.it("${f.name} deleted", "Undo") { Hub.put(f) } }; onBack() } }
@@ -102,15 +103,10 @@ fun ProductPage(d: Draft, title: String, onBack: () -> Unit, again: (() -> Unit)
             item("score") { ScoreCard(d, r) }
             item("name") { Card { Field(d.name, { d.name = it }, "Product name", Modifier.fillMaxWidth(), focus = nameFocus, action = ImeAction.Next); Spacer(Modifier.height(10.dp)); Field(d.brand, { d.brand = it }, "Brand (optional)", Modifier.fillMaxWidth())
                 Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { (listOf("Packaged", "Chips & namkeen", "Biscuits", "Noodles & pasta", "Chocolates", "Drinks", "Dairy", "Sweets") + Catalog.cats).distinct().forEach { c -> val on = d.cat == c; Box(Modifier.tap(c) { buzz.tick(); d.cat = c; if (c == "Drinks") d.ml = true }.clip(CircleShape).background(if (on) p.ink else p.sunk).padding(horizontal = 14.dp, vertical = 9.dp)) { T(c, 13, 600, if (on) p.bg else p.ink, lines = 1) } } } } }
+            item("ingredients") { IngredientsCard(d) }
             if (r != null && r.flags.isNotEmpty()) item("flags") { Card { Title("What stands out"); Spacer(Modifier.height(6.dp)); r.flags.forEach { FlagRow(it) } } }
             if (r != null && r.score < 6) item("better") { val f = remember(d.name, d.cat, d.ml) { Food(d.id ?: "", d.name, "", d.cat, d.ml, "", 100f, "", Nutri.EMPTY) }; Better(f, r.score, Modifier.clip(R24).background(p.card)) { Nav.open(Page.Eat(it)) } }
             item("values") { ValuesCard(d, more) { more = !more } }
-            if (r != null && r.parts.isNotEmpty()) item("why") { Card { Title("What moved the score"); T("Starts from ${Rater.fmt(r.base)}, per 100 ${if (d.ml) "ml" else "g"}", 13, 400, p.ink2, Modifier.padding(bottom = 6.dp)); val top = r.parts.maxOf { abs(it.points) }.coerceAtLeast(.5f); r.parts.filter { abs(it.points) >= .05f }.forEach { x -> PartRow(x.label, x.points, top) } } }
-            item("ingredients") { Card { Title("Ingredients"); val adds = Rater.additives(d.ingredients); val al = Rater.allergens(d.ingredients)
-                if (al.isNotEmpty()) T("Contains or may contain ${al.joinToString(", ")}", 14, 600, if (al.any { it in Hub.profile.warnAbout }) p.warnText else p.ink, Modifier.padding(top = 8.dp))
-                adds.forEach { a -> Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Box(Modifier.width(58.dp).clip(R12).background(if (a.limit) p.amber.copy(alpha = .24f) else p.sunk).padding(vertical = 6.dp), Alignment.Center) { T("E${a.code}", 13, 700, lines = 1) }; Column { T(a.name, 14, 600); T(a.what, 13, 400, p.ink2) } } }
-                Box(Modifier.padding(top = 12.dp).fillMaxWidth().clip(R16).background(p.sunk).padding(14.dp)) { if (d.ingredients.isEmpty()) T("Type or paste the list to get palm oil, additives and allergens checked", 14, 400, p.ink3); BasicTextField(d.ingredients, { d.ingredients = it }, Modifier.fillMaxWidth(), textStyle = style(14, 400, p.ink, lh = 1.45f), cursorBrush = SolidColor(p.accentText)) }
-                if (d.barcode != null) T("Barcode ${d.barcode}", 13, 450, p.ink3, Modifier.padding(top = 10.dp)) } }
         }
         Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp), Arrangement.spacedBy(10.dp)) {
             if (d.id != null) Btn("Save changes", Modifier.weight(1f)) { save { onDone(it); Say.it("Saved") } }
@@ -126,12 +122,28 @@ private fun ScoreCard(d: Draft, r: Rating?) {
         else Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Orbit(r.score / 10f, Modifier.size(136.dp), 11.dp, p.score(r.score)) { Column(horizontalAlignment = Alignment.CenterHorizontally) { T("%.1f".format(rolling(r.score, 900)), 36, 750, lh = 1.05f, lines = 1); T("out of 10", 12, 500, p.ink2) } }
             Column(Modifier.weight(1f)) { T(r.word, 26, 750); T(r.line, 14, 400, p.ink2, Modifier.padding(top = 2.dp)); val n = d.per100(); val s = d.size; if (s != null) T("${f0(n[Nu.KCAL] * s / 100)} kcal in ${f1(s)} ${if (d.ml) "ml" else "g"}", 14, 600, m = Modifier.padding(top = 8.dp)) } }
+        var why by remember { mutableStateOf(false) }
+        if (r != null && r.parts.isNotEmpty()) { Row(Modifier.fillMaxWidth().padding(top = 8.dp).tap("Why this score") { why = !why }.padding(vertical = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { T("Why this score", 14, 600, p.ink2); Ico(if (why) "minus" else "plus", 16.dp, p.ink2) }
+            if (why) { T("Starts from ${Rater.fmt(r.base)}, per 100 ${if (d.ml) "ml" else "g"}", 13, 400, p.ink2, Modifier.padding(bottom = 4.dp)); val top = r.parts.maxOf { abs(it.points) }.coerceAtLeast(.5f); r.parts.filter { abs(it.points) >= .05f }.forEach { x -> PartRow(x.label, x.points, top) } } }
         val marks = d.check.count { it.value }
         if (gap != null && gap > .12f) Note("The energy does not match the protein, carbs and fat. One of the four is probably misread.", true)
         else if (marks > 0) Note(if (marks == 1) "One value needs a look. It is marked below." else "$marks values need a look. They are marked below.", true)
         else if (d.scanned && gap != null) Note("Energy, protein, carbs and fat all add up.", false)
     }
 }
+/** The list of ingredients. It is never needed to save a food: one line offers to scan it, and the rest shows once there is something to show. */
+@Composable
+private fun IngredientsCard(d: Draft) { val p = pal; val a = rememberAnchor(); var typing by remember { mutableStateOf(false) }; val text = d.ingredients; fun scan() = Nav.open(Page.Ingredients { d.ingredients = it; typing = false }, a.rect)
+    Card(Modifier.anchor(a).animateContentSize(snappy())) {
+        if (text.isBlank()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T("Ingredients", 17, 650); T("Optional. Finds palm oil, additives and allergens, and makes the score surer.", 13, 400, p.ink2) }; Btn("Scan", icon = "scan", tall = false) { scan() } }
+        else { val adds = remember(text) { Rater.additives(text) }; val al = remember(text) { Rater.allergens(text) }; Title("Ingredients") { SoftBtn("Scan again", icon = "scan") { scan() } }
+            if (al.isNotEmpty()) T("Contains or may contain ${al.joinToString(", ")}", 14, 600, if (al.any { it in Hub.profile.warnAbout }) p.warnText else p.ink, Modifier.padding(top = 8.dp))
+            adds.forEach { x -> Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Box(Modifier.width(58.dp).clip(R12).background(if (x.limit) p.amber.copy(alpha = .24f) else p.sunk).padding(vertical = 6.dp), Alignment.Center) { T("E${x.code}", 13, 700, lines = 1) }; Column { T(x.name, 14, 600); T(x.what, 13, 400, p.ink2) } } } }
+        if (typing) Box(Modifier.padding(top = 12.dp).fillMaxWidth().clip(R16).background(p.sunk).padding(14.dp)) { if (text.isEmpty()) T("Type or paste the list", 14, 400, p.ink3); BasicTextField(text, { d.ingredients = it }, Modifier.fillMaxWidth(), textStyle = style(14, 400, p.ink, lh = 1.45f), cursorBrush = SolidColor(p.accentText)) }
+        else if (text.isNotBlank()) Box(Modifier.padding(top = 12.dp).fillMaxWidth().tap("Correct the list") { typing = true }.clip(R16).background(p.sunk).padding(14.dp)) { T(text, 14, 400, lines = 5) }
+        if (!typing) Box(Modifier.tap("Type the ingredients") { typing = true }.padding(top = 10.dp, end = 12.dp)) { T(if (text.isBlank()) "Or type them in" else "Correct it by hand", 13, 600, p.ink2) }
+        if (d.barcode != null && text.isNotBlank()) T("Barcode ${d.barcode}", 13, 450, p.ink3, Modifier.padding(top = 10.dp)) } }
+
 @Composable private fun Note(s: String, bad: Boolean) { val p = pal; Row(Modifier.padding(top = 14.dp).fillMaxWidth().clip(R16).background(if (bad) p.amber.copy(alpha = if (p.dark) .16f else .22f) else p.accentSoft).padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Ico(if (bad) "warn" else "check", 18.dp, if (bad) (if (p.dark) p.amber else p.ink) else p.accentText); T(s, 13, 500, m = Modifier.weight(1f)) } }
 
 @Composable

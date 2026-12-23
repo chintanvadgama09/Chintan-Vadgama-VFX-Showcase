@@ -110,8 +110,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.math.max
 
-/** One scanning session: every frame and photo votes into the same [fusion]. */
-private class Session {
+/** One scanning session: every frame and photo votes into the same [fusion]. With [list] it looks for the ingredients instead of the table, and counts them in [items]. */
+private class Session(val list: Boolean = false) {
+    var items by mutableIntStateOf(0)
     var fusion = Fusion()
     var seen by mutableStateOf<Map<Nu, Float>>(emptyMap()); var box by mutableStateOf<Rect?>(null)
     var code by mutableStateOf<String?>(null); var known by mutableStateOf<Food?>(null); var looking by mutableStateOf(false)
@@ -124,29 +125,45 @@ private class Session {
 fun ScanPage() {
     val ctx = LocalContext.current; val close = LocalClose.current; val s = remember { Session() }; val scope = rememberCoroutineScope(); val buzz = rememberBuzz()
     DisposableEffect(Unit) { onDispose { s.busy = true; Ocr.close() } }
-    var allowed by remember { mutableStateOf(ctx.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }; var refused by remember { mutableStateOf(false) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it; refused = !it }
-    LaunchedEffect(Unit) { if (!allowed) { delay(350); ask.launch(Manifest.permission.CAMERA) } }
-
     fun read(b: Bitmap) { s.busy = true; s.photo = b; s.step = 1
         scope.launch {
             val r = runCatching { val up = Ocr.still(b, s.fusion) { n -> scope.launch { s.step = n } }; if (s.code == null) Ocr.barcode(up)?.let { c -> s.code = c; s.known = Hub.byBarcode(c) }; withContext(Dispatchers.Default) { s.fusion.solve() } }
             val l = r.getOrNull()
             if (l == null || l.values.size < 3) { buzz.reject(); s.photo = null; s.step = 0; s.fusion = Fusion(); s.seen = emptyMap(); s.hint = if (r.isFailure) "The reader stopped. Try once more." else "Could not find a nutrition table. Fill the frame with it, keep it flat, and avoid glare."; s.busy = false }
             else { buzz.confirm(); s.draft = Draft.of(l, s.code, s.known) } } }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) scope.launch { s.busy = true; val b = withContext(Dispatchers.IO) { Ocr.load(ctx, u) }; if (b == null) { s.busy = false; Say.it("Could not open that picture") } else read(b) } }
     // The barcode can name the product before the table is even read.
     LaunchedEffect(s.code) { val c = s.code ?: return@LaunchedEffect; s.known = Hub.byBarcode(c); if (s.known == null) { s.looking = true; s.known = lookUp(c); s.looking = false }; if (s.known != null) buzz.tick() }
 
     val d = s.draft
-    // Light status icons over the camera, whatever the theme; back to the theme's own on the result and on leaving.
-    val dark = isDark(); val onCamera = d == null
-    DisposableEffect(onCamera, dark) { val w = ctx.activity()?.window; fun icons(white: Boolean) { if (w != null) androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).isAppearanceLightStatusBars = !white }; icons(onCamera || dark); onDispose { icons(dark) } }
-    if (d != null) { ProductPage(d, "Scan result", { s.reset() }, { s.reset() }) { close() }; return }
+    if (d != null) ProductPage(d, "Scan result", { s.reset() }, { s.reset() }) { close() }
+    else Viewfinder(s, { read(it) }) { code -> close(); Nav.open(Page.Friends); if (Friends.on) AppScope.launch { Say.it(Friends.add(code)) } else Say.it("Turn on friends first, then scan it again") }
+}
+
+/** The second, optional scan: only the list of ingredients, handed to [then] as text. */
+@Composable
+fun IngredientsPage(then: (String) -> Unit) {
+    val close = LocalClose.current; val s = remember { Session(true) }; val scope = rememberCoroutineScope(); val buzz = rememberBuzz()
+    DisposableEffect(Unit) { onDispose { s.busy = true; Ocr.close() } }
+    Viewfinder(s, { b -> s.busy = true; s.photo = b; s.step = 1
+        scope.launch { val r = runCatching { Ocr.list(b) { n -> scope.launch { s.step = n } } }; val t = r.getOrNull()
+            if (t == null) { buzz.reject(); s.photo = null; s.step = 0; s.items = 0; s.hint = if (r.isFailure) "The reader stopped. Try once more." else "Could not find a list of ingredients. Move closer, keep it flat, and avoid glare."; s.busy = false }
+            else { buzz.confirm(); then(t); close(); Say.it("Ingredients added") } } }) { s.busy = false }
+}
+
+/** The camera with everything around it: asking for it, photos from the gallery, and the picture while it is read. */
+@Composable
+private fun Viewfinder(s: Session, read: (Bitmap) -> Unit, onFriend: (String) -> Unit) {
+    val ctx = LocalContext.current; val close = LocalClose.current; val scope = rememberCoroutineScope()
+    var allowed by remember { mutableStateOf(ctx.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }; var refused by remember { mutableStateOf(false) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it; refused = !it }
+    LaunchedEffect(Unit) { if (!allowed) { delay(350); ask.launch(Manifest.permission.CAMERA) } }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) scope.launch { s.busy = true; val b = withContext(Dispatchers.IO) { Ocr.load(ctx, u) }; if (b == null) { s.busy = false; Say.it("Could not open that picture") } else read(b) } }
+    // Light status icons over the camera, whatever the theme; back to the theme's own on leaving.
+    val dark = isDark(); DisposableEffect(dark) { val w = ctx.activity()?.window; fun icons(white: Boolean) { if (w != null) androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).isAppearanceLightStatusBars = !white }; icons(true); onDispose { icons(dark) } }
     Box(Modifier.fillMaxSize().background(Color(0xFF0A0B09))) {
         val shot = s.photo
-        if (shot != null) { Image(remember(shot) { Ocr.fit(shot, 1600).asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = if (shot.height > shot.width * 1.25f) ContentScale.Crop else ContentScale.Fit); Reading(s.step) }
-        else if (allowed) Finder(s, { code -> close(); Nav.open(Page.Friends); if (Friends.on) AppScope.launch { Say.it(Friends.add(code)) } else Say.it("Turn on friends first, then scan it again") }) { read(it) }
+        if (shot != null) { Image(remember(shot) { Ocr.fit(shot, 1600).asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = if (shot.height > shot.width * 1.25f) ContentScale.Crop else ContentScale.Fit); Reading(s.step, s.list) }
+        else if (allowed) Finder(s, onFriend, read)
         Hud(s, allowed, refused, { ask.launch(Manifest.permission.CAMERA) }, close) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
     }
 }
@@ -169,13 +186,17 @@ private fun BoxScope.Finder(s: Session, onFriend: (String) -> Unit, onPhoto: (Bi
             val preview = Preview.Builder().setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(shape).build()).build().also { it.surfaceProvider = view.surfaceProvider }
             val frames = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(shape).setResolutionStrategy(ResolutionStrategy(Px(1600, 1200), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build()).build()
             var n = 0; var codeWas: String? = null; var steady = 0; var before = 0
-            frames.setAnalyzer(worker) { i -> i.use { runCatching { if (!s.busy) { n++; val r = look(it, s, n % 5 == 1)
+            fun place(r: Look) = r.box?.let { b -> val k = max(view.width / r.w, view.height / r.h); val dx = (view.width - r.w * k) / 2; val dy = (view.height - r.h * k) / 2; Rect(b.left * k + dx, b.top * k + dy, b.right * k + dx, b.bottom * k + dy) }
+            if (s.list) frames.setAnalyzer(worker) { i -> i.use { runCatching { if (!s.busy) { val (r, items) = lookList(it)
+                steady = if (items >= 3 && kotlin.math.abs(items - before) <= 2) steady + 1 else 0; before = items
+                main.execute { if (!s.busy) { if (items > 0) s.hint = null; s.items = items; s.box = place(r) } }; if (steady >= 3) { steady = 0; main.execute { shoot() } } } } } }
+            else frames.setAnalyzer(worker) { i -> i.use { runCatching { if (!s.busy) { n++; val r = look(it, s, n % 5 == 1)
                 // A new barcode twice in a row means a new pack: what was read off the last one does not belong to it.
                 r.code?.let { c -> val friend = if (c.startsWith(Wire.QR)) Wire.code(c) else null
                     if (friend != null) main.execute { if (!s.busy) { s.busy = true; buzz.confirm(); onFriend(friend) } } else if (c.all { it.isDigit() }) { if (c == codeWas && c != s.code) main.execute { if (!s.busy) { if (s.code != null) { s.fusion = Fusion(); s.seen = emptyMap(); s.known = null }; s.code = c } }; codeWas = c } }
                 val seen = s.fusion.locked(); val core = listOf(Nu.KCAL, Nu.PROTEIN, Nu.CARB, Nu.FAT).count { x -> x in seen }
                 steady = if (core >= 3 && seen.size >= 5 && seen.size == before) steady + 1 else 0; before = seen.size
-                main.execute { if (!s.busy) { if (seen.isNotEmpty()) s.hint = null; s.seen = seen; s.box = r.box?.let { b -> val k = max(view.width / r.w, view.height / r.h); val dx = (view.width - r.w * k) / 2; val dy = (view.height - r.h * k) / 2; Rect(b.left * k + dx, b.top * k + dy, b.right * k + dx, b.bottom * k + dy) } } }
+                main.execute { if (!s.busy) { if (seen.isNotEmpty()) s.hint = null; s.seen = seen; s.box = place(r) } }
                 if (steady >= 3) { steady = 0; main.execute { shoot() } } } } } }
             runCatching { pr.unbindAll(); cam = pr.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, frames, photo) }.onFailure { s.hint = "This phone's camera is not available" }
         }, main)
@@ -183,7 +204,7 @@ private fun BoxScope.Finder(s: Session, onFriend: (String) -> Unit, onPhoto: (Bi
     LaunchedEffect(cam, s.torch) { runCatching { cam?.cameraControl?.enableTorch(s.torch) } }
     AndroidView({ view }, Modifier.fillMaxSize().pointerInput(cam) { detectTapGestures { o -> at = o; scope.launch { focus.snapTo(1f); focus.animateTo(0f, tween(900)) }; runCatching { cam?.cameraControl?.startFocusAndMetering(FocusMeteringAction.Builder(view.meteringPointFactory.createPoint(o.x, o.y)).setAutoCancelDuration(4, TimeUnit.SECONDS).build()) } } })
     Spacer(Modifier.fillMaxSize().drawBehind { drawRect(Brush.verticalGradient(0f to Color(0x73000000), .16f to Color.Transparent, .6f to Color.Transparent, 1f to Color(0xB3000000))) })
-    Brackets(s.box, s.seen.size)
+    Brackets(s.box, if (s.list) s.items else s.seen.size)
     Spacer(Modifier.fillMaxSize().drawBehind { val f = focus.value; if (f > 0f) drawCircle(p.accent, 34.dp.toPx() * (1 + .3f * f), at, alpha = f, style = Stroke(2.dp.toPx())) })
     Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 26.dp).size(76.dp).tap("Take the photo", deep = true) { shoot() }.drawBehind { drawCircle(Color.White, style = Stroke(4.dp.toPx()), radius = size.minDimension / 2 - 2.dp.toPx()); drawCircle(p.accent, size.minDimension / 2 - 8.dp.toPx()) }, Alignment.Center) { Ico("scan", 28.dp, p.accentInk, w = 2.2f) }
 }
@@ -197,6 +218,11 @@ private fun look(i: ImageProxy, s: Session, codes: Boolean): Look {
     return Look(p?.takeIf { it.labels >= 2 }?.area?.let { a -> Rect(a[0], a[1], a[2], a[3]) }, w, h, code)
 }
 
+/** The same for a list of ingredients: where it is, and how many things are on it. */
+@OptIn(ExperimentalGetImage::class)
+private fun lookList(i: ImageProxy): Pair<Look, Int> { val rot = i.imageInfo.rotationDegrees; val side = rot % 180 != 0; val w = (if (side) i.height else i.width).toFloat(); val h = (if (side) i.width else i.height).toFloat(); val m = i.image ?: return Look(null, w, h, null) to 0
+    val l = LabelParser.list(Ocr.words(Tasks.await(Ocr.text.process(InputImage.fromMediaImage(m, rot))))); return Look(l?.area?.let { a -> Rect(a[0], a[1], a[2], a[3]) }, w, h, null) to (l?.items ?: 0) }
+
 /** Four corners that settle around the table once it is found. */
 @Composable
 private fun Brackets(box: Rect?, n: Int) {
@@ -209,10 +235,10 @@ private fun Brackets(box: Rect?, n: Int) {
 
 /** While the photo is read: a light passes over it, and each pass is named. */
 @Composable
-private fun BoxScope.Reading(step: Int) {
+private fun BoxScope.Reading(step: Int, list: Boolean) {
     val p = night; val a by rememberInfiniteTransition(label = "scan").animateFloat(0f, 1f, infiniteRepeatable(tween(1300, easing = LinearEasing), RepeatMode.Reverse), label = "y")
     Spacer(Modifier.fillMaxSize().drawBehind { drawRect(Color(0x99000000)); val y = size.height * (.14f + .6f * a); drawRect(p.accent, Offset(0f, y - 26.dp.toPx()), Size(size.width, 52.dp.toPx()), alpha = .13f); drawRect(p.accent, Offset(0f, y), Size(size.width, 2.5f.dp.toPx())) })
-    Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 64.dp), horizontalAlignment = Alignment.CenterHorizontally) { T(when (step) { 0, 1 -> "Finding the table"; 2 -> "Reading every number"; 3 -> "Reading again with more contrast"; else -> "Checking that it adds up" }, 20, 700, Color.White)
+    Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 64.dp), horizontalAlignment = Alignment.CenterHorizontally) { T(when (step) { 0, 1 -> if (list) "Finding the list" else "Finding the table"; 2 -> if (list) "Reading every word" else "Reading every number"; 3 -> "Reading again with more contrast"; else -> if (list) "Checking the words" else "Checking that it adds up" }, 20, 700, Color.White)
         Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(6.dp)) { for (i in 1..4) Spacer(Modifier.size(34.dp, 5.dp).background(if (i <= step) p.accent else Color(0x44FFFFFF), CircleShape)) } }
 }
 
@@ -220,7 +246,7 @@ private fun BoxScope.Reading(step: Int) {
 @Composable
 private fun BoxScope.Hud(s: Session, allowed: Boolean, refused: Boolean, ask: () -> Unit, close: () -> Unit, gallery: () -> Unit) {
     val glass = Color(0x8F0A0B09); val ctx = LocalContext.current; val p = night
-    Row(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { IcoBtn("x", "Close", fill = glass, ink = Color.White, onClick = close)
+    Row(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { IcoBtn("x", "Close", fill = glass, ink = Color.White, onClick = close); if (s.list && s.photo == null) Tag("Ingredients", glass)
         if (s.photo == null && allowed) IcoBtn("bolt", "Torch", fill = if (s.torch) p.accent else glass, ink = if (s.torch) p.accentInk else Color.White) { s.torch = !s.torch } }
     if (s.photo != null) return
     if (!allowed) { Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) { Ico("scan", 48.dp, p.accent); T("Camera access", 22, 700, Color.White, Modifier.padding(top = 16.dp)); T("Used only to read labels. Photos are read on this phone and are not kept.", 15, 400, Color(0xFFB9BDB2), Modifier.padding(top = 6.dp, bottom = 20.dp), TextAlign.Center)
@@ -230,11 +256,12 @@ private fun BoxScope.Hud(s: Session, allowed: Boolean, refused: Boolean, ask: ()
     Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 122.dp).fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
         s.known?.let { f -> Row(Modifier.fillMaxWidth().clip(R24).background(Color(0xE6181A17)).padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Score(f.rating?.score, size = 44.dp); Column(Modifier.weight(1f)) { T(f.name, 15, 650, Color.White, lines = 1); T("Found by barcode. Scan the table to check it.", 13, 400, Color(0xFFB9BDB2), lines = 1) }; Btn("Use", tall = false) { close(); val mine = if (f.mine || Hub.food(f.id) != null) f else f.with(id = Hub.newId(), made = System.currentTimeMillis()).also { Hub.put(it) }; Nav.open(Page.Eat(mine)) } } }
         if (s.known == null && s.looking) Tag("Looking up the barcode", glass)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) { Nu.label.take(10).forEach { n -> val v = s.seen[n]; val a by animateFloatAsState(if (v != null) 1f else 0f, spring(.6f, 400f), label = "chip")
+        if (s.list) { if (s.items > 0) Tag("${s.items} ingredients in view", glass) }
+        else FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) { Nu.label.take(10).forEach { n -> val v = s.seen[n]; val a by animateFloatAsState(if (v != null) 1f else 0f, spring(.6f, 400f), label = "chip")
             Row(Modifier.clip(CircleShape).background(androidx.compose.ui.graphics.lerp(glass, p.accent, a.coerceIn(0f, 1f))).padding(horizontal = 11.dp, vertical = 6.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { T(short(n), 12, 600, if (v != null) p.accentInk else Color(0xFFD5D8CE), lines = 1); if (v != null) T(Rater.fmt(v), 12, 800, p.accentInk, lines = 1) } } }
-        T(s.hint ?: if (s.seen.isEmpty()) "Point at the nutrition table, a barcode or a friend's code" else if (s.seen.size < 5) "Hold steady, move a little closer" else "Got it. Taking the photo", 14, 550, Color.White, align = TextAlign.Center) }
+        T(s.hint ?: if (s.list) (if (s.items == 0) "Point at the list of ingredients" else if (s.items < 3) "Move a little closer" else "Hold steady") else if (s.seen.isEmpty()) "Point at the nutrition table, a barcode or a friend's code" else if (s.seen.size < 5) "Hold steady, move a little closer" else "Got it. Taking the photo", 14, 550, Color.White, align = TextAlign.Center) }
     Box(Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 30.dp, bottom = 38.dp)) { IcoBtn("image", "Pick a photo", size = 52.dp, fill = glass, ink = Color.White, onClick = gallery) }
-    Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 30.dp, bottom = 38.dp)) { IcoBtn("edit", "Type it in", size = 52.dp, fill = glass, ink = Color.White) { close(); Nav.open(Page.Edit(null)) } }
+    if (!s.list) Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 30.dp, bottom = 38.dp)) { IcoBtn("edit", "Type it in", size = 52.dp, fill = glass, ink = Color.White) { close(); Nav.open(Page.Edit(null)) } }
 }
 @Composable private fun Tag(t: String, c: Color) = Box(Modifier.clip(CircleShape).background(c).padding(horizontal = 14.dp, vertical = 8.dp)) { T(t, 13, 550, Color.White) }
 private fun short(n: Nu) = when (n) { Nu.CARB -> "Carbs"; Nu.SUGAR -> "Sugar"; Nu.ADDED -> "Added"; Nu.FAT -> "Fat"; Nu.SAT -> "Sat fat"; Nu.TRANS -> "Trans"; Nu.CHOL -> "Chol."; else -> n.label }

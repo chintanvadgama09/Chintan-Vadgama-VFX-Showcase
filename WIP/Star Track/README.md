@@ -43,4 +43,12 @@ The rating (`scan/Rating.kt`) follows the 2023 Nutri-Score on a 0-10 scale. Fats
 
 A plan is a queue of sessions and the weekdays you train on. No session belongs to a date: the next training day simply gets the next session. That is why skipping or missing a day moves everything after it along. A finished workout is an activity in the diary with its sets attached, so it syncs, counts and exports like any other.
 
+Ticking an exercise off fills in its planned sets, and `SetDone.ticked` marks them so that unticking takes back only those. The tab is called Workouts, not Gym, because yoga and zumba are meant to join it.
+
+Burned calories do not raise the day's goal unless `Profile.eatBurned` is on. Profiles set to a trained lifestyle never add them: their goal has the training in it already.
+
+## Scanning
+
+The table and the ingredients are two scans, because they are rarely in one frame. `LabelParser.parse` reads the table; `LabelParser.list` finds the ingredients with or without their heading, and is optional everywhere. `LabelTest` runs both on the saved words of real packs in `app/src/test/labels/`.
+
 Typeface: Figtree, SIL Open Font Licence (`licenses/`).

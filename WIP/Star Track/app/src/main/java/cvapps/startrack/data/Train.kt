@@ -32,6 +32,8 @@ object Train {
     fun missed(): Int? = plan?.missed(Hub.now, ::did)
     /** What to try for an exercise, from the last time. */
     fun coach(i: Item) = Coach.next(i, past(i.ex).firstOrNull()?.second)
+    /** The set that a tick stands for: the same as the last one of today, or what the coach would try. */
+    fun target(i: Item, today: List<SetDone> = emptyList()): SetDone = today.lastOrNull() ?: coach(i).let { SetDone(it.reps, if (i.e.loaded) it.kg else 0f) }
     fun kcal(met: Float, mins: Int) = ((met - 1) * (Hub.kg() ?: 65f) * mins / 60).roundToInt().coerceAtLeast(1)
     fun aim() = plan?.aim ?: Aim.Fit
 
@@ -39,6 +41,8 @@ object Train {
     /** Starts [s]. If it is not the one whose turn it is, the two swap places in the plan. */
     fun start(s: Session) { val p = plan; val i = p?.sessions?.indexOfFirst { it.id == s.id } ?: -1; if (p != null && i >= 0 && p.now.id != s.id) set(p.instead(i)); set(Live.begin(s, Hub.now, System.currentTimeMillis())) }
     fun edit(l: Live) = set(l)
+    /** Ticks exercise [i] of [s] off, or takes the tick back. The first tick of the day starts the workout. */
+    fun tick(s: Session, i: Int) { if (live == null) start(s); val l = live ?: return; if (i !in l.sets.indices) return; set(if (l.full(i)) l.untick(i) else l.tick(i, target(l.session.items[i], l.sets[i]), System.currentTimeMillis())) }
     fun drop() = set(null as Live?)
 
     /** Puts a finished workout in the diary and gives the next session its turn. [mins] can differ from the clock: only you know when you stopped. */

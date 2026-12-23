@@ -83,6 +83,18 @@ object Ocr {
         src
     }
 
+    /** Reads a list of ingredients off a photo, several ways, and keeps the reading that makes the most sense. */
+    suspend fun list(photo: Bitmap, step: (Int) -> Unit = {}): String? = withContext(Dispatchers.Default) {
+        suspend fun see(b: Bitmap) = LabelParser.list(words(text.process(InputImage.fromBitmap(b, 0)).await()))
+        step(1); var src = photo; val small = fit(src, 2000); var best = see(small)
+        if ((best?.hits ?: 0) < 4) for (deg in listOf(90, 270, 180)) { val l = see(turn(small, deg)); if (l != null && l.score > (best?.score ?: 0)) { best = l; src = turn(photo, deg) }; if ((best?.hits ?: 0) >= 5) break }
+        val first = best ?: return@withContext null; val k = max(src.width, src.height).toFloat() / max(small.width, small.height); val a = first.area; val notes = ArrayList(first.allergy); var top: Listed = first
+        val x0 = (a[0] * k).toInt().coerceIn(0, src.width - 2); val y0 = (a[1] * k).toInt().coerceIn(0, src.height - 2); val x1 = (a[2] * k).toInt().coerceIn(x0 + 1, src.width); val y1 = (a[3] * k).toInt().coerceIn(y0 + 1, src.height)
+        val crop = Bitmap.createBitmap(src, x0, y0, x1 - x0, y1 - y0); val side = max(crop.width, crop.height); fun size(px: Float) = (side * px / (first.h * k)).toInt().coerceIn(500, 2600)
+        val sharp = scaleTo(crop, size(38f)); listOf({ sharp }, { punch(sharp, (38f * 1.6f).toInt()) }, { scaleTo(crop, size(27f)) }).forEachIndexed { i, b -> step(i + 2); see(b())?.let { notes += it.allergy; if (it.score > top.score) top = it } }
+        top.whole(notes)
+    }
+
     suspend fun barcode(b: Bitmap): String? = runCatching { codes.process(InputImage.fromBitmap(fit(b, 1800), 0)).await().firstOrNull { it.format != Barcode.FORMAT_QR_CODE }?.rawValue }.getOrNull()
 
     // ── pictures ───────────────────────────────────────────────────────────────────────────────────────

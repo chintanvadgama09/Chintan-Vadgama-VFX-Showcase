@@ -114,6 +114,24 @@ class GymTest {
 
     @Test fun aWorkoutSurvivesAClosedApp() { val s = plan().sessions[0]; var l = Live.begin(s, monday, 1_000_000L); assertEquals(0, l.at); assertFalse(l.over)
         l = l.copy(sets = l.sets.mapIndexed { i, x -> if (i == 1) List(s.items[1].sets) { SetDone(8, 10f) } else x }, at = 1, last = 1_000_000L + 25 * 60_000, restTo = 5, rest = 90); val b = Live.read(l.write())!!
-        assertEquals(l.write(), b.write()); assertEquals(25, b.mins()); assertTrue(b.full(1)); assertEquals(2, b.next()); assertEquals(1, b.workout().done.size); assertNull(Live.read("{}")); assertNull(Live.read(null))
+        assertEquals(l.write(), b.write()); assertEquals(25, b.mins(Aim.Muscle)); assertTrue(b.full(1)); assertEquals(2, b.next()); assertEquals(1, b.workout().done.size); assertNull(Live.read("{}")); assertNull(Live.read(null))
         assertEquals(0, l.copy(sets = s.items.mapIndexed { i, x -> if (i == 0) emptyList() else List(x.sets) { SetDone(5, 0f) } }, at = s.items.size - 1).next()); assertNotNull(l.item) }
+
+    /** Version 1.5: a whole exercise ticked off at once. */
+    @Test fun tickingAnExerciseOff() { val s = plan().sessions[0]; val n = s.items.size; val t0 = 5_000_000L; var l = Live.begin(s, monday, t0); val set = SetDone(9, 14f)
+        l = l.tick(0, set, t0 + 1000); assertTrue(l.full(0)); assertEquals("on to the next", 1, l.at); assertEquals("no rest in between", 0L, l.restTo); assertEquals(s.items[0].sets, l.sets[0].size); assertTrue(l.sets[0].all { it.reps == 9 && it.kg == 14f })
+        // Ticking one further down leaves you where you are; a full one cannot be ticked twice.
+        val far = l.tick(n - 1, set, t0); assertEquals(1, far.at); assertTrue(far.full(n - 1)); assertEquals(far.done, far.tick(n - 1, set, t0).done)
+        assertEquals("taken back", 0, l.untick(0).sets[0].size); assertEquals("and open again", 0, far.untick(0).at)
+        // Sets done one by one survive a tick that is taken back, also after the app was closed in between.
+        var m = Live.begin(s, monday, t0); m = m.copy(sets = m.sets.mapIndexed { i, x -> if (i == 0) listOf(SetDone(10, 12f)) else x }); m = Live.read(m.tick(0, set, t0).write())!!; assertTrue(m.full(0)); m = m.untick(0); assertEquals(1, m.sets[0].size); assertEquals(12f, m.sets[0][0].kg, 0f)
+        val byHand = l.copy(sets = l.sets.mapIndexed { i, x -> if (i == 0) List(s.items[0].sets) { SetDone(8, 10f) } else x }); assertEquals("only the last set goes", s.items[0].sets - 1, byHand.untick(0).sets[0].size)
+        // Everything ticked within a minute after training: the plan's time counts, not the clock's.
+        var a = Live.begin(s, monday, t0); for (i in s.items.indices) a = a.tick(a.at, set, t0 + 20_000); assertTrue(a.over); assertEquals(s.mins(Aim.Muscle), a.mins(Aim.Muscle)); assertEquals("a real clock wins", 40, a.copy(last = t0 + 40 * 60_000).mins(Aim.Muscle))
+        assertEquals(s.sets, a.workout().sets); assertEquals(a.workout().write(), Workout.read(a.workout().write())!!.write())
+    }
+
+    /** Burned calories only raise the goal when asked for, and never when the goal has training in it already. */
+    @Test fun burnedCaloriesAreAChoice() { val p = Profile(); assertFalse("off unless asked for", p.addsBurned); assertTrue(p.copy(eatBurned = true, active = cvapps.startrack.data.Active.Light).addsBurned); assertFalse(p.copy(eatBurned = true, active = cvapps.startrack.data.Active.High).addsBurned)
+        assertEquals(p.copy(eatBurned = true), Port.profile(Port.profile(p.copy(eatBurned = true)))); assertEquals("a profile from an older version", false, Port.profile(Port.profile(p.copy(eatBurned = true)).also { it.remove("eat_burned") })!!.eatBurned) }
 }

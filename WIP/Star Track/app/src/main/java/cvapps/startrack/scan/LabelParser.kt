@@ -36,6 +36,13 @@ class Pass(val cands: List<Cand>, val basis: Basis, val sure100: Boolean, val se
            /** Where the table is, in the coordinates of the words given: left, top, right, bottom. */
            val area: FloatArray?, val labels: Int, val rda: Map<Nu, Float>, val angle: Float)
 
+/** A list of ingredients read off a pack. [hits] counts the words that belong in one, [items] the things listed, [area] is where it is in the picture and [h] how tall its letters are. */
+class Listed(val text: String, val hits: Int, val items: Int, val allergy: List<String>, val area: FloatArray, val h: Float) {
+    val score get() = hits * 2 + items
+    /** The list, with the pack's allergy note after it when that names something the list does not. */
+    fun whole(notes: List<String> = allergy): String { val had = Rater.allergens(text); val more = notes.filter { n -> Rater.allergens(n).any { it !in had } && n !in text }.distinct(); return if (more.isEmpty()) text else "$text\n\nAllergy note: ${more.joinToString(". ")}." }
+}
+
 object LabelParser {
     // ── words ──────────────────────────────────────────────────────────────────────────────────────────
     private val VOCAB = listOf(
@@ -215,10 +222,14 @@ object LabelParser {
     private fun top(nu: Nu) = when (nu) { Nu.KCAL -> 910f; Nu.TRANS -> 45f; Nu.CHOL -> 3200f; Nu.SODIUM -> 40000f; Nu.IRON, Nu.ZINC -> 200f; else -> if (nu.unit == "g") 100.5f else 9000f }
 
     // ── the parser ─────────────────────────────────────────────────────────────────────────────────────
-    fun parse(input: List<Word>): Pass? {
+    /** The words turned level, in lines, with the tilt of each part of the page. */
+    private class Level(val words: List<Word>, val lines: List<List<Word>>, val h: Float, val field: Field, val ang: Float, private val c: Float, private val s: Float) {
+        /** A box on the level page, as a box in the photo's own coordinates: left, top, right, bottom. */
+        fun back(a: FloatArray): FloatArray { val xs = ArrayList<Float>(); val ys = ArrayList<Float>(); for (x in listOf(a[0], a[2])) for (y in listOf(a[1], a[3])) { xs += x * c + y * s; ys += -x * s + y * c }; return floatArrayOf(xs.min(), ys.min(), xs.max(), ys.max()) }
+    }
+    /** Straightens the page. Lines with a [key] word on them get the bigger say in which way is up. */
+    private fun level(input: List<Word>, key: Regex): Level? {
         if (input.size < 4) return null
-        // 1. straighten. Lines with nutrient names on them get the bigger say in which way is up.
-        val key = Regex("energy|protein|carb|sugar|fat|sodium|cholest", RegexOption.IGNORE_CASE)
         val raw = input.groupBy { it.line }.values.map { l -> val a = l.minBy { it.x0 + it.y0 * 0f }; val b = l.maxBy { it.x1 }
             val first = l.first(); val last = l.last(); val ang = atan2(last.y1 - first.y0, last.x1 - first.x0); val len = hypot(last.x1 - first.x0, last.y1 - first.y0); Triple(ang, len * if (l.any { key.containsMatchIn(it.text) }) 4f else 1f, (a to b)) }
         val sorted = raw.sortedBy { it.first }; val half = sorted.sumOf { it.second.toDouble() } / 2; var acc = 0.0; var ang = 0f
@@ -231,6 +242,13 @@ object LabelParser {
         if (byLine.isEmpty()) return null
         val h = byLine.flatten().map { it.h }.sorted().let { it[it.size / 2] }.coerceAtLeast(1f)
         val field = Field(byLine.mapNotNull { l -> val a = l.first(); val b = l.last(); val len = b.x1 - a.x0; if (len < 3 * a.h) null else Ln((a.x0 + b.x1) / 2, (a.y0 + b.y1) / 2, len, ((b.y1 - a.y0) / len).coerceIn(-.5f, .5f)) }, h)
+        return Level(words, byLine, h, field, ang, c, s)
+    }
+    private val NUTRIENT = Regex("energy|protein|carb|sugar|fat|sodium|cholest", RegexOption.IGNORE_CASE)
+
+    fun parse(input: List<Word>): Pass? {
+        // 1. straighten
+        val page = level(input, NUTRIENT) ?: return null; val words = page.words; val byLine = page.lines; val h = page.h; val field = page.field
 
         // 2. items and nutrient names
         val lines = byLine.map { l -> val r = ArrayList<It>(); l.forEach { w -> r += lex(w) }; r }.filter { it.isNotEmpty() }
@@ -364,8 +382,8 @@ object LabelParser {
         }
         if (area == null && main.size >= 2) area = floatArrayOf(main.minOf { it.x0 } - 2 * h, main.minOf { it.y } - 6 * h, max(main.maxOf { it.x1 }, nums.maxOfOrNull { it.x1 } ?: 0f) + 4 * h, main.maxOf { it.y } + 3 * h)
         // back to the photo's own coordinates
-        val box = area?.let { a -> val xs = ArrayList<Float>(); val ys = ArrayList<Float>(); for (x in listOf(a[0], a[2])) for (y in listOf(a[1], a[3])) { xs += x * c + y * s; ys += -x * s + y * c }; floatArrayOf(xs.min(), ys.min(), xs.max(), ys.max()) }
-        return Pass(cands, basis, has100, serv?.first, serv?.second == true, pack, ingredients(byLine, field, h), allergy(byLine), all, box, main.map { it.nu }.distinct().size, rdaSeen, ang * 180 / PI.toFloat())
+        val box = area?.let { page.back(it) }
+        return Pass(cands, basis, has100, serv?.first, serv?.second == true, pack, ingredients(byLine, field, h), allergy(byLine), all, box, main.map { it.nu }.distinct().size, rdaSeen, page.ang * 180 / PI.toFloat())
     }
 
     fun tidy(v: Float) = if (v >= 100) Math.round(v).toFloat() else Math.round(v * 10) / 10f
@@ -402,5 +420,51 @@ object LabelParser {
             val t = r.joinToString(" ") { it.text }; if (STOP.containsMatchIn(t)) break
             out.append(' ').append(t); y = a.y0; x1 = max(x1, r.last().x1); if (out.length > 1400) break }
         return out.toString().replace(Regex("""^\W*\w+\s*[:;.\-]*\s*"""), "").trim().takeIf { it.length > 12 }
+    }
+
+    // ── a list of ingredients on its own ───────────────────────────────────────────────────────────────
+    private val FOODY = Regex("""\b(oil|salt|sugars?|flours?|wheat|maida|atta|besan|suji|milk|powders?|solids|spices?|condiments?|masala|starch|water|emulsifiers?|acidity|acid|regulators?|flavou?rs?|flavou?ring|colou?rs?|preservatives?|antioxidants?|raising|leavening|agents?|stabili[sz]ers?|thickeners?|humectants?|improvers?|sweeteners?|enhancers?|ins|permitted|extracts?|syrup|gram|dal|rice|corn|maize|oats?|onion|garlic|ginger|chill?i|turmeric|coriander|cumin|pepper|cocoa|butter|ghee|cream|cheese|whey|yeast|egg|soya?|gluten|peanuts?|groundnut|cashews?|almonds?|raisins|sesame|mustard|tomato|potato|lentils?|pulses|juice|pulp|concentrate|puree|iodi[sz]ed|edible|vegetable|refined|palm|palmolein|sunflower|cottonseed|coconut|protein|vitamins?|minerals?|lecithin|citric|sodium|potassium|calcium|carbonate|bicarbonate|invert|glucose|dextrose|maltodextrin|fructose|natural|identical|artificial|substances|carbonated|caffeine|gum)\b""", RegexOption.IGNORE_CASE)
+    /** A line of the nutrition table, or what follows a list on the pack: a nutrient's name, or mostly numbers. Lists have commas and brackets. */
+    private val ROW = Regex("""^\W*(total|energy|protein|carbohydrate|saturated|trans|cholesterol|dietary|sodium|of which|added sugar|per \d|serving|approx|proprietary)""", RegexOption.IGNORE_CASE)
+    private fun tableRow(t: String) = t.none { it in ",()[]" } && (ROW.containsMatchIn(t) || t.count { it.isDigit() } >= t.count { it.isLetter() })
+    private fun heading(w: Word): Boolean { val t = w.text.lowercase().filter { it.isLetter() }; return t.length in 9..14 && distance(t.take(11), "ingredients", 3) <= 3 }
+
+    /**
+     * Finds the list of ingredients, with or without its heading in view: the paragraph with the most words that belong in one.
+     * The table next to it, addresses and cooking steps are paragraphs of their own and score lower.
+     */
+    fun list(input: List<Word>): Listed? {
+        val page = level(input, Regex("ingred|contain|,", RegexOption.IGNORE_CASE)) ?: return null; val h = page.h
+        val all = page.lines.sortedBy { it[0].y0 }; val head = all.firstOrNull { l -> l.take(3).any(::heading) }; val used = HashSet<List<Word>>(); val paras = ArrayList<List<List<Word>>>()
+        fun low(l: List<Word>) = l.map { it.h }.average().toFloat()
+        // paragraphs: each line under the one before it, sharing most of its width, and about as tall
+        for (first in listOfNotNull(head) + all) { if (!used.add(first)) continue; val p = arrayListOf(first); var x0 = first[0].x0; var x1 = first.last().x1
+            while (true) { val last = p.last(); val lh = low(last)
+                val nx = all.filter { l -> l !in used && l[0].y0 > last[0].y0 && !l.take(3).any(::heading) }.mapNotNull { l -> val gap = l[0].y0 - page.field.follow(last[0].x0, last[0].y0, l[0].x0); val both = min(x1, l.last().x1) - max(x0, l[0].x0); val lt = low(l)
+                    if (gap in .5f * lh..2.4f * lh && both > .6f * min(x1 - x0, l.last().x1 - l[0].x0) && lt in lh * .62f..lh * 1.6f && l[0].x0 > x0 - 4 * h) l to gap else null }.minByOrNull { it.second }?.first ?: break
+                val words = nx.joinToString(" ") { it.text }; if (STOP.containsMatchIn(words) || tableRow(words)) break
+                used += nx; p += nx; x0 = min(x0, nx[0].x0); x1 = max(x1, nx.last().x1); if (p.size > 40) break }
+            paras += p }
+        fun text(p: List<List<Word>>) = tidyList(p.joinToString(" ") { l -> l.joinToString(" ") { it.text } })
+        fun count(t: String) = FOODY.findAll(t).map { it.value.lowercase() }.toSet().size
+        // A heading that stands alone belongs to what is right under it or beside it.
+        fun near(p: List<List<Word>>): Boolean { val a = head ?: return false; if (p[0] === a) return true; val f = p[0][0]; return f.y0 - a[0].y0 in -1.2f * h..3.5f * h && f.x0 > a[0].x0 - 4 * h && f.x0 < a.last().x1 + 8 * h }
+        val (best, t) = paras.map { it to text(it) }.filter { it.second.length > 12 }.maxByOrNull { (p, t) -> count(t) * 2 + t.count { it == ',' } + if (near(p)) 6 else 0 } ?: return null
+        val hits = count(t); val items = parts(t); if (hits < 2 || items < 2 && hits < 3 || !near(best) && (hits < 4 || items < 3)) return null
+        val w = best.flatten(); val lh = w.map { it.h }.sorted().let { it[it.size / 2] }
+        return Listed(t, hits, items, allergy(page.lines), page.back(floatArrayOf(w.minOf { it.x0 } - 2 * lh, w.minOf { min(it.y0, it.y1) } - 2 * lh, w.maxOf { it.x1 } + 2 * lh, w.maxOf { max(it.y0, it.y1) } + 2.5f * lh)), lh)
+    }
+    /** Things listed, not counting what is inside brackets. */
+    private fun parts(t: String): Int { var deep = 0; var n = 1; for (ch in t) when (ch) { '(', '[' -> deep++; ')', ']' -> deep = max(0, deep - 1); ',', ';' -> if (deep == 0) n++ }; return max(n, t.count { it == ',' } * 2 / 3 + 1) }
+
+    /** Undoes what line breaks and the reader do to a list: words cut in two, and letters read inside additive numbers. */
+    fun tidyList(t0: String): String {
+        var t = t0.replace(Regex("""\s+"""), " ").trim()
+        Regex("""^(?:\S+\s+){0,2}?\W*(\p{L}{9,14})\W*(?=\s|$)""").find(t)?.let { m -> if (distance(m.groupValues[1].lowercase().take(11), "ingredients", 3) <= 3) t = t.substring(m.range.last + 1).trim() }
+        t = t.replace(Regex("""(\p{L}{3,})- (?!and\b|or\b)(\p{Ll}{2,})"""), "$1$2")
+        t = t.replace(Regex("""(?<![\p{L}\d])(E|INS)?[0-9OoIlS]{3,4}(?=[\s),;.(\]&]|$)""")) { m -> val pre = m.groupValues[1]; val x = m.value.drop(pre.length); if (x.count { it.isDigit() } < 2) m.value else pre + x.map { when (it) { 'O', 'o' -> '0'; 'I', 'l' -> '1'; 'S' -> '5'; else -> it } }.joinToString("") }
+        // "INS 322(i)" comes back as "lNS 3220)": no additive from 200 up has four digits.
+        t = t.replace(Regex("""(?<![\p{L}\d])[Il1|]?NS ?(?=\d{3})"""), "INS ").replace(Regex("""(?<=INS |\bE)([2-9]\d\d)0\)"""), "$1(i)").replace(Regex("""\blodi(?=[sz]ed)"""), "Iodi").replace(".,", ",")
+        return t.replace(Regex("""\s+([,;.)\]])"""), "$1").trim(' ', ':', '-', ';', ',').take(1600)
     }
 }

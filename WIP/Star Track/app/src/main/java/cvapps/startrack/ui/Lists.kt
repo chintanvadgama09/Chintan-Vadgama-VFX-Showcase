@@ -78,13 +78,12 @@ fun Diary() {
     LazyColumn(Modifier.fillMaxSize(), tabList(Tab.Diary), pagePad(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item("title") { Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { T(dayName(d), 28, 750, m = Modifier.weight(1f), lines = 1); if (d != Hub.now) SoftBtn("Today") { Hub.day = Hub.now }; IcoBtn("trends", "Trends") { Nav.open(Page.Trends) } } }
         item("week") { WeekStrip() }
-        item("totals") { Card(Modifier.padding(horizontal = 16.dp).reveal("totals"), onClick = { Nav.open(Page.AllNutrients) }) {
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Amount(f0(rolling(n[Nu.KCAL])), "/ ${f0(Hub.goal(d))} kcal", 30, 750); Row(verticalAlignment = Alignment.CenterVertically) { T("All nutrients", 13, 600, p.ink2); Ico("next", 16.dp, p.ink3) } }
-            Spacer(Modifier.height(16.dp))
-            listOf(Nu.PROTEIN, Nu.CARB, Nu.FAT, Nu.SAT, Nu.SUGAR, Nu.ADDED, Nu.SODIUM, Nu.FIBRE).chunked(2).forEach { r -> Row(Modifier.padding(bottom = 14.dp), Arrangement.spacedBy(20.dp)) { r.forEach { u -> val g = Hub.plan.of(u); Column(Modifier.weight(1f)) {
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { T(u.label, 13, 450, p.ink2, lines = 1); T("${amt(n[u], u)} ${u.unit}", 13, 650, if (u.cap && n[u] > g) p.warnText else p.ink, lines = 1) }; Meter(n[u] / g, p.nu(u), Modifier.padding(top = 6.dp), u.cap, 6.dp) } } } }
-        } }
-        if (all.isEmpty()) item("empty") { val y = Hub.entries(d - 1); Card(Modifier.padding(horizontal = 16.dp)) { Empty("diary", "Nothing logged", if (y.isEmpty()) "Add a meal below, or scan a pack." else "Same as the day before? Copy it over and adjust.", action = if (y.isEmpty()) null else "Copy ${y.size} items from the day before") { Hub.copy(d - 1, d); Say.it("Copied ${y.size} items") } } }
+        item("search") { val a = rememberAnchor(); Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().anchor(a).tap("Search all foods") { Nav.open(Page.Foods, a.rect, 24.dp, p.card) }.clip(CircleShape).background(p.card).height(52.dp).padding(horizontal = 18.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Ico("search", 20.dp, p.ink2); T("Search ${f0((Hub.catalog + Hub.mine.size).toFloat())} foods", 16, 400, p.ink3, Modifier.weight(1f), lines = 1); Ico("foods", 20.dp, p.ink2) } }
+        item("totals") { val g = Hub.goal(d); Card(Modifier.padding(horizontal = 16.dp).reveal("totals"), onClick = { Nav.open(Page.AllNutrients) }) {
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Amount(f0(rolling(n[Nu.KCAL])), "/ ${f0(g)} kcal", 28, 750); Row(verticalAlignment = Alignment.CenterVertically) { T("All nutrients", 13, 600, p.ink2); Ico("next", 16.dp, p.ink3) } }
+            Meter(if (g > 0) n[Nu.KCAL] / g else 0f, p.accent, Modifier.padding(top = 10.dp), true)
+            T("Keep these low", 13, 600, p.ink2, Modifier.padding(top = 18.dp, bottom = 10.dp)); Limits(n) } }
+        if (all.isEmpty()) { val y = Hub.entries(d - 1); if (y.isNotEmpty()) item("copy") { SoftBtn("Copy ${y.size} ${if (y.size == 1) "item" else "items"} from the day before", Modifier.padding(horizontal = 16.dp).fillMaxWidth(), "diary", tall = true) { Hub.copy(d - 1, d); Say.it("Copied ${y.size} ${if (y.size == 1) "item" else "items"}") } } }
         Meal.entries.forEach { ml -> val e = all.filter { it.meal == ml }
             item("h$ml") { val a = rememberAnchor(); Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) { Ico(ml.icon, 20.dp, p.ink2); T(ml.label, 18, 650, m = Modifier.padding(start = 10.dp).weight(1f)); if (e.isNotEmpty()) Amount(f0(e.fold(0f) { s, x -> s + x.n[Nu.KCAL] }), "kcal", 15, 600, m = Modifier.padding(end = 12.dp)); if (e.size > 1) IcoBtn("keep", "Save ${ml.label} as a meal", Modifier.padding(end = 8.dp), size = 38.dp, ink = p.ink2) { Nav.open(Page.Keep(e, ml)) }; Box(Modifier.anchor(a)) { IcoBtn("plus", "Add to ${ml.label}", size = 38.dp) { Nav.open(Page.Add(ml, d), a.rect, 19.dp, p.card) } } } }
             items(e, { "e${it.id}" }) { x -> EntryRow(x, Modifier.animateItem()) }
@@ -123,17 +122,20 @@ fun FoodRow(f: Food, m: Modifier = Modifier, amount: Float = f.grams, onAdd: (()
 @Composable
 private fun rememberHits(q: String, cat: String?) = produceState<List<Food>?>(null, q, cat, Hub.mine, Hub.catalog, Hub.profile.diet) { if (q.isBlank() && cat == null) { value = null; return@produceState }; if (q.isNotBlank()) delay(70); val mine = Hub.mine; val diet = Hub.profile.diet; value = withContext(Dispatchers.Default) { Catalog.search(q, cat, mine, diet = diet) } }
 
+/** Every food there is, and your own database. */
 @Composable
-fun Foods() {
-    val p = pal; var q by remember { mutableStateOf("") }; var cat by remember { mutableStateOf<String?>(null) }; val hits by rememberHits(q, cat); val st = tabList(Tab.Foods); val buzz = rememberBuzz()
+fun FoodsPage() {
+    val p = pal; val close = LocalClose.current; var q by remember { mutableStateOf("") }; var cat by remember { mutableStateOf<String?>(null) }; val hits by rememberHits(q, cat); val st = rememberLazyListState(); val buzz = rememberBuzz()
     LaunchedEffect(q, cat) { if (hits != null) st.scrollToItem(0) }
-    LazyColumn(Modifier.fillMaxSize(), st, pagePad()) {
-        item("title") { Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { T("Foods", 28, 750); T("${f0((Hub.catalog + Hub.mine.size).toFloat())} foods", 13, 500, p.ink2) } }
-        item("search") { Field(q, { q = it }, "Search dal, thepla, Kurkure\u2026", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), icon = "search", fill = p.card, action = ImeAction.Search) }
+    Column(Modifier.fillMaxSize().background(p.bg).statusBarsPadding().imeNav()) {
+      Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { IcoBtn("back", "Back", onClick = close); T("Foods", 20, 700, m = Modifier.weight(1f)) }
+      Field(q, { q = it }, "Search dal, thepla, Kurkure\u2026", Modifier.padding(horizontal = 16.dp, vertical = 4.dp), icon = "search", fill = p.card, action = ImeAction.Search)
+      LazyColumn(Modifier.weight(1f).fillMaxWidth(), st, PaddingValues(top = 8.dp, bottom = 20.dp)) {
         if (q.isBlank()) item("mine") { MyDatabase(Modifier.reveal("mine")) }
         item("cats") { CatRow(cat) { cat = it } }
         fun where() = Meal.now().label.lowercase() + if (Hub.day != Hub.now) ", ${dayIn(Hub.day)}" else ""
         foodList(q, cat, hits, { f -> Nav.open(Page.Eat(f)) }, { c, open -> if (open) Nav.open(Page.Saved(c, Meal.now(), Hub.day)) else { buzz.confirm(); Hub.log(c, Meal.now()); Say.it("${c.name} added to ${where()}") } }) { f, a -> buzz.confirm(); Hub.add(f, a, Meal.now()); Say.it("${f.name} added to ${where()}") }
+      }
     }
 }
 @Composable private fun CatRow(cat: String?, pick: (String?) -> Unit) = LazyRow(Modifier.padding(vertical = 10.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(Catalog.cats) { c -> Chip(c, cat == c) { pick(if (cat == c) null else c) } } }
@@ -224,8 +226,3 @@ private fun Trends() {
 }
 private fun Int.dateLetter() = "MTWTFSS"[date().dayOfWeek.value - 1].toString()
 private fun Int.short() = date().format(DM)
-
-@Composable
-fun RankCard(m: Modifier) { val p = pal; val g = Hub.game()
-    Card(m.fillMaxWidth(), onClick = { Nav.open(Page.Badges) }) { Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) { Ring(g.into.toFloat() / g.span.coerceAtLeast(1), 54.dp, p.accent, thick = 4.dp) { Spacer(Modifier.size(30.dp).drawBehind { starShape(if (p.dark) p.accent else p.ink, center, size.minDimension * 1.25f) }) }
-        Column(Modifier.weight(1f)) { T("Level ${g.level} \u00b7 ${levelName(g.level)}", 18, 700); T("${f0((g.span - g.into).toFloat())} XP to level ${g.level + 1} \u00b7 ${g.badgesGot} badges \u00b7 ${Hub.daysLogged()} days logged", 13, 400, p.ink2) }; Ico("next", 18.dp, p.ink3) } } }

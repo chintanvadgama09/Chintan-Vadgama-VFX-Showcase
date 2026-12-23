@@ -368,8 +368,8 @@ object Maker {
     fun again(p: Routine, s: Session, seed: Long): Session { val used = HashMap<String, Int>(); p.sessions.forEach { x -> x.items.forEach { used.merge(it.ex, if (x.id == s.id) 2 else 1, Int::plus) } }; return session(s.id, s.name, s.kind, p.aim, p.level, p.mins, p.gear, used, Random(seed)) }
 }
 
-/** One set as it was done. [reps] is seconds or minutes for exercises that are held or timed. */
-@Immutable class SetDone(val reps: Int, val kg: Float)
+/** One set as it was done. [reps] is seconds or minutes for exercises that are held or timed. [ticked] sets came from ticking off the whole exercise, so unticking takes back just those. */
+@Immutable class SetDone(val reps: Int, val kg: Float, val ticked: Boolean = false)
 /** A finished workout, kept with its activity in the diary. */
 @Immutable
 class Workout(val session: String, val done: List<Pair<String, List<SetDone>>>) {
@@ -378,8 +378,8 @@ class Workout(val session: String, val done: List<Pair<String, List<SetDone>>>) 
     val volume get() = done.sumOf { (id, l) -> val two = Moves.of(id)?.sides == true; l.sumOf { (it.kg * it.reps * if (two) 2 else 1).toDouble() } }.toFloat()
     fun write(): String = JSONObject().put("s", session).put("l", JSONArray(done.map { (id, l) -> JSONObject().put("e", id).put("s", sets(l)) })).toString()
     companion object {
-        fun sets(l: List<SetDone>) = JSONArray(l.map { JSONArray().put(it.reps).put((it.kg * 100).roundToInt() / 100.0) })
-        fun sets(a: JSONArray) = (0 until a.length()).map { i -> a.getJSONArray(i).let { SetDone(it.getInt(0), it.getDouble(1).toFloat()) } }
+        fun sets(l: List<SetDone>) = JSONArray(l.map { s -> JSONArray().put(s.reps).put((s.kg * 100).roundToInt() / 100.0).also { if (s.ticked) it.put(1) } })
+        fun sets(a: JSONArray) = (0 until a.length()).map { i -> a.getJSONArray(i).let { SetDone(it.getInt(0), it.getDouble(1).toFloat(), it.optInt(2) == 1) } }
         fun read(s: String): Workout? = if (s.isEmpty()) null else runCatching { val o = JSONObject(s); val l = o.getJSONArray("l"); Workout(o.optString("s"), (0 until l.length()).map { i -> l.getJSONObject(i).let { it.getString("e") to sets(it.getJSONArray("s")) } }) }.getOrNull()
     }
 }
@@ -421,8 +421,14 @@ class Live(val session: Session, val day: Int, val start: Long, val last: Long, 
     val over get() = session.items.indices.all { full(it) }
     /** The next exercise with sets left, looking forward first and then back at what was passed over. */
     fun next(): Int { val n = session.items.size; return (1..n).map { (at + it) % n }.firstOrNull { !full(it) } ?: at }
-    /** Minutes from the start to the last set. Forgetting to press Finish does not count as training. */
-    fun mins() = ((last - start) / 60_000f).roundToInt().coerceIn(1, 240)
+    /** Ticks off exercise [i]: the sets still open are done as [s]. If it was the one going on, it is on to the next, without a rest. */
+    fun tick(i: Int, s: SetDone, now: Long): Live { val open = session.items[i].sets - sets[i].size; if (open <= 0) return this
+        val y = copy(sets = sets.mapIndexed { k, x -> if (k == i) x + List(open) { SetDone(s.reps, s.kg, true) } else x }, last = now, restTo = 0, rest = 0); return if (i == at) y.copy(at = y.next()) else y }
+    /** Takes the tick back, or the last set when every set was done one by one. */
+    fun untick(i: Int) = copy(sets = sets.mapIndexed { k, x -> if (k != i) x else x.dropLastWhile { it.ticked }.let { if (it.size == x.size) x.dropLast(1) else it } }, at = i, restTo = 0, rest = 0)
+    /** Minutes from the start to the last set. Forgetting to press Finish does not count as training. When exercises were ticked off after the fact the clock knows nothing, and the plan's own time is the better guess. */
+    fun mins(aim: Aim): Int { val clock = ((last - start) / 60_000f).roundToInt().coerceIn(1, 240); if (sets.none { l -> l.any { it.ticked } }) return clock
+        val plan = (session.mins(aim) * done / of.coerceAtLeast(1).toFloat()).roundToInt(); return if (clock * 3 < plan) plan.coerceIn(1, 240) else clock }
     fun workout() = Workout(session.id, session.items.mapIndexed { i, x -> x.ex to sets[i] }.filter { it.second.isNotEmpty() })
     fun write(): String = JSONObject().put("s", Routine.json(session)).put("d", day).put("b", start).put("l", last).put("a", at).put("r", restTo).put("w", rest).put("x", JSONArray(sets.map { Workout.sets(it) })).toString()
     companion object {

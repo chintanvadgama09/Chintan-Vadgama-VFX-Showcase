@@ -27,8 +27,8 @@ object Port {
         return o.toString(1)
     }
 
-    fun profile(p: Profile): JSONObject = JSONObject().put("name", p.name).put("male", p.male).put("born", p.born).put("cm", p.cm.toDouble()).put("goal", p.goal.name).put("active", p.active.name).put("target", p.target.toDouble()).put("kcal", p.kcal).put("avoid", JSONArray(p.avoid.toList())).put("diet", p.diet.name)
-    fun profile(p: JSONObject): Profile? = runCatching { Profile(p.optString("name"), p.optBoolean("male", true), p.optInt("born", 1998), p.optDouble("cm", 170.0).toFloat(), Goal.valueOf(p.optString("goal", "Keep")), Active.valueOf(p.optString("active", "Light")), p.optDouble("target", 0.0).toFloat(), p.optInt("kcal"), strings(p.optJSONArray("avoid")), Diet.valueOf(p.optString("diet", "All"))) }.getOrNull()
+    fun profile(p: Profile): JSONObject = JSONObject().put("name", p.name).put("male", p.male).put("born", p.born).put("cm", p.cm.toDouble()).put("goal", p.goal.name).put("active", p.active.name).put("target", p.target.toDouble()).put("kcal", p.kcal).put("avoid", JSONArray(p.avoid.toList())).put("diet", p.diet.name).put("eat_burned", p.eatBurned)
+    fun profile(p: JSONObject): Profile? = runCatching { Profile(p.optString("name"), p.optBoolean("male", true), p.optInt("born", 1998), p.optDouble("cm", 170.0).toFloat(), Goal.valueOf(p.optString("goal", "Keep")), Active.valueOf(p.optString("active", "Light")), p.optDouble("target", 0.0).toFloat(), p.optInt("kcal"), strings(p.optJSONArray("avoid")), Diet.valueOf(p.optString("diet", "All")), eatBurned = p.optBoolean("eat_burned")) }.getOrNull()
     fun strings(a: JSONArray?): Set<String> = if (a == null) emptySet() else (0 until a.length()).map { a.getString(it) }.toSet()
 
     fun csv(mine: List<Food>): String { val q = { s: String -> "\"" + s.replace("\"", "\"\"") + "\"" }

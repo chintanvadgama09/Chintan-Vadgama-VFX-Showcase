@@ -85,7 +85,7 @@ import cvapps.startrack.data.Food
 import cvapps.startrack.data.Meal
 import cvapps.startrack.data.Nu
 
-enum class Tab(val label: String, val icon: String) { Home("Home", "home"), Diary("Diary", "diary"), Goals("Goals", "goals"), Foods("Foods", "foods") }
+enum class Tab(val label: String, val icon: String) { Home("Home", "home"), Diary("Diary", "diary"), Train("Workouts", "dumbbell"), Goals("Goals", "goals") }
 
 sealed interface Page { val full: Boolean get() = false
     data object Scan : Page { override val full get() = true }
@@ -110,11 +110,14 @@ sealed interface Page { val full: Boolean get() = false
     /** Typing in how far a goal got today. */
     class Tally(val habit: cvapps.startrack.data.Habit, val day: Int) : Page
     data object Badges : Page
-    /** The workout section, making the plan, one of its sessions, and the workout going on. */
-    data object Gym : Page { override val full get() = true }
+    /** All foods to search through, and your own database. */
+    data object Foods : Page { override val full get() = true }
+    /** The camera, for a list of ingredients only. */
+    class Ingredients(val then: (String) -> Unit) : Page { override val full get() = true }
+    /** Making the workout plan, one of its sessions, and the workout going on, or [end]ing it. */
     data object GymSetup : Page { override val full get() = true }
     class Day(val id: String) : Page { override val full get() = true }
-    data object Player : Page { override val full get() = true }
+    class Player(val end: Boolean = false) : Page { override val full get() = true }
     class Skip(val day: Int) : Page
     class Exercise(val id: String) : Page
     class Pick(val title: String, val part: cvapps.startrack.data.Part?, val not: Set<String>, val then: (cvapps.startrack.data.Ex) -> Unit) : Page { override val full get() = true }

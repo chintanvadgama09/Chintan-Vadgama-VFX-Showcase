@@ -71,30 +71,27 @@ import cvapps.startrack.data.date
 fun levelName(l: Int) = when { l < 5 -> "Cadet"; l < 10 -> "Ensign"; l < 15 -> "Lieutenant"; l < 25 -> "Commander"; l < 40 -> "Captain"; l < 60 -> "Commodore"; else -> "Admiral" }
 
 // ── the tab ───────────────────────────────────────────────────────────────────────────────────────────
+/** What you do for yourself on one side, what you do with friends on the other. */
 @Composable
 fun Goals() {
-    val p = pal; val d = Hub.day; val g = Hub.game()
+    val d = Hub.day; val g = Hub.game(); val pad = Modifier.padding(horizontal = 16.dp); val news = Comps.invites().size + Friends.asks.size + Friends.cheers.size; var side by remember { mutableStateOf(0) }
+    LaunchedEffect(news > 0) { if (news > 0) side = 1 }
     LazyColumn(Modifier.fillMaxSize(), tabList(Tab.Goals), pagePad(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item("title") { Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { T("Goals", 28, 750, m = Modifier.weight(1f), lines = 1); if (d != Hub.now) SoftBtn("Today") { Hub.day = Hub.now }; IcoBtn("medal", "Badges") { Nav.open(Page.Badges) } } }
-        item("week") { WeekStrip() }
-        item("level") { LevelCard(g, d, Modifier.padding(horizontal = 16.dp).reveal("level", 0)) }
-        item("gym") { GymCard(Modifier.padding(horizontal = 16.dp).fillMaxWidth().reveal("gym", 1)) }
-        item("plan") { PlanCard(d, Modifier.padding(horizontal = 16.dp).reveal("plan", 1)) }
-        item("quests") { QuestsCard(g, d, Modifier.padding(horizontal = 16.dp).reveal("quests", 2)) }
-        if (Hub.habits.any { it.steps }) item("steps") { StepsCard(d, Modifier.padding(horizontal = 16.dp).reveal("steps", 3)) }
-        item("comps") { CompsCard(Modifier.padding(horizontal = 16.dp).reveal("comps", 4)) }
-        item("badges") { BadgesCard(g, Modifier.padding(horizontal = 16.dp).reveal("badges", 5)) }
+        item("title") { Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { T("Goals", 28, 750, m = Modifier.weight(1f), lines = 1); if (d != Hub.now && side == 0) SoftBtn("Today") { Hub.day = Hub.now }; IcoBtn("medal", "Badges") { Nav.open(Page.Badges) } } }
+        item("side") { Seg(listOf("You", if (news > 0) "Friends \u00b7 $news new" else "Friends"), side, pad.fillMaxWidth(), pal.card) { side = it } }
+        if (side == 0) {
+            item("week") { WeekStrip() }
+            item("level") { LevelCard(g, d, pad.reveal("level", 0)) }
+            item("plan") { PlanCard(d, pad.reveal("plan", 1)) }
+            item("quests") { QuestsCard(g, d, pad.reveal("quests", 2)) }
+            item("stars") { StarsCard(pad.reveal("stars", 3)) }
+            if (Hub.habits.any { it.steps }) item("steps") { StepsCard(d, pad.reveal("steps", 4)) }
+        } else {
+            item("friends") { FriendsCard(pad.fillMaxWidth()) }
+            item("comps") { CompsCard(pad) }
+        }
     }
 }
-
-/** Home's way into the Goals tab: level, today's plan and quests, and any challenge waiting. */
-@Composable
-fun GoalsCard(m: Modifier) { val p = pal; val g = Hub.game(); val now = Hub.now; val day = g.days[now]; val plan = Hub.planned(now); val done = plan.count { it.done(Hub.value(now, it)) }; val q = day?.done?.count { it } ?: 0; val inv = Comps.invites()
-    Card(m, PaddingValues(16.dp), onClick = { Nav.go(Tab.Goals) }) { Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Ring(g.into.toFloat() / g.span.coerceAtLeast(1), 46.dp, p.accent, thick = 4.dp) { T("${g.level}", 16, 800, lines = 1) }
-        Column(Modifier.weight(1f)) { T(if (inv.isNotEmpty()) "${inv[0].nameOf[inv[0].owner] ?: "A friend"} challenged you" else "Level ${g.level} \u00b7 ${levelName(g.level)}", 16, 600, lines = 1)
-            T(listOfNotNull(if (plan.isNotEmpty()) "Plan $done of ${plan.size}" else "Plan your day", "quests $q of 3", if (g.shields > 0) "${g.shields} ${if (g.shields == 1) "shield" else "shields"}" else null).joinToString(" \u00b7 "), 13, 400, p.ink2, lines = 1) }
-        if (inv.isNotEmpty()) Box(Modifier.size(22.dp).background(p.accent, CircleShape), Alignment.Center) { T("${inv.size}", 12, 750, p.accentInk, lines = 1) } else Ico("next", 18.dp, p.ink3) } } }
 
 @Composable
 private fun Pill(icon: String, text: String, c: Color, m: Modifier = Modifier) = Row(m.clip(CircleShape).background(pal.sunk).padding(horizontal = 10.dp).height(30.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { Ico(icon, 15.dp, c, w = 2.2f); T(text, 13, 650, lines = 1) }
@@ -268,12 +265,6 @@ fun PlanTrend(days: Int, m: Modifier) { val p = pal; val now = Hub.now; if (Hub.
         each.forEach { (h, done, of) -> Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Ico(h.icon, 18.dp, p.ink2); T(h.name, 14, 550, m = Modifier.weight(1f), lines = 1); T(if (of == 0) "not planned" else "$done of $of days", 13, 600, p.ink2, lines = 1) } } } }
 
 // ── badges ────────────────────────────────────────────────────────────────────────────────────────────
-@Composable
-private fun BadgesCard(g: Game.Status, m: Modifier) { val p = pal; val next = remember(g) { g.badges.filter { !it.got }.sortedByDescending { it.part }.take(3) }; val got = g.badges.filter { it.got }
-    Card(m, onClick = { Nav.open(Page.Badges) }) {
-        Title("Badges") { T("${got.size} of ${g.badges.size}", 13, 600, p.ink2); Ico("next", 16.dp, p.ink3, Modifier.padding(start = 4.dp)) }
-        Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(10.dp)) { (got.takeLast(1) + next).take(4).forEach { b -> Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { Medal(b, 54.dp); T(b.title, 12, 600, m = Modifier.padding(top = 6.dp), align = TextAlign.Center, lines = 2) } } } } }
-
 /** A badge: coloured once earned; until then grey, with a ring that fills as you get closer. */
 @Composable
 fun Medal(b: Game.Badge, size: Dp, m: Modifier = Modifier) { val p = pal; val part by animateFloatAsState(if (LocalActive.current.value) b.part else 0f, tween(800, easing = EaseOdo), label = "badge")

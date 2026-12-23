@@ -154,7 +154,7 @@ fun MoveSheet() {
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.SpaceBetween, Alignment.Bottom) { Amount(f0(mins), "min", 40, 750); Amount("$kcal", "kcal", 24, 700, p.ink) }
         Dial(30f, 5f, 240f, 5f, 6) { mins = it }
         Btn("Log ${MOVES[at].first.lowercase()}", Modifier.fillMaxWidth().padding(top = 14.dp)) { buzz.confirm(); Hub.put(Move(0, d, MOVES[at].first, mins.roundToInt(), kcal)) }
-        T(if (Hub.counted) "Your profile says you train often, so your calorie goal already includes it. This is kept for the record." else "Estimated from your weight, on top of what you burn at rest. It is added to today's calorie goal.", 13, 400, p.ink2, Modifier.padding(top = 12.dp))
+        T("Estimated from your weight, on top of what you burn at rest. " + if (Hub.addsBurned) "It is added to the day's calorie goal." else "Your calorie goal stays the same.", 13, 400, p.ink2, Modifier.padding(top = 12.dp))
         (Hub.moves[d] ?: emptyList()).forEach { m -> Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Ico("run", 20.dp, p.ink2); T("${m.name}, ${m.mins} min", 15, 600, m = Modifier.weight(1f)); T("${m.kcal} kcal", 14, 600, p.ink2); IcoBtn("trash", "Delete", size = 38.dp, fill = p.sunk, ink = p.ink2) { cvapps.startrack.data.Train.remove(m) { t, undo -> Say.it(t, "Undo", undo) } } } }
     } }
 }

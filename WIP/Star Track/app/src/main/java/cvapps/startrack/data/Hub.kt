@@ -29,7 +29,12 @@ enum class Active(val label: String, val sub: String, val k: Float) { Low("Mostl
 enum class Diet(val label: String) { Veg("Veg"), Egg("Veg + egg"), All("Everything") }
 
 @Immutable
-data class Profile(val name: String = "", val male: Boolean = true, val born: Int = 1998, val cm: Float = 170f, val goal: Goal = Goal.Keep, val active: Active = Active.Light, val target: Float = 0f, val kcal: Int = 0, val avoid: Set<String> = emptySet(), val diet: Diet = Diet.All, val setUp: Boolean = false) {
+data class Profile(val name: String = "", val male: Boolean = true, val born: Int = 1998, val cm: Float = 170f, val goal: Goal = Goal.Keep, val active: Active = Active.Light, val target: Float = 0f, val kcal: Int = 0, val avoid: Set<String> = emptySet(), val diet: Diet = Diet.All, val setUp: Boolean = false,
+                   /** Calories burned can be eaten on top of the goal. Off, the goal stays the same whatever you burn. */
+                   val eatBurned: Boolean = false) {
+    /** For active people the goal already has their training in it, so burning more never raises it twice. */
+    val counted get() = active == Active.Mid || active == Active.High
+    val addsBurned get() = eatBurned && !counted
     /** The allergens picked by hand, plus what the diet rules out. */
     val warnAbout: Set<String> get() = avoid + when (diet) { Diet.Veg -> setOf("egg", "fish", "meat", "gelatin"); Diet.Egg -> setOf("fish", "meat", "gelatin"); Diet.All -> emptySet() }
 }
@@ -130,7 +135,7 @@ object Hub {
         theme = sp.getInt("theme", 0); haptics = sp.getBoolean("haptics", true); saved = sp.getLong("saved", 0); stars = sp.getStringSet("stars", emptySet())!!.toSet(); accent = sp.getInt("accent", 0); combos = Wire.combos(sp.getString("combos", null))
         habits = Habit.read(sp.getString("habits", null)); autoSteps = sp.getBoolean("steps.auto", false); wins = sp.getStringSet("wins", emptySet())!!.toSet(); Train.load(sp.getString("gym", null), sp.getString("gym.live", null))
         weighIn = readAlarm("weigh", Alarm(false, 450)); logUp = readAlarm("log", Alarm(false, 1230)); drink = readAlarm("drink", Alarm(false, 120)); trainUp = readAlarm("gym", Alarm(false, 1080))
-        profile = Profile(sp.getString("name", "")!!, sp.getBoolean("male", true), sp.getInt("born", 1998), sp.getFloat("cm", 170f), Goal.entries[sp.getInt("goal", 1).coerceIn(0, 2)], Active.entries[sp.getInt("active", 1).coerceIn(0, 3)], sp.getFloat("target", 0f), sp.getInt("kcal", 0), sp.getStringSet("avoid", emptySet())!!.toSet(), Diet.entries[sp.getInt("diet", 2).coerceIn(0, 2)], sp.getBoolean("setup", false))
+        profile = Profile(sp.getString("name", "")!!, sp.getBoolean("male", true), sp.getInt("born", 1998), sp.getFloat("cm", 170f), Goal.entries[sp.getInt("goal", 1).coerceIn(0, 2)], Active.entries[sp.getInt("active", 1).coerceIn(0, 3)], sp.getFloat("target", 0f), sp.getInt("kcal", 0), sp.getStringSet("avoid", emptySet())!!.toSet(), Diet.entries[sp.getInt("diet", 2).coerceIn(0, 2)], sp.getBoolean("setup", false), sp.getBoolean("eatburned", false))
     }
     /** Every change goes through here: written on the database thread, then uploaded, shown to friends and drawn on the widget. */
     private fun work(f: () -> Unit) { edits++; io.execute { runCatching(f); Sync.poke(); Friends.poke(); Comps.poke(); Widget.refresh(app) } }
@@ -156,7 +161,7 @@ object Hub {
 
     // ── profile and plan ──
     fun save(p: Profile) { keep(p); touchMe() }
-    private fun keep(p: Profile) { profile = p; replan(); sp.edit().putInt("diet", p.diet.ordinal).putString("name", p.name).putBoolean("male", p.male).putInt("born", p.born).putFloat("cm", p.cm).putInt("goal", p.goal.ordinal).putInt("active", p.active.ordinal).putFloat("target", p.target).putInt("kcal", p.kcal).putStringSet("avoid", p.avoid).putBoolean("setup", p.setUp).apply() }
+    private fun keep(p: Profile) { profile = p; replan(); sp.edit().putInt("diet", p.diet.ordinal).putString("name", p.name).putBoolean("male", p.male).putInt("born", p.born).putFloat("cm", p.cm).putInt("goal", p.goal.ordinal).putInt("active", p.active.ordinal).putFloat("target", p.target).putInt("kcal", p.kcal).putStringSet("avoid", p.avoid).putBoolean("setup", p.setUp).putBoolean("eatburned", p.eatBurned).apply() }
     fun kg(on: Int = Int.MAX_VALUE): Float? = weights.lastOrNull { it.first <= on }?.second ?: weights.firstOrNull()?.second
     fun planFor(p: Profile, kg: Float): Plan {
         val age = (LocalDate.now().year - p.born).coerceIn(14, 100); val bmr = 10 * kg + 6.25f * p.cm - 5 * age + if (p.male) 5 else -161
@@ -165,15 +170,15 @@ object Hub {
         val ideal = min(kg, 24.9f * (p.cm / 100) * (p.cm / 100)); val pro = (ideal * (if (p.goal == Goal.Keep) 1f else 1.4f)).roundToInt().toFloat(); val fat = (k * .27f / 9).roundToInt().toFloat()
         return Plan(k, pro, max(0f, ((k - pro * 4 - fat * 9) / 4).roundToInt().toFloat()), fat, ((kg * 35 / 250).roundToInt() * 250).coerceIn(1500, 4000), bmr, tdee)
     }
-    private fun replan() { plan = planFor(profile, kg() ?: (22f * (profile.cm / 100) * (profile.cm / 100))); sp.edit().putFloat("w.kcal", plan.kcal).putInt("w.water", plan.water).putFloat("w.protein", plan.protein).putBoolean("w.counted", counted).apply() }
+    private fun replan() { plan = planFor(profile, kg() ?: (22f * (profile.cm / 100) * (profile.cm / 100))); sp.edit().putFloat("w.kcal", plan.kcal).putInt("w.water", plan.water).putFloat("w.protein", plan.protein).putBoolean("w.counted", !addsBurned).apply() }
 
     // ── food log ──
     fun entries(d: Int) = log[d] ?: emptyList()
     fun total(d: Int): Nutri = entries(d).fold(Nutri.EMPTY) { a, e -> a + e.n }
     fun burned(d: Int) = moves[d]?.sumOf { it.kcal } ?: 0
-    /** The day's calorie goal. Logged activity adds to it only when the profile says little exercise; for active people the goal already counts training. */
-    val counted get() = profile.active == Active.Mid || profile.active == Active.High
-    fun goal(d: Int) = plan.kcal + if (counted) 0 else burned(d)
+    /** Whether burning calories raises the day's goal: only when the profile asks for it. */
+    val addsBurned get() = profile.addsBurned
+    fun goal(d: Int) = plan.kcal + if (addsBurned) burned(d) else 0
     fun progress(d: Int): Float = goal(d).let { if (it > 0) total(d)[Nu.KCAL] / it else 0f }
 
     fun earned(d: Int): Earned { val e = entries(d); val n = total(d); val enough = e.size >= 3; return Earned(enough, (water[d] ?: 0) >= plan.water, enough && listOf(Nu.SODIUM, Nu.ADDED, Nu.SAT).all { n[it] <= it.day }) }

@@ -54,6 +54,17 @@ import cvapps.startrack.data.date
 import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.unit.Dp
+import cvapps.startrack.data.SetDone
+import kotlin.math.max
+import kotlin.math.roundToInt
+import androidx.compose.ui.geometry.CornerRadius
 
 private val WD = DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH)
 /** "today", "tomorrow", "Wednesday", and past a week "Wed 30 Dec". */
@@ -65,7 +76,7 @@ private fun Routine.tell(n: Int = 3) = ahead(Hub.now, Train.did(Hub.now), 35).ta
 /** Changes the plan and offers the way back. */
 private fun change(r: Routine, text: String) { val old = Train.plan; Train.set(r); Say.it(text, "Undo") { Train.set(old) } }
 /** Starts a session and opens the player. A workout already going on is carried on with instead. */
-fun startWorkout(s: Session) { if (Train.live == null) { if (s.items.isEmpty()) { Nav.open(Page.Day(s.id)); return }; Train.start(s) }; Nav.open(Page.Player) }
+fun startWorkout(s: Session) { if (Train.live == null) { if (s.items.isEmpty()) { Nav.open(Page.Day(s.id)); return }; Train.start(s) }; Nav.open(Page.Player()) }
 
 @Composable
 private fun Top(title: String, right: @Composable RowScope.() -> Unit = {}) { val close = LocalClose.current
@@ -76,40 +87,55 @@ private fun Top(title: String, right: @Composable RowScope.() -> Unit = {}) { va
 fun ExRow(e: Ex, sub: String, m: Modifier = Modifier, onClick: () -> Unit, right: @Composable RowScope.() -> Unit = {}) = Row(m.fillMaxWidth().tap(e.name, onClick = onClick).padding(vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
     Thumb(e); Column(Modifier.weight(1f)) { T(e.name, 15, 600, lines = 1); T(sub, 13, 400, pal.ink2, lines = 2) }; right() }
 
-// ── on Home and Goals ─────────────────────────────────────────────────────────────────────────────────
+/** The round box that ticks a whole exercise off. [part] is how much of it is done already. */
 @Composable
-fun GymCard(m: Modifier) { val p = pal; val plan = Train.plan; val live = Train.live; val now = Hub.now; val s = Train.planned(now); val did = Train.on(now).firstOrNull(); val a = rememberAnchor(); val next = Train.ahead().firstOrNull { it.first > now }
-    Card(m.anchor(a), PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 14.dp), onClick = { Nav.open(Page.Gym, a.rect) }) { Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        val ex = (live?.item ?: s?.items?.firstOrNull())?.e
-        if (ex != null && (did == null || live != null)) Thumb(ex, 52.dp) else Box(Modifier.size(52.dp).background(if (did != null) p.accent else p.sunk, R12), Alignment.Center) { Ico(if (did != null) "check" else if (plan == null) "dumbbell" else "bed", 24.dp, if (did != null) p.accentInk else p.ink2, w = if (did != null) 2.6f else 1.9f) }
-        val nx = if (plan != null && next != null) "Next: ${next.say(plan)}" else ""
-        val (t, sub) = when { live != null -> live.session.name to "Going on \u00b7 ${live.done} of ${live.of} sets"; plan == null -> "Workouts" to "A session for each day, picked for the equipment you have"
-            did != null -> "${did.first.name} done" to listOf("${did.first.mins} min, ${did.second.sets} sets", nx).filter { it.isNotEmpty() }.joinToString(" \u00b7 "); s != null -> "${s.name} today" to "${s.items.size} exercises \u00b7 about ${s.mins(plan.aim)} min"; else -> "Rest day" to nx }
-        Column(Modifier.weight(1f)) { T(t, 16, 650, lines = 1); T(sub, 13, 400, p.ink2, lines = 2) }
-        when { live != null -> Btn("Continue", tall = false) { Nav.open(Page.Player) }; plan == null -> Btn("Set up", tall = false) { Nav.open(Page.GymSetup) }; s != null && did == null -> Btn("Start", icon = "play", tall = false) { startWorkout(s) }; else -> Ico("next", 18.dp, p.ink3) }
-    } } }
+fun Tick(on: Boolean, label: String, part: Float = 0f, size: Dp = 44.dp, onClick: () -> Unit) { val p = pal; val buzz = rememberBuzz(); val k by animateFloatAsState(if (on) 1f else 0f, bouncy(), label = "tick")
+    Box(Modifier.size(size).tap(label, deep = true) { if (on) buzz.tick() else buzz.confirm(); onClick() }.semantics { contentDescription = label }.drawBehind { val w = 2.dp.toPx(); val r = this.size.minDimension / 2 - 5.dp.toPx(); drawCircle(p.ink3, r, style = Stroke(w), alpha = .7f)
+        if (part > 0f && !on) drawArc(p.accent, -90f, 360f * part, false, Offset(center.x - r, center.y - r), Size(r * 2, r * 2), style = Stroke(w * 1.6f, cap = StrokeCap.Round)); if (k > .01f) drawCircle(p.accent, (r + w / 2) * k) }, Alignment.Center) { Ico("check", size * .42f, if (on) p.accentInk else p.ink3, w = 2.6f) } }
 
-// ── the section ───────────────────────────────────────────────────────────────────────────────────────
+/** What to do for an exercise today, and what is done of it: "3 × 10 at 12 kg". */
+private fun today(i: Item, sets: List<SetDone>): String { val t = Train.target(i, sets); val e = i.e
+    return if (sets.isNotEmpty()) Coach.short(e, sets) + (if (sets.size < i.sets) " \u00b7 ${sets.size} of ${i.sets} sets" else "") else e.say(i.sets, t.reps) + if (t.kg > 0) " at ${Coach.kg(t.kg)} kg" else "" }
+
+/** The exercises of a workout as a list to tick off. */
 @Composable
-fun GymPage() { val p = pal; val plan = Train.plan; val now = Hub.now; var d by remember { mutableIntStateOf(now) }; val st = rememberLazyListState(); val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().background(p.bg).statusBarsPadding().imeNav()) {
-        Top("Workouts") { if (plan != null) SoftBtn("Change plan", icon = "edit") { Nav.open(Page.GymSetup) } }
-        if (plan == null) { Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 20.dp), Arrangement.spacedBy(12.dp)) {
-                Card { Row(Modifier.fillMaxWidth().height(150.dp)) { listOf("goblet", "pushup", "bridge").forEach { Figure(Moves.of(it)!!, Modifier.weight(1f)) } }
-                    T("A workout for each day", 24, 750, m = Modifier.padding(top = 10.dp)); T("Tick what you have at home or at the gym, even if that is nothing. Star Track fills every training day with exercises that suit it, and raises the weights as you get stronger.", 15, 400, p.ink2, Modifier.padding(top = 6.dp))
-                    listOf("swap" to "Skip a day and everything after it moves along", "clock" to "Rest timer, and last time's weights already filled in", "flame" to "Counts towards your calories, XP and competitions").forEach { (i, t) -> Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Ico(i, 20.dp, p.accentText, w = 2.1f); T(t, 14, 550) } }
-                    Btn("Make my plan", Modifier.fillMaxWidth().padding(top = 20.dp)) { Nav.open(Page.GymSetup) } }
-                if (Train.live != null) GymCard(Modifier)
-                if (Train.history().isNotEmpty()) ProgressCard(null) } }
-        else LazyColumn(Modifier.weight(1f), st, PaddingValues(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item("days") { DayStrip(plan, d) { d = it } }
-            if (Train.live != null) item("live") { GymCard(Modifier.padding(horizontal = 16.dp)) }
-            item("day") { DayCard(plan, d, Modifier.padding(horizontal = 16.dp)) { d = it } }
-            item("next") { NextCard(plan, Modifier.padding(horizontal = 16.dp)) { d = it; scope.launch { st.animateScrollToItem(0) } } }
-            item("week") { SessionsCard(plan, Modifier.padding(horizontal = 16.dp)) }
-            item("progress") { ProgressCard(plan, Modifier.padding(horizontal = 16.dp)) }
-            item("remind") { Card(Modifier.padding(horizontal = 16.dp), PaddingValues(16.dp), onClick = { Nav.open(Page.Clock("Workout reminder", "gym")) }) { Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Ico("bell", 20.dp, p.ink2); T("Remind me on training days", 15, 600, m = Modifier.weight(1f)); T(if (Hub.trainUp.on) clock(Hub.trainUp.at) else "Off", 15, 600, if (Hub.trainUp.on) p.accentText else p.ink2); Ico("next", 16.dp, p.ink3) } } }
-        } } }
+fun Checklist(items: List<Item>, sets: List<List<SetDone>>?, at: Int = -1, open: (Int) -> Unit, tick: (Int) -> Unit) = items.forEachIndexed { k, i -> val done = sets?.getOrNull(k) ?: emptyList(); val full = done.size >= i.sets; val sub = remember(i.ex, i.sets, i.reps, done, Hub.moves) { today(i, done) }
+    ExRow(i.e, sub, if (k == at) pal.accentSoft.let { c -> Modifier.drawBehind { val o = 9.dp.toPx(); drawRoundRect(c, Offset(-o, 0f), Size(size.width + 2 * o, size.height), CornerRadius(16.dp.toPx())) } } else Modifier, { open(k) }) { Tick(full, if (full) "${i.e.name} is done" else "Tick off ${i.e.name}", done.size / i.sets.toFloat()) { tick(k) } } }
+
+// ── on Home ───────────────────────────────────────────────────────────────────────────────────────────
+/** Today's workout, big while there is something to do and one quiet line when there is not. */
+@Composable
+fun GymCard(m: Modifier) { val p = pal; val plan = Train.plan; val live = Train.live; val now = Hub.now; val s = Train.planned(now); val did = Train.on(now).firstOrNull(); val next = Train.ahead().firstOrNull { it.first > now }; val go = { if (Nav.tab != Tab.Train) Nav.go(Tab.Train) }
+    val x = live?.session ?: s?.takeIf { did == null }
+    if (x != null && plan != null || live != null) { x!!; val ex = (live?.item ?: x.items.firstOrNull())?.e
+        Card(m, onClick = go) { Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T(if (live != null) "Workout going on" else "Today's workout", 13, 600, p.accentText); T(x.name, 24, 750, lines = 1)
+                T(if (live != null) "${live.done} of ${live.of} sets done" else "${x.items.size} exercises \u00b7 about ${x.mins(Train.aim())} min", 14, 400, p.ink2, lines = 1) }; if (ex != null) Thumb(ex, 72.dp) }
+            if (live != null) Meter(live.done / live.of.coerceAtLeast(1).toFloat(), p.accent, Modifier.padding(top = 14.dp))
+            Btn(if (live == null) "Start workout" else if (live.over) "Save workout" else "Continue", Modifier.fillMaxWidth().padding(top = 14.dp), if (live?.over == true) "check" else "play") { if (live?.over == true) Nav.open(Page.Player(true)) else startWorkout(x) } } }
+    else Card(m, PaddingValues(16.dp), onClick = go) { Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(46.dp).background(if (did != null) p.accent else p.sunk, CircleShape), Alignment.Center) { Ico(if (did != null) "check" else if (plan == null) "dumbbell" else "bed", 22.dp, if (did != null) p.accentInk else p.ink2, w = if (did != null) 2.6f else 1.9f) }
+        val nx = if (plan != null && next != null) "Next: ${next.say(plan)}" else ""
+        Column(Modifier.weight(1f)) { T(if (did != null) "${did.first.name} done" else if (plan == null) "Workouts" else "Rest day", 16, 650, lines = 1); T(if (plan == null && did == null) "A plan for each day, made for the equipment you have" else nx.ifEmpty { "${did?.first?.mins ?: 0} min" }, 13, 400, p.ink2, lines = 2) }
+        if (plan == null && did == null) Btn("Set up", tall = false) { Nav.open(Page.GymSetup) } else Ico("next", 18.dp, p.ink3) } } }
+
+// ── the tab ───────────────────────────────────────────────────────────────────────────────────────────
+@Composable
+fun Workouts() { val p = pal; val plan = Train.plan; val live = Train.live; val now = Hub.now; var d by remember(now) { mutableIntStateOf(now) }; val st = tabList(Tab.Train); val scope = rememberCoroutineScope(); val pad = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+    LazyColumn(Modifier.fillMaxSize(), st, pagePad(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item("title") { Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { T("Workouts", 28, 750, m = Modifier.weight(1f), lines = 1); if (d != now) SoftBtn("Today") { d = now }; if (plan != null) IcoBtn("edit", "Change plan") { Nav.open(Page.GymSetup) } } }
+        if (plan != null) item("days") { DayStrip(plan, d) { d = it } }
+        // A workout on a day that has no plan, or another one than planned, still needs its way back in.
+        if (live != null && (d != now || Train.planned(now)?.id != live.session.id)) item("live") { GymCard(pad) }
+        if (plan == null) item("intro") { Card(pad) { Row(Modifier.fillMaxWidth().height(150.dp)) { listOf("goblet", "pushup", "bridge").forEach { Figure(Moves.of(it)!!, Modifier.weight(1f)) } }
+            T("A workout for each day", 24, 750, m = Modifier.padding(top = 10.dp)); T("Tick what you have at home or at the gym, even if that is nothing. Star Track fills every training day with exercises that suit it, and raises the weights as you get stronger.", 15, 400, p.ink2, Modifier.padding(top = 6.dp))
+            listOf("swap" to "Skip a day and everything after it moves along", "check" to "Tick exercises off, or go set by set with a rest timer", "flame" to "Counts towards your XP and competitions").forEach { (i, t) -> Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Ico(i, 20.dp, p.accentText, w = 2.1f); T(t, 14, 550) } }
+            Btn("Make my plan", Modifier.fillMaxWidth().padding(top = 20.dp)) { Nav.open(Page.GymSetup) } } }
+        else { item("day") { DayCard(plan, d, pad) }; item("next") { NextCard(plan, pad) { d = it; scope.launch { st.animateScrollToItem(0) } } } }
+        if (plan != null || Train.history().isNotEmpty()) item("progress") { ProgressCard(plan, pad) }
+        item("more") { Card(pad, PaddingValues(horizontal = 18.dp, vertical = 4.dp)) { @Composable fun row(icon: String, t: String, v: String, on: Boolean, f: () -> Unit) = Row(Modifier.fillMaxWidth().tap(t, onClick = f).padding(vertical = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Ico(icon, 20.dp, p.ink2); T(t, 15, 600, m = Modifier.weight(1f)); T(v, 15, 600, if (on) p.accentText else p.ink2); Ico("next", 16.dp, p.ink3) }
+            row("run", "Log a walk, a run or a match", "", false) { Hub.day = now; Nav.open(Page.Moves) }
+            if (plan != null) { Line(); row("bell", "Remind me on training days", if (Hub.trainUp.on) clock(Hub.trainUp.at) else "Off", Hub.trainUp.on) { Nav.open(Page.Clock("Workout reminder", "gym")) } } } }
+    } }
 
 /** A date that slides to its new value when the plan moves. */
 @Composable
@@ -126,18 +152,24 @@ private fun DayStrip(plan: Routine, d: Int, pick: (Int) -> Unit) { val p = pal; 
         } } } }
 
 @Composable
-private fun DayCard(plan: Routine, d: Int, m: Modifier, pick: (Int) -> Unit) { val p = pal; val now = Hub.now; val done = Train.on(d); val s = Train.planned(d); val a = rememberAnchor()
+private fun DayCard(plan: Routine, d: Int, m: Modifier) { val p = pal; val now = Hub.now; val done = Train.on(d); val s = Train.planned(d); val a = rememberAnchor(); val live = Train.live?.takeIf { d == now && it.session.id == s?.id }
     Column(m.animateContentSize(snappy()), Arrangement.spacedBy(12.dp)) {
         done.forEach { (mv, w) -> key(mv.id) { DoneCard(mv, w) } }
-        if (s != null) Card(Modifier.fillMaxWidth()) {
-            T(dayWord(d).cap(), 13, 600, p.accentText); T(s.name, 28, 750, lines = 2); T("About ${s.mins(plan.aim)} min \u00b7 ${s.sets} sets \u00b7 ${s.trains.lowercase()}", 14, 400, p.ink2)
-            val miss = if (d == now) Train.missed() else null
+        if (s != null) Card(Modifier.fillMaxWidth()) { val x = live?.session ?: s; val ticks = live?.let { l -> x.items.indices.count { l.full(it) } } ?: 0
+            Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T(if (live != null) "Going on" else dayWord(d).cap(), 13, 600, p.accentText); T(x.name, 26, 750, lines = 2, lh = 1.2f)
+                    T(if (live != null) "$ticks of ${x.items.size} exercises done" else "${x.items.size} exercises \u00b7 about ${x.mins(plan.aim)} min", 14, 400, p.ink2) }
+                if (live == null) IcoBtn("edit", "Change ${s.name}", size = 40.dp, fill = p.sunk, ink = p.ink2) { Nav.open(Page.Day(s.id)) } }
+            if (live != null) Meter(live.done / live.of.coerceAtLeast(1).toFloat(), p.accent, Modifier.padding(top = 12.dp))
+            val miss = if (d == now && live == null) Train.missed() else null
             if (miss != null) Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(R16).background(p.sunk).padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Ico("swap", 18.dp, p.ink2); T("${dayWord(miss).cap()} went by without a workout, so everything moved along by itself.", 13, 450, p.ink2, Modifier.weight(1f)) }
-            Spacer(Modifier.height(8.dp)); s.items.forEach { i -> ExRow(i.e, i.e.say(i.sets, i.reps), onClick = { Nav.open(Page.Exercise(i.ex)) }) }
-            Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(10.dp)) { SoftBtn("Skip", Modifier.weight(.6f).anchor(a), "skip", tall = true) { Nav.open(Page.Skip(d), a.rect) }
-                if (d == now) Btn("Start", Modifier.weight(1f), "play") { startWorkout(s) } else SoftBtn("Do it today", Modifier.weight(1f), "play", tall = true) { startWorkout(s) } }
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.SpaceEvenly) { @Composable fun link(t: String, f: () -> Unit) = Box(Modifier.tap(t, onClick = f).padding(horizontal = 8.dp, vertical = 12.dp)) { T(t, 14, 600, p.ink2) }
-                link("Change it") { Nav.open(Page.Day(s.id)) }; if (d == now) link("I already did it") { Train.did(s); Say.it("${s.name} logged. Next: ${Train.plan!!.tell(1)}") } }
+            Spacer(Modifier.height(8.dp)); val look = { k: Int -> Nav.open(Page.Exercise(x.items[k].ex)) }
+            // Only today's can be ticked. Taking the only tick back leaves no half-started workout behind.
+            if (d == now && (live != null || Train.live == null)) Checklist(x.items, live?.sets, open = look) { k -> Train.tick(x, k); if (Train.live?.done == 0) Train.drop() }
+            else x.items.forEachIndexed { k, i -> ExRow(i.e, i.e.say(i.sets, i.reps), onClick = { look(k) }) }
+            if (live != null) Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(10.dp)) { if (live.over) Btn("Save workout", Modifier.weight(1f), "check") { Nav.open(Page.Player(true)) } else { SoftBtn("Finish", Modifier.weight(.6f), "check", tall = true) { Nav.open(Page.Player(true)) }; Btn("Continue", Modifier.weight(1f), "play") { Nav.open(Page.Player()) } } }
+            else { Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(10.dp)) { SoftBtn("Skip", Modifier.weight(.6f).anchor(a), "skip", tall = true) { Nav.open(Page.Skip(d), a.rect) }
+                    if (d == now) Btn("Start", Modifier.weight(1f), "play") { startWorkout(s) } else SoftBtn("Do it today", Modifier.weight(1f), "play", tall = true) { startWorkout(s) } }
+                if (d == now) Box(Modifier.fillMaxWidth().tap("I already did all of it") { Train.did(s); Say.it("${s.name} logged. Next: ${Train.plan!!.tell(1)}") }.padding(top = 14.dp, bottom = 2.dp), Alignment.Center) { T("I already did all of it", 14, 600, p.ink2) } }
         } else if (done.isEmpty()) Card(Modifier.fillMaxWidth()) { val off = d in plan.off; val next = Train.ahead(35).firstOrNull { it.first > d }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(52.dp).background(p.sunk, CircleShape), Alignment.Center) { Ico(if (off) "skip" else if (d < now) "calendar" else "bed", 24.dp, p.ink2) }
                 Column(Modifier.weight(1f)) { T(if (off) "Skipped" else if (d < now) "No workout" else "Rest day", 20, 700); T(when { d < now -> dayWord(d).cap(); off -> "Everything after it moved along." + if (next != null) " Next: ${next.say(plan)}." else ""; next != null -> "Muscles grow while you rest. Next: ${next.say(plan)}."; else -> "Muscles grow while you rest." }, 14, 400, p.ink2) } }
@@ -148,23 +180,16 @@ private fun DayCard(plan: Routine, d: Int, m: Modifier, pick: (Int) -> Unit) { v
 @Composable
 private fun DoneCard(mv: Move, w: Workout) { val p = pal
     Card(Modifier.fillMaxWidth()) { Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T("Done", 13, 650, p.goodText); T(mv.name, 24, 750, lines = 1) }; IcoBtn("trash", "Delete this workout", size = 40.dp, fill = p.sunk, ink = p.ink2) { Train.remove(mv) { t, undo -> Say.it(t, "Undo", undo) } } }
-        T(listOf("${mv.mins} min", "${mv.kcal} kcal", "${w.sets} sets", if (w.volume > 0) "${f0(w.volume)} kg lifted" else "").filter { it.isNotEmpty() }.joinToString(" \u00b7 "), 14, 400, p.ink2, Modifier.padding(bottom = 6.dp))
+        T(listOf("${mv.mins} min", "${mv.kcal} kcal", "${w.sets} ${if (w.sets == 1) "set" else "sets"}", if (w.volume > 0) "${f0(w.volume)} kg lifted" else "").filter { it.isNotEmpty() }.joinToString(" \u00b7 "), 14, 400, p.ink2, Modifier.padding(bottom = 6.dp))
         w.done.forEach { (id, l) -> Moves.of(id)?.let { e -> ExRow(e, Coach.short(e, l), onClick = { Nav.open(Page.Exercise(id)) }) } } } }
 
-/** The sessions to come, with the day each falls on. Skip one and the dates roll forward. */
+/** The sessions to come, with the day each falls on. Skip one and the dates roll forward. Tap one to see it, skip it or change it. */
 @Composable
-private fun NextCard(plan: Routine, m: Modifier, pick: (Int) -> Unit) { val p = pal; val now = Hub.now; val l = remember(plan, Hub.moves, now) { Train.ahead(42).filter { it.first > now }.take(5) }; if (l.isEmpty()) return
-    Card(m, PaddingValues(start = 18.dp, end = 12.dp, top = 16.dp, bottom = 10.dp)) { Title("Coming up"); Spacer(Modifier.height(4.dp))
-        l.forEach { (d, i) -> val s = plan.sessions[i]; val a = rememberAnchor(); Row(Modifier.fillMaxWidth().tap(s.name) { pick(d) }.padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+private fun NextCard(plan: Routine, m: Modifier, pick: (Int) -> Unit) { val p = pal; val now = Hub.now; val l = remember(plan, Hub.moves, now) { Train.ahead(42).filter { it.first > now }.take(max(3, plan.sessions.size - 1).coerceAtMost(6)) }; if (l.isEmpty()) return
+    Card(m, PaddingValues(start = 18.dp, end = 14.dp, top = 16.dp, bottom = 10.dp)) { Title("Coming up"); T("${plan.aim.label} \u00b7 ${plan.perWeek} ${if (plan.perWeek == 1) "day" else "days"} a week \u00b7 ${plan.mins} min", 13, 400, p.ink2, Modifier.padding(top = 2.dp, bottom = 6.dp))
+        l.forEach { (d, i) -> val s = plan.sessions[i]; Row(Modifier.fillMaxWidth().tap(s.name) { pick(d) }.padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Column(Modifier.size(48.dp).clip(R12).background(p.sunk), Arrangement.Center, Alignment.CenterHorizontally) { Rolling(d.date().dayOfWeek.name.take(3).lowercase().cap()) { T(it, 11, 600, p.ink2, lh = 1.1f) }; Rolling("${d.date().dayOfMonth}") { T(it, 17, 750, lh = 1.1f) } }
-            Column(Modifier.weight(1f)) { T(s.name, 16, 600, lines = 1); T("${s.items.size} exercises \u00b7 about ${s.mins(plan.aim)} min", 13, 400, p.ink2, lines = 1) }
-            Box(Modifier.anchor(a)) { IcoBtn("skip", "Skip ${s.name} ${dayWord(d)}", size = 38.dp, fill = p.sunk, ink = p.ink2) { Nav.open(Page.Skip(d), a.rect, 19.dp, p.sunk) } } } } } }
-
-@Composable
-private fun SessionsCard(plan: Routine, m: Modifier) { val p = pal
-    Card(m, PaddingValues(start = 18.dp, end = 14.dp, top = 16.dp, bottom = 12.dp)) { Title("Your sessions"); T("${plan.aim.label} \u00b7 ${plan.perWeek} ${if (plan.perWeek == 1) "day" else "days"} a week \u00b7 ${plan.mins} min \u00b7 " + if (plan.gear.isEmpty()) "no equipment" else plan.gear.joinToString(", ") { it.label.lowercase() }, 13, 400, p.ink2, Modifier.padding(top = 2.dp, bottom = 6.dp))
-        plan.sessions.forEach { s -> Row(Modifier.fillMaxWidth().tap(s.name) { Nav.open(Page.Day(s.id)) }.padding(vertical = 9.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { s.items.firstOrNull()?.let { Thumb(it.e, 42.dp) }
-            Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { T(s.name, 16, 600, lines = 1); if (plan.now.id == s.id) Box(Modifier.clip(CircleShape).background(p.accentSoft).padding(horizontal = 8.dp, vertical = 2.dp)) { T("Next", 11, 700, p.accentText) } }; T(s.items.joinToString(", ") { it.e.name }, 13, 400, p.ink2, lines = 1) }; Ico("next", 16.dp, p.ink3) } } } }
+            Column(Modifier.weight(1f)) { T(s.name, 16, 600, lines = 1); T("${s.items.size} exercises \u00b7 about ${s.mins(plan.aim)} min", 13, 400, p.ink2, lines = 1) }; Ico("next", 16.dp, p.ink3) } } } }
 
 @Composable
 private fun ProgressCard(plan: Routine?, m: Modifier = Modifier) { val p = pal; val now = Hub.now; val h = Train.history(); val monday = now - (now.date().dayOfWeek.value - 1)
@@ -174,7 +199,7 @@ private fun ProgressCard(plan: Routine?, m: Modifier = Modifier) { val p = pal; 
     Card(m) { Title("Progress") { T("${h.size} ${if (h.size == 1) "workout" else "workouts"}", 13, 600, p.ink2) }
         if (h.isEmpty()) { T("Your minutes, weights and best lifts show up here after the first workout.", 14, 400, p.ink2, Modifier.padding(top = 6.dp)); return@Card }
         Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { val of = plan?.perWeek ?: 3; Ring(n / of.toFloat(), 56.dp, p.accent, thick = 5.dp) { T("$n", 18, 750) }
-            Column { T(if (n >= of) "This week's plan is done" else "$n of $of this week", 16, 650); T("${f0(weeks.last())} minutes so far", 13, 400, p.ink2) } }
+            Column { T(if (n >= of) "This week's plan is done" else "$n of $of this week", 16, 650); T("${f0(weeks.last())} ${if (weeks.last().roundToInt() == 1) "minute" else "minutes"} so far", 13, 400, p.ink2) } }
         if (weeks.count { it > 0 } > 1) { T("Minutes a week", 13, 600, p.ink2, Modifier.padding(top = 16.dp, bottom = 8.dp)); Bars(weeks, weeks.indices.map { i -> if (i % 2 == 1) (monday - 7 * (7 - i)).date().format(DM) else "" }, 0f, p.accent, false, null) { } }
         if (best.isNotEmpty()) { T("Best sets", 13, 600, p.ink2, Modifier.padding(top = 14.dp)); best.forEach { (e, s, _) -> ExRow(e, "${s.reps} reps at ${Coach.kg(s.kg)} kg", onClick = { Nav.open(Page.Exercise(e.id)) }) { Ico("next", 16.dp, p.ink3) } } } } }
 
@@ -200,7 +225,7 @@ fun GymSetupPage() { val p = pal; val close = LocalClose.current; val buzz = rem
     var aim by remember { mutableStateOf(old?.aim ?: when (Hub.profile.goal) { Goal.Lose -> Aim.Lean; Goal.Gain -> Aim.Muscle; else -> Aim.Fit }) }; var level by remember { mutableIntStateOf(old?.level ?: if (Hub.profile.active >= Active.Mid) 2 else 1) }
     val n = Integer.bitCount(days); val same = old != null && old.gear == gear && old.mins == mins && old.aim == aim && old.level == level && old.perWeek == n
     fun save() { if (n == 0) return; buzz.confirm(); val r = if (same) old!!.copy(days = days) else Maker.make(aim, level, mins, days, gear, Hub.now, System.nanoTime()).let { x -> if (old != null) x.copy(off = old.off) else x }
-        if (old == null) { Train.set(r); Say.it("Your plan is ready. ${r.tell(1)}.") } else change(r, if (same) "Your days are changed" else "New sessions made"); close(); if (Nav.stack.none { it.page is Page.Gym }) Nav.open(Page.Gym) }
+        if (old == null) { Train.set(r); Say.it("Your plan is ready. ${r.tell(1)}.") } else change(r, if (same) "Your days are changed" else "New sessions made"); close(); if (Nav.tab != Tab.Train) Nav.go(Tab.Train) }
     Column(Modifier.fillMaxSize().background(p.bg).statusBarsPadding()) { Top(if (old == null) "Your workout plan" else "Change plan")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
             Card { Title("What do you have?") { T(if (gear.isEmpty()) "Nothing is fine" else "${gear.size} ticked", 13, 600, p.ink2) }; T("At home or at your gym. Exercises are picked to suit it.", 13, 400, p.ink2, Modifier.padding(top = 2.dp, bottom = 12.dp))
