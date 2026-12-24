@@ -6,6 +6,16 @@ import org.json.JSONObject
 /** Several foods saved under one name, to log together. The items are entries without a day. */
 class Combo(val id: String, val name: String, val items: List<Entry>) { val kcal get() = items.fold(0f) { s, e -> s + e.n[Nu.KCAL] } }
 
+/**
+ * News is told once. [old] is what this phone told already, null when it never listened before; [now] is what is there; [sure] means the cloud itself said so, not a copy that may be old.
+ */
+class Heard(old: Set<String>?, now: Collection<String>, sure: Boolean) {
+    /** Not told yet. On a phone that never listened, everything already there is old news. */
+    val fresh: List<String> = if (old == null) emptyList() else now.filter { it !in old }.distinct()
+    /** What to remember. Something gone is only forgotten when that is sure, and is told again should it come back. Null: still nothing to go by. */
+    val keep: Set<String>? = if (sure) now.toSet() else old?.plus(now)
+}
+
 /** How things look in the cloud, and how the phone's copy and the cloud's copy are brought together. No Android in here, so all of it is unit tested. */
 object Wire {
     fun entry(e: Entry): String = JSONObject().put("m", e.meal.ordinal).put("f", e.food).put("t", e.name).put("g", e.amount.toDouble()).put("l", if (e.ml) 1 else 0).put("n", e.n.encode()).put("a", e.at).also { o -> e.score?.let { o.put("s", it.toDouble()) } }.toString()

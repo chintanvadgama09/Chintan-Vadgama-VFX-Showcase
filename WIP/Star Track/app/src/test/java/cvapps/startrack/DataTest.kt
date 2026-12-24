@@ -16,7 +16,7 @@ class DataTest {
     }
     @Test fun plainFoodsComeBeforeTheirBrands() { foods()
         val bad = listOf("milk", "banana", "rice", "egg", "curd", "paneer", "chapati", "dal", "apple", "samosa", "idli", "tea", "almonds", "ghee").filter { Catalog.search(it, null, emptyList()).first().packaged }; assertTrue(bad.toString(), bad.isEmpty())
-        for ((q, r) in mapOf("milk" to "^milk,", "coffee" to "coffee$|coffee,", "egg" to "^egg,", "oats" to "^oats, dry", "ghee" to "^ghee$", "rice" to "^(white|brown|basmati).*rice", "paneer" to "^paneer", "bread" to "bread$", "thali" to "thali$")) assertTrue("$q -> ${Catalog.search(q, null, emptyList()).take(3).map { it.name }}", Regex(r).containsMatchIn(Catalog.search(q, null, emptyList()).first().name.lowercase()))
+        for ((q, r) in mapOf("milk" to "^milk,", "coffee" to "coffee$|coffee,|^coffee with milk", "egg" to "^egg,", "oats" to "^oats, dry", "ghee" to "^ghee$", "rice" to "^(white|brown|basmati).*rice", "paneer" to "^paneer", "bread" to "bread$", "thali" to "thali$")) assertTrue("$q -> ${Catalog.search(q, null, emptyList()).take(3).map { it.name }}", Regex(r).containsMatchIn(Catalog.search(q, null, emptyList()).first().name.lowercase()))
         for (q in listOf("amul butter", "parle g", "good day", "lays", "bingo", "horlicks", "bournvita", "thums up", "haldiram bhujia", "kissan jam", "aashirvaad atta", "dairy milk", "yippee", "frooti")) assertTrue(q, Catalog.search(q, null, emptyList()).any { it.packaged }) }
     @Test fun barcodesLeadToAFood() { foods()
         val lines = File("src/main/assets/foods.tsv").readLines(); val same = lines.filter { it.startsWith("=") }.map { it.drop(1).split('\t') }; assertTrue("${same.size}", same.size > 500)

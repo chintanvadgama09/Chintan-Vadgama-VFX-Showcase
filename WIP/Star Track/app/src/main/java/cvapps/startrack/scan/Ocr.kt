@@ -97,6 +97,9 @@ object Ocr {
 
     suspend fun barcode(b: Bitmap): String? = runCatching { codes.process(InputImage.fromBitmap(fit(b, 1800), 0)).await().firstOrNull { it.format != Barcode.FORMAT_QR_CODE }?.rawValue }.getOrNull()
 
+    /** What a QR code in the picture says. */
+    suspend fun qr(b: Bitmap): String? = runCatching { codes.process(InputImage.fromBitmap(fit(b, 1800), 0)).await().firstOrNull { it.format == Barcode.FORMAT_QR_CODE }?.rawValue }.getOrNull()
+
     // ── pictures ───────────────────────────────────────────────────────────────────────────────────────
     fun fit(b: Bitmap, side: Int): Bitmap = if (max(b.width, b.height) <= side) b else scaleTo(b, side)
     private fun scaleTo(b: Bitmap, side: Int): Bitmap { val k = side.toFloat() / max(b.width, b.height); return if (k in .97f..1.03f) b else Bitmap.createScaledBitmap(b, max(32, (b.width * k).toInt()), max(32, (b.height * k).toInt()), true) }

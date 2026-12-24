@@ -72,6 +72,9 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "startrack.db
     // ── small notes, and the upload queue ──
     fun kv(k: String): String? = readableDatabase.rawQuery("SELECT v FROM kv WHERE k = ?", arrayOf(k)).use { if (it.moveToFirst()) it.getString(0) else null }
     fun kv(k: String, v: String?) { if (v == null) writableDatabase.delete("kv", "k=?", arrayOf(k)) else writableDatabase.insertWithOnConflict("kv", null, ContentValues().apply { put("k", k); put("v", v) }, SQLiteDatabase.CONFLICT_REPLACE) }
+    /** A small set of ids. Null when it was never written. */
+    fun ids(k: String): Set<String>? = kv(k)?.split(',')?.filter { it.isNotEmpty() }?.toSet()
+    fun ids(k: String, v: Collection<String>) = kv(k, v.joinToString(",") + ",")
     fun todo() = all("SELECT k, day, n FROM todo ORDER BY n") { Todo(it.getString(0), it.getInt(1), it.getLong(2)) }
     fun queue(k: String, day: Int = 0) = writableDatabase.execSQL("INSERT OR REPLACE INTO todo(k, day, n) VALUES(?, ?, (SELECT IFNULL(MAX(n), 0) + 1 FROM todo))", arrayOf<Any>(k, day))
     /** Ticks off what was uploaded. Something changed again in the meantime has a newer number and stays. */

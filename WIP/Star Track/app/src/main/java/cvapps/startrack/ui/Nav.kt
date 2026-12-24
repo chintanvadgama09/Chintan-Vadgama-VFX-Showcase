@@ -91,9 +91,16 @@ sealed interface Page { val full: Boolean get() = false
     data object Scan : Page { override val full get() = true }
     data object Profile : Page { override val full get() = true }
     class Add(val meal: Meal, val day: Int) : Page { override val full get() = true }
+    /** Saying or typing a whole meal, and ideas for one. */
+    class Ate(val meal: Meal, val day: Int) : Page { override val full get() = true }
+    class Ideas(val meal: Meal, val day: Int) : Page
     class Eat(val food: Food, val meal: Meal? = null, val entry: Entry? = null, val amount: Float? = null) : Page
     class Edit(val food: Food?, val then: (Food) -> Unit = {}) : Page { override val full get() = true }
     data object Weigh : Page
+    /** Sleep, heart rate and steps from a watch, and connecting one. */
+    data object Body : Page
+    /** The fasting timer, or the days of a [vrat]. */
+    class Fast(val vrat: Boolean = false) : Page { override val full get() = true }
     data object Moves : Page
     data object Water : Page
     data object AllNutrients : Page
@@ -105,6 +112,10 @@ sealed interface Page { val full: Boolean get() = false
     class Keep(val items: List<Entry>, val meal: Meal) : Page
     class Saved(val combo: cvapps.startrack.data.Combo, val meal: Meal, val day: Int) : Page
     data object Trends : Page { override val full get() = true }
+    /** What came with this version. */
+    data object New : Page
+    /** The report of one week, by its Monday. */
+    class Week(val monday: Int? = null) : Page { override val full get() = true }
     /** Adding a goal to the plan, or changing one. */
     class Habit(val habit: cvapps.startrack.data.Habit?) : Page
     /** Typing in how far a goal got today. */
@@ -116,6 +127,8 @@ sealed interface Page { val full: Boolean get() = false
     class Ingredients(val then: (String) -> Unit) : Page { override val full get() = true }
     /** Making the workout plan, one of its sessions, and the workout going on, or [end]ing it. */
     class Setup(val mode: cvapps.startrack.data.Mode) : Page { override val full get() = true }
+    /** The questions before a plan. */
+    class Quiz(val mode: cvapps.startrack.data.Mode) : Page { override val full get() = true }
     data object Sounds : Page
     class Day(val id: String) : Page { override val full get() = true }
     class Player(val end: Boolean = false) : Page { override val full get() = true }

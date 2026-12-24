@@ -10,6 +10,7 @@ import cvapps.startrack.data.Flow
 import cvapps.startrack.data.Focus
 import cvapps.startrack.data.Gear
 import cvapps.startrack.data.Goal
+import cvapps.startrack.data.Hurt
 import cvapps.startrack.data.Lang
 import cvapps.startrack.data.Live
 import cvapps.startrack.data.Maker
@@ -39,7 +40,7 @@ import java.util.Locale
 /** Version 1.6: gym, yoga and dance, each made for the body that does it. */
 class ModesTest {
     private val monday = 20_808
-    private fun fit(age: Int = 30, male: Boolean = true, bmi: Float = 22f, level: Int = 1, cares: Set<Care> = emptySet(), focus: Set<Focus> = emptySet(), active: Active = Active.Light, goal: Goal = Goal.Keep) = Fit(age, male, 170f, bmi * 2.89f, active, goal, cares, focus, level)
+    private fun fit(age: Int = 30, male: Boolean = true, bmi: Float = 22f, level: Int = 1, cares: Set<Care> = emptySet(), focus: Set<Focus> = emptySet(), active: Active = Active.Light, goal: Goal = Goal.Keep, how: Hurt = Hurt.Sore, told: cvapps.startrack.data.Told = cvapps.startrack.data.Told()) = Fit(age, male, 170f, bmi * 2.89f, active, goal, cares.associateWith { how }, focus, level, told)
     /** People as different as they come. */
     private val people = buildList { for (age in listOf(14, 25, 47, 62, 78)) for (bmi in listOf(17f, 22f, 28f, 36f)) for (level in 1..3) add(fit(age, age % 2 == 0, bmi, level)); for (c in Care.entries) for (level in 1..3) { add(fit(35, false, 24f, level, setOf(c))); add(fit(68, true, 31f, level, setOf(c, Care.Pressure))) }
         for (f in Focus.entries) add(fit(33, false, 23f, 2, focus = setOf(f))); add(fit(83, false, 29f, 1, Care.entries.toSet())); add(fit(40, true, 42f, 1, setOf(Care.Knee, Care.Back, Care.Wrist))) }
@@ -49,7 +50,7 @@ class ModesTest {
     @Test fun everyPlanSuitsItsPerson() { var n = 0; val off = ArrayList<String>(); val none = ArrayList<String>()
         for (m in Mode.entries) for (f in people) for (aim in Aim.of(m)) for (mins in listOf(10, 20, 30, 45, 60)) { if (m == Mode.Gym && mins == 10) continue; val gear = if (m == Mode.Gym && f.level == 2) setOf(Gear.Dumbbells, Gear.Bench, Gear.Barbell) else emptySet(); val p = plan(m, f, aim, mins, if (mins > 30) 0b0111011 else 0b0010101, gear, listOf("WHGL", "W", "H", "G", "LW")[n % 5]); n++
             val tag = "$m $aim $mins min age ${f.age} bmi ${f.bmi.toInt()} L${f.level} ${Care.write(f.cares)}"; assertEquals(m, p.mode); assertEquals(tag, Integer.bitCount(p.days), p.sessions.size); assertEquals(tag, p.sessions.size, p.sessions.map { it.name }.toSet().size)
-            for (s in p.sessions) { if (s.items.size < 3) none += "$tag ${s.name} ${s.items.map { it.ex }}"; s.items.forEach { i -> assertTrue("$tag ${i.ex}", f.ok(i.e) && i.e.mode == m && i.e.level <= f.top.coerceAtLeast(1)) }
+            for (s in p.sessions) { if (s.items.size < 3) none += "$tag ${s.name} ${s.items.map { it.ex }}"; s.items.forEach { i -> assertTrue("$tag ${i.ex}", f.ok(i.e) && i.e.mode == m && i.e.level <= f.cap(i.e).coerceAtLeast(1)) }
                 val t = s.mins(aim); val want = if (s.kind == "Mobility") minOf(25, mins) else mins; if (t > want * 1.15f + 2 || t < want * .72f - 1) off += "$tag ${s.name} $t" } }
         off.groupBy { it.substringBefore(" age") }.forEach { (k, l) -> println("OFF $k ${l.size}: ${l[0]}") }; println("MODES $n plans, ${off.size} off their length, ${none.size} too small"); assertTrue("small: " + none.take(8).joinToString("\n"), none.isEmpty()); assertTrue("length: ${off.size} " + off.take(14).joinToString("\n"), off.size < n * .002f) }
 
@@ -67,7 +68,7 @@ class ModesTest {
         val old = plan(Mode.Gym, fit(71)); assertTrue("balance every time", old.sessions.all { s -> s.items.any { it.e.part == Part.Poise } })
         val belly = plan(Mode.Gym, fit(30, focus = setOf(Focus.Belly)), mins = 45); assertTrue(belly.sessions.all { s -> s.items.any { it.e.part == Part.Core } })
         val chair = plan(Mode.Yoga, fit(60, cares = setOf(Care.Floor))); assertTrue(chair.sessions.flatMap { it.items }.none { 'f' in it.e.avoid } && chair.sessions.all { s -> s.items.any { it.e.chair } }); assertTrue(plan(Mode.Yoga, fit(30)).sessions.flatMap { it.items }.none { it.e.chair })
-        val f = fit(30); assertNull(f.changed(f.sign)); assertNull("a kilo changes nothing", fit(30, bmi = 22.4f).changed(f.sign)); assertNotNull(fit(30, bmi = 31f).changed(f.sign)); assertNotNull(fit(30, cares = setOf(Care.Back)).changed(f.sign)); assertNotNull(f.changed(""))
+        for (m in Mode.entries) { val f = fit(30); val s = f.sign(m); assertNull(f.changed(s, m)); assertNull("a kilo changes nothing", fit(30, bmi = 22.4f).changed(s, m)); assertNotNull(fit(30, bmi = 31f).changed(s, m)); assertNotNull(fit(30, cares = setOf(Care.Back)).changed(s, m)); assertNotNull(f.changed("", m)) }
     }
 
     @Test fun firstWeightsAreCareful() { val all = Gear.entries.toSet(); fun kg(id: String, f: Fit, g: Set<Gear> = all, a: Aim = Aim.Muscle) = Starter.kg(Moves.of(id)!!, g, f, a)
@@ -94,13 +95,13 @@ class ModesTest {
     @Test fun plansOfEveryModeTravel() { for (m in Mode.entries) { val p = plan(m, fit(61, false, 31f, 2)); val b = Routine.read(p.write())!!; assertEquals(p.write(), b.write()); assertEquals(m, b.mode); assertEquals(p.fit, b.fit); assertEquals(p.sessions.map { it.pace }, b.sessions.map { it.pace }); assertEquals(p.sessions.map { it.mins(p.aim) }, b.sessions.map { it.mins(b.aim) }) }
         // All three plans in one string: the followed one first, the others waiting.
         val l = Mode.entries.map { plan(it, fit()) }; val back = Routine.all(Routine.write(l[1], listOf(l[0], l[2]))); assertEquals(listOf(Mode.Yoga, Mode.Gym, Mode.Dance), back.map { it.mode }); assertEquals(l[2].write(), back[2].write()); assertEquals(l[1].write(), Routine.read(Routine.write(l[1], listOf(l[0])))!!.write()); assertTrue(Routine.all(null).isEmpty())
-        val me = cvapps.startrack.data.Profile(cares = setOf(Care.Knee, Care.Pressure), focus = setOf(Focus.Calm), periodDays = true); assertEquals(me, cvapps.startrack.data.Port.profile(cvapps.startrack.data.Port.profile(me)))
+        val me = cvapps.startrack.data.Profile(cares = mapOf(Care.Knee to Hurt.Now, Care.Pressure to Hurt.Sore), focus = setOf(Focus.Calm), periodDays = true); assertEquals(me, cvapps.startrack.data.Port.profile(cvapps.startrack.data.Port.profile(me)))
         val b = cvapps.startrack.data.Port.read(cvapps.startrack.data.Port.write(false, emptyList(), emptyMap(), emptyList(), emptyMap(), emptyMap(), me, routine = l[0], waiting = listOf(l[2]))); assertEquals(l[0].write(), b.routine!!.write()); assertEquals(listOf(Mode.Dance), b.waiting.map { it.mode })
-        val old = """{"a":"Muscle","l":2,"m":45,"d":21,"g":"DN","i":1,"o":[],"e":[],"t":20800,"s":[{"id":"s1","n":"Push","k":"Push","x":[["dbbench",3,8]]}]}"""; val r = Routine.read(old)!!; assertEquals(Mode.Gym, r.mode); assertEquals("", r.fit); assertEquals(100, r.sessions[0].slow); assertNotNull(fit().changed(r.fit)) }
+        val old = """{"a":"Muscle","l":2,"m":45,"d":21,"g":"DN","i":1,"o":[],"e":[],"t":20800,"s":[{"id":"s1","n":"Push","k":"Push","x":[["dbbench",3,8]]}]}"""; val r = Routine.read(old)!!; assertEquals(Mode.Gym, r.mode); assertEquals("", r.fit); assertEquals(100, r.sessions[0].slow); assertNotNull(fit().changed(r.fit, Mode.Gym)) }
 
     @Test fun theVoiceKnowsThreeLanguages() { assertEquals("ત્રિકોણાસન", Speak.gujarati("त्रिकोणासन")); assertEquals("સૂર્ય નમસ્કાર", Speak.gujarati("सूर्य नमस्कार")); assertEquals("ગરુડાસન", Speak.gujarati("गरुड़ासन"))
         for (e in Yoga.all + Dance.all) { val s = Spoken.of(e); assertTrue(e.id, s.hi.any { it in '\u0900'..'\u097F' }); assertTrue(e.id + s.gu, s.gu.none { it in '\u0900'..'\u097F' }); assertTrue(e.id, e.aka.isNotEmpty() && e.how.length > 40 && e.serves.all { c -> Focus.entries.any { it.code == c } }) }
-        for (e in Moves.all) assertTrue(e.id, e.avoid.all { c -> c in "jovym" || Care.entries.any { it.code == c } }); assertEquals("each pose has its own name", Yoga.all.size + Dance.all.size, (Yoga.all + Dance.all).map { it.hi }.toSet().size)
+        for (e in Moves.all) assertTrue(e.id, e.avoid.all { c -> c in "jovymq" || Care.entries.any { it.code == c } }); assertEquals("each pose has its own name", Yoga.all.size + Dance.all.size, (Yoga.all + Dance.all).map { it.hi }.toSet().size)
         for (l in Lang.entries) for (w in Speak.NIDRA) assertTrue(w.of(l).length > 10); println("VOICE ${Speak.set(cvapps.startrack.data.Item("dbrow", 3, 10), 0, 12.5f, 10).let { "${it.en} | ${it.hi} | ${it.gu}" }}") }
 
     /** Every rhythm fills its loop, lands on the beat, is loud enough for the small speaker of a phone, and two pieces next to each other join without a crack. */

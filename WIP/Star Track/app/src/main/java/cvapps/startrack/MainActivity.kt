@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import cvapps.startrack.data.Health
 import cvapps.startrack.data.Hub
 import cvapps.startrack.data.Meal
 import cvapps.startrack.data.Steps
@@ -38,8 +39,11 @@ class MainActivity : ComponentActivity() {
     /** The app can stay open past midnight. "Today" moves on with the clock. */
     override fun onResume() { super.onResume(); Hub.tick(); Sync.wake() }
     // While the app is on screen, news from friends shows inside it; the step sensor reports while it is open.
-    override fun onStart() { super.onStart(); Hub.front = true; Hub.whenReady { Steps.watch(applicationContext, true) } }
+    override fun onStart() { super.onStart(); Hub.front = true; Hub.whenReady { Steps.watch(applicationContext, true); Health.refresh() } }
     override fun onStop() { Hub.front = false; Steps.watch(applicationContext, false); super.onStop() }
-    private fun open(i: Intent?) { when (i?.getStringExtra("open")) { "weigh" -> { Hub.day = today(); Nav.open(Page.Weigh) }; "add" -> { Hub.day = today(); Nav.open(Page.Add(Meal.now(), today())) }; "water" -> { Hub.day = today(); Nav.open(Page.Water) }; "scan" -> Nav.open(Page.Scan)
-        "friends" -> Nav.open(Page.Friends); "gym" -> { Nav.stack.clear(); if (Nav.tab != Tab.Train) Nav.go(Tab.Train); if (Train.live != null) Nav.open(Page.Player()) }; "goals" -> { Hub.day = today(); Nav.stack.clear(); Nav.go(Tab.Goals) } }; i?.removeExtra("open") }
+    private fun open(i: Intent?) {
+        // Android asks from its own health settings what the data is for. The page that connects it says so.
+        if (i?.action == "androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" || i?.action == "android.intent.action.VIEW_PERMISSION_USAGE") Nav.open(Page.Body)
+        when (i?.getStringExtra("open")) { "weigh" -> { Hub.day = today(); Nav.open(Page.Weigh) }; "add" -> { Hub.day = today(); Nav.open(Page.Add(Meal.now(), today())) }; "water" -> { Hub.day = today(); Nav.open(Page.Water) }; "scan" -> Nav.open(Page.Scan)
+        "friends" -> Nav.open(Page.Friends); "fast" -> Nav.open(Page.Fast()); "week" -> Nav.open(Page.Week()); "vrat" -> Nav.open(Page.Fast(true)); "gym" -> { Nav.stack.clear(); if (Nav.tab != Tab.Train) Nav.go(Tab.Train); if (Train.live != null) Nav.open(Page.Player()) }; "goals" -> { Hub.day = today(); Nav.stack.clear(); Nav.go(Tab.Goals) } }; i?.removeExtra("open") }
 }

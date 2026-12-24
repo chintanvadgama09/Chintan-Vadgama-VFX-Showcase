@@ -56,6 +56,7 @@ import cvapps.startrack.data.Meal
 import cvapps.startrack.data.Move
 import cvapps.startrack.data.Nu
 import cvapps.startrack.data.Nutri
+import cvapps.startrack.data.Vrats
 import cvapps.startrack.data.date
 import cvapps.startrack.scan.Flag
 import cvapps.startrack.scan.Rater
@@ -106,6 +107,7 @@ fun EatSheet(a: Page.Eat) {
             Row(Modifier.padding(top = 18.dp).clip(R24).background(p.sunk).padding(horizontal = 18.dp, vertical = 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 Column(Modifier.weight(1.25f)) { T(f0(rolling(n[Nu.KCAL], 300)), 34, 750, lh = 1.1f, lines = 1); T("kcal, ${(n[Nu.KCAL] / Hub.plan.kcal * 100).roundToInt()}% of a day", 12, 450, p.ink2, lines = 1) }
                 for (u in listOf(Nu.PROTEIN, Nu.CARB, Nu.FAT)) Column(Modifier.weight(.8f)) { Spacer(Modifier.size(18.dp, 4.dp).background(p.nu(u), CircleShape)); T("${f1(rolling(n[u], 300))} g", 16, 700, m = Modifier.padding(top = 6.dp), lines = 1); T(if (u == Nu.CARB) "Carbs" else u.label.removePrefix("Total ").replaceFirstChar { it.uppercase() }, 12, 450, p.ink2, lines = 1) } }
+            if (e == null) Hub.vrat(Hub.day)?.let { h -> Vrats.because(f)?.let { why -> FlagRow(Flag("Left out on ${h.name.substringBefore(", day")}", "It has $why.".replace("It has meat or fish", "It is not veg"), -1), Modifier.padding(top = 10.dp)) } }
             // how much
             Row(Modifier.padding(top = 16.dp).fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { val step = if (f.grams >= 20) f.grams / 2 else if (f.grams > 5) 5f else 1f
                 IcoBtn("minus", "Less", size = 52.dp, fill = p.sunk) { buzz.tick(); set(max(step, amount - step)) }
@@ -123,7 +125,7 @@ fun EatSheet(a: Page.Eat) {
         }
         Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 14.dp), Arrangement.spacedBy(10.dp)) {
             if (e != null) IcoBtn("trash", "Delete", size = 54.dp, fill = p.sunk, ink = p.warnText) { Hub.remove(e); close(); Say.it("${e.name} removed", "Undo") { Hub.put(e) } }
-            Btn(if (e != null) "Save" else "Add to ${meal.label.lowercase()}", Modifier.weight(1f), enabled = amount > 0) { buzz.confirm(); if (e != null) Hub.change(e, amount, meal) else { Hub.add(f, amount, meal, salt = if (f.unsalted) SALT[salt].second else 0f); Say.it("${f.name} added to ${meal.label.lowercase()}" + if (Hub.day != Hub.now) ", ${dayIn(Hub.day)}" else "") }; close() } }
+            Btn(if (e != null) "Save" else "Add to ${meal.label.lowercase()}", Modifier.weight(1f), enabled = amount > 0) { buzz.confirm(); if (e != null) Hub.change(e, amount, meal) else { Hub.put(f.entry(amount, meal, Hub.day, if (f.unsalted) SALT[salt].second else 0f)); Say.it("${f.name} added to ${meal.label.lowercase()}" + if (Hub.day != Hub.now) ", ${dayIn(Hub.day)}" else "") }; close() } }
     }
 }
 @Composable private fun Portion(l: String, on: Boolean, f: () -> Unit) { val p = pal; Box(Modifier.tap(l, onClick = f).clip(CircleShape).background(if (on) p.ink else p.sunk).padding(horizontal = 14.dp, vertical = 9.dp)) { T(l, 13, 600, if (on) p.bg else p.ink, lines = 1) } }
@@ -187,11 +189,11 @@ fun clock(m: Int) = "%d:%02d %s".format(((m / 60) + 11) % 12 + 1, m % 60, if (m 
 fun span(m: Int) = if (m < 60) "$m min" else if (m == 60) "hour" else "${f1(m / 60f)} hours"
 @Composable
 fun ClockSheet(title: String, key: String) {
-    val p = pal; val ctx = LocalContext.current; val close = LocalClose.current; val buzz = rememberBuzz(); val now = when (key) { "weigh" -> Hub.weighIn; "log" -> Hub.logUp; "gym" -> Hub.trainUp; else -> Hub.drink }
+    val p = pal; val ctx = LocalContext.current; val close = LocalClose.current; val buzz = rememberBuzz(); val now = when (key) { "weigh" -> Hub.weighIn; "log" -> Hub.logUp; "gym" -> Hub.trainUp; "week" -> Hub.weekUp; else -> Hub.drink }
     var h by remember { mutableIntStateOf(now.at / 60) }; var m by remember { mutableIntStateOf(now.at % 60) }; var every by remember { mutableIntStateOf(now.at) }
     fun save(on: Boolean) = Hub.alarm(key, Hub.Alarm(on, if (key == "drink") every else h * 60 + m))
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) { save(true); close() } else Say.it("Notifications are off for Star Track in your phone's settings") }
-    Sheet(title, when (key) { "weigh" -> "Skipped on days you have already weighed in"; "log" -> "Skipped once you have logged three things"; "gym" -> "Only on training days, and not once you are done"; else -> "Between 8 am and 10 pm" }) {
+    Sheet(title, when (key) { "weigh" -> "Skipped on days you have already weighed in"; "log" -> "Skipped once you have logged three things"; "gym" -> "Only on training days, and not once you are done"; "week" -> "What went well, your workouts, and the best and worst food"; else -> "Between 8 am and 10 pm" }) {
         if (key == "drink") Seg(listOf("1 hour", "2 hours", "3 hours"), listOf(60, 120, 180).indexOf(every).coerceAtLeast(0)) { every = listOf(60, 120, 180)[it] }
         else Row(Modifier.fillMaxWidth(), Arrangement.Center, Alignment.CenterVertically) { Wheel(24, h, { val x = (it + 11) % 12 + 1; "$x ${if (it < 12) "am" else "pm"}" }, Modifier.width(140.dp)) { h = it }; T(":", 28, 700, p.ink3); Wheel(12, m / 5, { "%02d".format(it * 5) }, Modifier.width(100.dp)) { m = it * 5 } }
         Row(Modifier.padding(top = 20.dp), Arrangement.spacedBy(10.dp)) { if (now.on) SoftBtn("Turn off", Modifier.weight(.7f), tall = true) { save(false); close() }

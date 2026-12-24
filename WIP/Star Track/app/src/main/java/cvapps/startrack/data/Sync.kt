@@ -83,7 +83,7 @@ object Sync {
                 } else if (d.id.startsWith("f") && d.id !in wait) { val id = d.id.drop(1)
                     if (d.getBoolean("x") == true) { if (!first) { db.dropFood(id); changed = true } } else d.getString("j")?.let { Port.food(it) }?.let { db.put(it); changed = true } } }
             db.kv("cursor", cursor.toString()) }
-        me?.let { d -> val p = d.getString("p"); val s = d.getString("s"); val c = d.getString("c"); val a = d.getLong("k")?.toInt(); val h = d.getString("h"); val w = d.getString("w"); ui.post { Hub.takeMe(p, s, c, a, h, w, first) } }
+        me?.let { d -> val p = d.getString("p"); val s = d.getString("s"); val c = d.getString("c"); val a = d.getLong("k")?.toInt(); val h = d.getString("h"); val w = d.getString("w"); val b = d.getString("b"); val f = d.getString("f"); ui.post { Hub.takeMe(p, s, c, a, h, w, b, f, first) } }
         return changed }
 
     // ── going up ──
@@ -128,7 +128,7 @@ object Sync {
                     db.goals().forEach { (d, h, _) -> if (there["d$d"]?.strings("g")?.containsKey(h) != true) db.queue("g${d}_$h", d) }
                     db.foods().forEach { if ("f" + it.id !in there) db.queue("f" + it.id) }; if ("me" !in there && Hub.profile.setUp || "me" in there && (there["me"]?.getString("h") == null && Hub.habits.isNotEmpty() || there["me"]?.getString("w") == null && Train.plan != null)) db.queue("me")
                     db.kv("owner", u.uid); db.kv("was", u.uid); db.kv("sync", "1") }
-                Hub.reload(); open(u) }
+                Hub.reload(true); open(u) }
         } catch (e: Throwable) { state = State.Off; throw e } }
 
     /** Waits for the last changes to go up, but not for long. False when some could not be uploaded. */
@@ -138,7 +138,10 @@ object Sync {
         user = null; state = State.Off; waiting = 0; Hub.flag("cloud", false); cvapps.startrack.Pulse.plan(Hub.app); Cloud.signOut(Hub.app); if (!keep) Hub.forget() }
 
     /** Removes everything Star Track keeps in the cloud for this account. The phone keeps its copy. */
-    suspend fun deleteCloud() { val c = col ?: return; onDb { reg?.remove(); reg = null; db.kv("sync", null) }; Friends.leave(); c.get(Source.SERVER).await().documents.chunked(400).forEach { l -> val b = c.firestore.batch(); l.forEach { b.delete(it.reference) }; b.commit().await() }; signOut(true) }
+    suspend fun deleteCloud() { val c = col ?: return; Friends.leave(); onDb { reg?.remove(); reg = null; db.kv("sync", null) }
+        // When it stops half way, syncing goes on as before.
+        try { c.get(Source.SERVER).await().documents.chunked(400).forEach { l -> val b = c.firestore.batch(); l.forEach { b.delete(it.reference) }; b.commit().await() } } catch (e: Throwable) { onDb { db.kv("sync", "1"); listen() }; throw e }
+        signOut(true) }
 
     internal suspend fun <T> onDb(f: () -> T): T = suspendCancellableCoroutine { k -> Hub.io.execute { val r = runCatching(f); r.onSuccess { k.resume(it) }.onFailure { k.resumeWithException(it) } } }
 }

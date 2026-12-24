@@ -46,6 +46,9 @@ import cvapps.startrack.data.Hub
 import cvapps.startrack.data.Meal
 import cvapps.startrack.data.Nu
 import cvapps.startrack.data.Nutri
+import cvapps.startrack.data.Suggest
+import cvapps.startrack.data.Update
+import cvapps.startrack.data.Weekly
 import cvapps.startrack.data.date
 import kotlinx.coroutines.launch
 import java.time.LocalTime
@@ -57,7 +60,7 @@ import kotlin.math.sin
 import androidx.compose.foundation.layout.width
 
 @Composable fun pagePad(top: Dp = 8.dp): PaddingValues { val i = WindowInsets.systemBars.asPaddingValues(); return PaddingValues(top = i.calculateTopPadding() + top, bottom = i.calculateBottomPadding() + 104.dp) }
-@Composable fun tabList(t: Tab): LazyListState { val s = rememberLazyListState(); val n = Nav.again[t] ?: 0; LaunchedEffect(n) { if (n > 0) s.animateScrollToItem(0) }; return s }
+@Composable fun tabList(t: Tab): LazyListState { val s = rememberLazyListState(); val n = Nav.again[t] ?: 0; LaunchedEffect(n) { if (n > 0) s.animateScrollToItem(0) }; androidx.compose.runtime.SideEffect { Tour.lists[t] = s }; return s }
 fun dayName(d: Int) = when (d - Hub.now) { 0 -> "Today"; -1 -> "Yesterday"; else -> d.date().format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMM", Locale.ENGLISH)) }
 /** The same, in the middle of a sentence: "today", but "Monday, 21 Dec". */
 fun dayIn(d: Int) = if (d - Hub.now in -1..0) dayName(d).lowercase() else dayName(d)
@@ -65,18 +68,22 @@ fun dayIn(d: Int) = if (d - Hub.now in -1..0) dayName(d).lowercase() else dayNam
 /** The day at a glance: calories, the workout, meals, water and weight. Limits are in the Diary; stars, quests and friends are under Goals. */
 @Composable
 fun Home() {
-    val d = Hub.day; val total = remember(Hub.log, d) { Hub.total(d) }; val tip = tip(total, d); val pad = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+    val d = Hub.day; val total = remember(Hub.log, d) { Hub.total(d) }; val tip = tip(total, d); val fasting = fastOnHome(d); val pad = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
     LazyColumn(Modifier.fillMaxSize(), tabList(Tab.Home), pagePad(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item("top") { Header() }
         item("week") { WeekStrip(Modifier.padding(top = 4.dp, bottom = 4.dp)) }
-        item("energy") { EnergyCard(total, d, pad.reveal("energy", 0)) }
+        Update.news?.let { r -> item("update") { UpdateCard(r, pad.reveal("update", 0)) } }
+        item("energy") { EnergyCard(total, d, pad.spot("energy").reveal("energy", 0)) }
         // Something over its limit is worth a word right away; good news can wait at the end.
         if (tip?.icon == "warn") item("warn") { TipCard(tip, pad.reveal("warn", 1)) }
+        if (d == Hub.now && Weekly.ready(d)) item("report") { WeekCard(pad.reveal("report", 1)) }
+        if (fasting) item("fast") { FastCard(d, pad.reveal("fast", 1)) }
         if (d == Hub.now) item("gym") { GymCard(pad.reveal("gym", 1)) }
-        item("meals") { MealsCard(pad.reveal("meals", 2)) }
+        item("meals") { MealsCard(pad.spot("meals").reveal("meals", 2)) }
         item("water") { WaterCard(pad.reveal("water", 3)) }
         item("weight") { WeightCard(pad.reveal("weight", 4)) }
-        if (tip != null && tip.icon != "warn") item("tip") { TipCard(tip, pad.reveal("tip", 5)) }
+        if (bodyOn(d)) item("body") { BodyCard(d, pad.reveal("body", 5)) }
+        if (tip != null && tip.icon != "warn") item("tip") { TipCard(tip, pad.reveal("tip", 6)) }
     }
 }
 
@@ -93,7 +100,7 @@ private fun Header() {
         // The flame flickers while the streak is at risk tonight.
         if (streak > 0) { val risk = g.atRisk; val f = if (risk) rememberFlicker() else null
             Row(Modifier.padding(end = 10.dp).tap("Streak and goals", deep = true) { Nav.go(Tab.Goals) }.clip(CircleShape).background(if (risk) p.warn.copy(alpha = .16f) else p.card).padding(horizontal = 12.dp).height(42.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { Ico("flame", 18.dp, p.warn, Modifier.graphicsLayer { val s = 1f + .12f * (f?.value ?: 0f); scaleX = s; scaleY = s; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 1f) }, w = 2.1f); T("$streak", 15, 700) } }
-        Box(Modifier.size(42.dp).anchor(a).tap("Profile", deep = true) { Nav.open(Page.Profile, a.rect, 21.dp, p.ink) }.clip(CircleShape).background(p.ink), Alignment.Center) { if (name.isEmpty()) Ico("user", 20.dp, p.bg) else T(name.take(1).uppercase(), 17, 700, p.bg) }
+        Box(Modifier.size(42.dp).spot("me").anchor(a).tap("Profile", deep = true) { Nav.open(Page.Profile, a.rect, 21.dp, p.ink) }.clip(CircleShape).background(p.ink), Alignment.Center) { if (name.isEmpty()) Ico("user", 20.dp, p.bg) else T(name.take(1).uppercase(), 17, 700, p.bg) }
     }
 }
 
@@ -164,6 +171,7 @@ private fun MealsCard(m: Modifier) {
                 Column(Modifier.weight(1f)) { T(ml.label, 16, 600); T(if (e.isEmpty()) "About ${f0(Hub.plan.kcal * ml.share)} kcal" else e.joinToString(", ") { it.name }, 13, 400, p.ink2, lines = 1) }
                 if (e.isNotEmpty()) Amount(f0(e.fold(0f) { s, x -> s + x.n[Nu.KCAL] }), "kcal", 16, 650)
                 Box(Modifier.anchor(a)) { IcoBtn("plus", "Add to ${ml.label}", size = 40.dp, fill = p.sunk) { Nav.open(Page.Add(ml, d), a.rect, 20.dp, p.sunk) } } } }
+        Row(Modifier.padding(top = 6.dp, end = 6.dp, bottom = 8.dp), Arrangement.spacedBy(8.dp)) { SoftBtn("Say or type", Modifier.weight(1f), "mic") { Nav.open(Page.Ate(Meal.now(), d)) }; if (d == Hub.now) SoftBtn("What to eat?", Modifier.weight(1f), "sparkle") { Nav.open(Page.Ideas(Suggest.next(Hub.plate(d), Meal.now()), d)) } }
     }
 }
 

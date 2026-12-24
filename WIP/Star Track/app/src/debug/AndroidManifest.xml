@@ -1,8 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Test builds only: to put made-up watch data into Health Connect. -->
+    <uses-permission android:name="android.permission.health.WRITE_STEPS" />
+    <uses-permission android:name="android.permission.health.WRITE_SLEEP" />
+    <uses-permission android:name="android.permission.health.WRITE_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.WRITE_RESTING_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.WRITE_WEIGHT" />
     <!-- The Firestore emulator on the PC speaks plain HTTP. Real builds never do. -->
     <application android:usesCleartextTraffic="true">
         <activity android:name=".TestActivity" android:exported="true" />
+        <provider android:name=".TestStart" android:authorities="${applicationId}.teststart" android:exported="false" android:initOrder="200" />
+        <activity android:name=".WatchActivity" android:exported="true" />
         <!-- Debug builds only: runs the label reader over photos and saves the words it saw, for the unit tests. -->
         <activity android:name=".DumpActivity" android:exported="true" />
     </application>

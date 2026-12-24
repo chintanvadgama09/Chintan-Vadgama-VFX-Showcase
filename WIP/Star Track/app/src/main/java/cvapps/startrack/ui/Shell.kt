@@ -53,6 +53,7 @@ import cvapps.startrack.data.Hub
 import kotlinx.coroutines.delay
 import kotlin.math.max
 import cvapps.startrack.data.Train
+import cvapps.startrack.data.Update
 
 /** Short messages above the tab bar, with an undo where one makes sense. */
 object Say {
@@ -64,7 +65,13 @@ object Say {
 @Composable
 fun Shell() {
     val p = pal
-    LaunchedEffect(Friends.news) { Friends.news?.let { Friends.news = null; Say.it(it) } }
+    // News waits in line: one message at a time, and none over a celebration.
+    val next = Friends.news.firstOrNull(); val free = Say.now == null && Fanfare.queue.isEmpty() && Hub.profile.setUp && !Tour.on
+    // Somebody new is shown round once, right after the first questions. Coming back from an account or a backup on a new phone counts as new too.
+    val ctx = androidx.compose.ui.platform.LocalContext.current; LaunchedEffect(Hub.ready, Hub.profile.setUp) { if (Hub.ready) { if (!Hub.profile.setUp) Hub.note("tour", "todo") else { delay(600); Tour.begin(Update.version(ctx)); Update.check(ctx) } } }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Tour.spots.clear(); Tour.lists.clear() } }
+    LaunchedEffect(next, free) { if (next != null && free) { Friends.news.remove(next); val there = !next.comps && Nav.stack.lastOrNull()?.page is Page.Friends
+        Say.it(next.text, if (there) null else "See") { if (next.comps) { Nav.stack.clear(); if (Nav.tab != Tab.Goals) Nav.go(Tab.Goals) } else Nav.open(Page.Friends) } } }
     // Back goes to the home tab first, and only then out of the app.
     BackHandler(Hub.ready && Hub.profile.setUp && Nav.stack.isEmpty() && Nav.tab != Tab.Home) { Nav.go(Tab.Home) }
     Box(Modifier.fillMaxSize().background(p.bg)) {
@@ -79,7 +86,8 @@ fun Shell() {
         // Sheets wait for the data: a notification can open the weight sheet before the last weight is known.
         if (Hub.ready) Nav.stack.toList().forEachIndexed { i, o -> androidx.compose.runtime.key(o) { OverlayHost(o, i == Nav.stack.lastIndex) { PageContent(o.page) } } }
         // Messages stay readable over a celebration.
-        if (Hub.ready && Hub.profile.setUp) Party()
+        if (Hub.ready && Hub.profile.setUp && !Tour.on && Nav.stack.none { it.page is Page.New }) Party()
+        if (Hub.ready && Hub.profile.setUp) TourHost()
         Toasts()
         WipeHost()
     }
@@ -102,13 +110,13 @@ private fun BottomBar(m: Modifier) {
     Row(m.navigationBarsPadding().padding(bottom = 10.dp, start = 16.dp, end = 16.dp).widthIn(max = 480.dp).fillMaxWidth().shadow(if (p.dark) 0.dp else 14.dp, CircleShape, ambientColor = p.ink3, spotColor = p.ink3).clip(CircleShape).background(if (p.dark) p.sunk else p.card).height(68.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         // The tab's icon lifts and a small pill grows under it when picked. A dot means a workout is going on, or something is left on today's plan.
         @Composable fun item(t: Tab, dot: Boolean = false) { val on = Nav.tab == t; val c = if (on) p.accentText else p.ink2; val k by animateFloatAsState(if (on) 1f else 0f, bouncy(), label = "tab")
-            Column(Modifier.weight(1f).tap(t.label, deep = true) { buzz.tick(); Nav.go(t) }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.weight(1f).spot("tab.${t.name}").tap(t.label, deep = true) { buzz.tick(); Nav.go(t) }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(48.dp, 28.dp).drawBehind { if (k > .01f) { val w = size.width * (.45f + .55f * k.coerceAtMost(1.1f)); drawRoundRect(p.accentSoft, Offset((size.width - w) / 2, 0f), Size(w, size.height), CornerRadius(size.height / 2), alpha = k.coerceIn(0f, 1f)) }
                     if (dot) drawCircle(p.warn, 3.5.dp.toPx(), Offset(size.width / 2 + 13.dp.toPx(), 4.dp.toPx())) }, Alignment.Center) { Ico(t.icon, 24.dp, c, Modifier.graphicsLayer { translationY = -1.5.dp.toPx() * k }, w = if (on) 2.2f else 1.8f) }
                 T(t.label, 11, if (on) 700 else 500, c, Modifier.padding(top = 2.dp), lines = 1) } }
-        val left = Comps.invites().isNotEmpty() || Friends.asks.isNotEmpty() || Friends.cheers.isNotEmpty() || java.time.LocalTime.now().hour >= 17 && Hub.planned(Hub.now).any { !it.done(Hub.value(Hub.now, it)) }
+        val left = Comps.invites().isNotEmpty() || Friends.asks.isNotEmpty() || Friends.unread > 0 || java.time.LocalTime.now().hour >= 17 && Hub.planned(Hub.now).any { !it.done(Hub.value(Hub.now, it)) }
         item(Tab.Home); item(Tab.Diary)
-        Box(Modifier.padding(horizontal = 4.dp).size(56.dp).anchor(anchor).tap("Scan a pack", deep = true) { buzz.key(); Nav.open(Page.Scan, anchor.rect, 28.dp, p.accent, "scan") }.clip(CircleShape).background(p.accent), Alignment.Center) { Ico("scan", 26.dp, p.accentInk, w = 2.2f) }
+        Box(Modifier.padding(horizontal = 4.dp).size(56.dp).spot("scan").anchor(anchor).tap("Scan a pack", deep = true) { buzz.key(); Nav.open(Page.Scan, anchor.rect, 28.dp, p.accent, "scan") }.clip(CircleShape).background(p.accent), Alignment.Center) { Ico("scan", 26.dp, p.accentInk, w = 2.2f) }
         item(Tab.Train, Train.live != null && Nav.tab != Tab.Train); item(Tab.Goals, left && Nav.tab != Tab.Goals)
     }
 }
@@ -126,10 +134,10 @@ private fun BoxScope.Toasts() {
 @Composable
 private fun PageContent(page: Page) {
     when (page) {
-        Page.Scan -> ScanPage(); Page.Profile -> ProfilePage(); is Page.Add -> AddPage(page.meal, page.day); is Page.Eat -> EatSheet(page); is Page.Edit -> EditPage(page.food, page.then)
-        Page.Weigh -> WeighSheet(); Page.Moves -> MoveSheet(); Page.Water -> WaterSheet(); Page.AllNutrients -> NutrientSheet(); is Page.Clock -> ClockSheet(page.title, page.key)
+        Page.Scan -> ScanPage(); Page.Profile -> ProfilePage(); is Page.Add -> AddPage(page.meal, page.day); is Page.Ate -> AtePage(page.meal, page.day); is Page.Ideas -> IdeasSheet(page.meal, page.day); is Page.Eat -> EatSheet(page); is Page.Edit -> EditPage(page.food, page.then)
+        Page.Weigh -> WeighSheet(); Page.Moves -> MoveSheet(); Page.Water -> WaterSheet(); Page.Body -> BodySheet(); is Page.Fast -> FastPage(page.vrat); Page.AllNutrients -> NutrientSheet(); is Page.Clock -> ClockSheet(page.title, page.key)
         Page.Friends -> FriendsPage(); is Page.Friend -> FriendSheet(page.uid); is Page.Mixed -> MixedSheet(page.user); Page.SignOut -> SignOutSheet(); is Page.Keep -> KeepSheet(page.items, page.meal); is Page.Saved -> MealSheet(page.combo, page.meal, page.day)
-        Page.Trends -> TrendsPage(); is Page.Habit -> HabitSheet(page.habit); is Page.Tally -> TallySheet(page.habit, page.day); Page.Badges -> BadgesSheet(); is Page.NewComp -> NewCompPage(page.with); is Page.Comp -> CompPage(page.id)
-        Page.Foods -> FoodsPage(); is Page.Ingredients -> IngredientsPage(page.then); is Page.Setup -> SetupPage(page.mode); Page.Sounds -> SoundSheet(); is Page.Day -> DayPage(page.id); is Page.Player -> PlayerPage(page.end); is Page.Skip -> SkipSheet(page.day); is Page.Exercise -> ExerciseSheet(page.id); is Page.Pick -> PickPage(page)
+        Page.Trends -> TrendsPage(); Page.New -> NewSheet(); is Page.Week -> WeekPage(page.monday); is Page.Habit -> HabitSheet(page.habit); is Page.Tally -> TallySheet(page.habit, page.day); Page.Badges -> BadgesSheet(); is Page.NewComp -> NewCompPage(page.with); is Page.Comp -> CompPage(page.id)
+        Page.Foods -> FoodsPage(); is Page.Ingredients -> IngredientsPage(page.then); is Page.Setup -> SetupPage(page.mode); is Page.Quiz -> QuizPage(page.mode); Page.Sounds -> SoundSheet(); is Page.Day -> DayPage(page.id); is Page.Player -> PlayerPage(page.end); is Page.Skip -> SkipSheet(page.day); is Page.Exercise -> ExerciseSheet(page.id); is Page.Pick -> PickPage(page)
     }
 }

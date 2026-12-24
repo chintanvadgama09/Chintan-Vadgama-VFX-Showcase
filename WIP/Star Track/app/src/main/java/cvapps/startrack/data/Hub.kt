@@ -33,9 +33,13 @@ data class Profile(val name: String = "", val male: Boolean = true, val born: In
                    /** Calories burned can be eaten on top of the goal. Off, the goal stays the same whatever you burn. */
                    val eatBurned: Boolean = false,
                    /** What to look out for and what to work on when training. Like the rest of the profile it syncs to the person's own account only; friends never get to see it. */
-                   val cares: Set<Care> = emptySet(), val focus: Set<Focus> = emptySet(),
+                   val cares: Map<Care, Hurt> = emptyMap(), val focus: Set<Focus> = emptySet(),
                    /** Offers a softer session on period days. Only whether it is offered is kept, never when it was used for that. */
-                   val periodDays: Boolean = false) {
+                   val periodDays: Boolean = false,
+                   /** The answers that sharpen the workout plans. */
+                   val told: Told = Told(),
+                   /** The fasts kept every time they come round. */
+                   val vrats: Set<Vrat> = emptySet()) {
     /** For active people the goal already has their training in it, so burning more never raises it twice. */
     val counted get() = active == Active.Mid || active == Active.High
     val addsBurned get() = eatBurned && !counted
@@ -108,6 +112,10 @@ object Hub {
     var logUp by mutableStateOf(Alarm(false, 20 * 60 + 30)); private set
     var drink by mutableStateOf(Alarm(false, 120)); private set
     var trainUp by mutableStateOf(Alarm(false, 18 * 60)); private set
+    /** The evening before a vrat. */
+    var vratUp by mutableStateOf(Alarm(false, 19 * 60)); private set
+    /** "Your week is ready", on Mondays. */
+    var weekUp by mutableStateOf(Alarm(false, 9 * 60)); private set
     /** Unix time of the last backup to a file or the cloud. */
     var saved by mutableStateOf(0L); private set
     /** The app is on screen. News then shows inside it instead of as a notification. */
@@ -115,6 +123,8 @@ object Hub {
     /** A small setting the background parts read without the rest of the app. */
     internal fun flag(k: String, on: Boolean) = sp.edit().putBoolean(k, on).apply()
 
+    /** The app runs already, on screen or not. */
+    val awake get() = ::app.isInitialized
     @Synchronized fun start(ctx: Context) {
         if (::app.isInitialized) return
         app = ctx.applicationContext; db = Db.open(app); java.util.Locale.setDefault(java.util.Locale.ENGLISH) // numbers would otherwise come out in Devanagari digits on phones set to Marathi or Nepali
@@ -132,32 +142,33 @@ object Hub {
     private class All(val log: List<Entry>, val weights: List<Pair<Int, Float>>, val water: Map<Int, Int>, val moves: List<Move>, val foods: List<Food>, val goals: List<Triple<Int, String, Float>>)
     private fun readAll() = All(db.log(), db.weight(), db.water().toMap(), db.moves(), db.foods(), db.goals())
     private fun show(a: All) { log = a.log.groupBy { it.day }; weights = a.weights; water = a.water; moves = a.moves.groupBy { it.day }; mine = a.foods; goals = a.goals.groupBy { it.first }.mapValues { (_, l) -> l.associate { it.second to it.third } }; replan(); Friends.poke(); Comps.poke(); Widget.refresh(app) }
-    /** On the database thread, after the database changed underneath the screen. */
-    internal fun reload() { val seen = edits; val a = readAll(); ui.post { if (seen != edits) io.execute { reload() } else show(a) } }
+    /** On the database thread, after the database changed underneath the screen. [quiet]: a whole diary came in at once, and its old achievements are nothing new. */
+    internal fun reload(quiet: Boolean = false) { val seen = edits; val a = readAll(); ui.post { if (seen != edits) io.execute { reload(quiet) } else { show(a); if (quiet) hush() } } }
     private fun readAlarm(k: String, d: Alarm) = Alarm(sp.getBoolean("$k.on", d.on), sp.getInt("$k.at", d.at))
     private fun readPrefs() {
         theme = sp.getInt("theme", 0); haptics = sp.getBoolean("haptics", true); saved = sp.getLong("saved", 0); stars = sp.getStringSet("stars", emptySet())!!.toSet(); accent = sp.getInt("accent", 0); combos = Wire.combos(sp.getString("combos", null))
         habits = Habit.read(sp.getString("habits", null)); autoSteps = sp.getBoolean("steps.auto", false); wins = sp.getStringSet("wins", emptySet())!!.toSet(); Train.load(sp.getString("gym", null), sp.getString("gym.live", null))
-        weighIn = readAlarm("weigh", Alarm(false, 450)); logUp = readAlarm("log", Alarm(false, 1230)); drink = readAlarm("drink", Alarm(false, 120)); trainUp = readAlarm("gym", Alarm(false, 1080))
-        profile = Profile(sp.getString("name", "")!!, sp.getBoolean("male", true), sp.getInt("born", 1998), sp.getFloat("cm", 170f), Goal.entries[sp.getInt("goal", 1).coerceIn(0, 2)], Active.entries[sp.getInt("active", 1).coerceIn(0, 3)], sp.getFloat("target", 0f), sp.getInt("kcal", 0), sp.getStringSet("avoid", emptySet())!!.toSet(), Diet.entries[sp.getInt("diet", 2).coerceIn(0, 2)], sp.getBoolean("setup", false), sp.getBoolean("eatburned", false), Care.read(sp.getString("cares", "")!!), Focus.read(sp.getString("focus", "")!!), sp.getBoolean("perioddays", false))
+        weighIn = readAlarm("weigh", Alarm(false, 450)); logUp = readAlarm("log", Alarm(false, 1230)); drink = readAlarm("drink", Alarm(false, 120)); trainUp = readAlarm("gym", Alarm(false, 1080)); vratUp = readAlarm("vrat", Alarm(false, 1140)); weekUp = readAlarm("week", Alarm(false, 540)); fast = Fast.read(sp.getString("fast", null)); fastHours = sp.getInt("fast.h", 16)
+        profile = Profile(sp.getString("name", "")!!, sp.getBoolean("male", true), sp.getInt("born", 1998), sp.getFloat("cm", 170f), Goal.entries[sp.getInt("goal", 1).coerceIn(0, 2)], Active.entries[sp.getInt("active", 1).coerceIn(0, 3)], sp.getFloat("target", 0f), sp.getInt("kcal", 0), sp.getStringSet("avoid", emptySet())!!.toSet(), Diet.entries[sp.getInt("diet", 2).coerceIn(0, 2)], sp.getBoolean("setup", false), sp.getBoolean("eatburned", false), Care.read(sp.getString("cares", "")!!), Focus.read(sp.getString("focus", "")!!), sp.getBoolean("perioddays", false), Told.read(sp.getString("told", "")!!), Vrat.read(sp.getString("vrats", null)))
     }
     /** Every change goes through here: written on the database thread, then uploaded, shown to friends and drawn on the widget. */
     private fun work(f: () -> Unit) { edits++; io.execute { runCatching(f); Sync.poke(); Friends.poke(); Comps.poke(); Widget.refresh(app) } }
 
     // ── what is the same on all your phones, besides the diary ──
-    private fun touchMe() = work { if (db.kv("sync") == "1") db.queue("me") }
-    internal fun giveMe(): Map<String, Any> = mapOf("p" to Port.profile(profile).toString(), "s" to JSONArray(stars.toList()).toString(), "c" to Wire.combos(combos), "k" to accent, "h" to Habit.write(habits), "w" to (Train.write() ?: ""))
-    /** Settings from another phone. The first time, starred foods, saved meals and plans from both sides are kept. */
-    internal fun takeMe(p: String?, s: String?, c: String?, a: Int?, h: String?, w: String?, first: Boolean) {
+    internal fun touchMe() = work { if (db.kv("sync") == "1") db.queue("me") }
+    internal fun giveMe(): Map<String, Any> = mapOf("p" to Port.profile(profile).toString(), "s" to JSONArray(stars.toList()).toString(), "c" to Wire.combos(combos), "k" to accent, "h" to Habit.write(habits), "w" to (Train.write() ?: ""), "b" to party(), "f" to (fast?.write() ?: ""))
+    /** Settings from another phone. One with an older version of the app knows nothing of the newer answers, so those stay as they are here. The first time, starred foods, saved meals and plans from both sides are kept. */
+    internal fun takeMe(p: String?, s: String?, c: String?, a: Int?, h: String?, w: String?, b: String?, f: String?, first: Boolean) {
         // The workout plan: the cloud's, unless only this phone has one. An older version of the app sends none at all.
         val mine = first && Train.plan != null && w.isNullOrEmpty(); if (w != null && !mine) { Train.load(w, note("gym.live")); note("gym", w.ifEmpty { null }) }
+        val fasting = first && fast != null && f.isNullOrEmpty(); if (f != null && !fasting) { fast = Fast.read(f); note("fast", f.ifEmpty { null }) }
         val st = runCatching { Port.strings(JSONArray(s)) }.getOrDefault(stars); val co = if (c == null) combos else Wire.combos(c); val hb = if (h == null) habits else Habit.read(h)
-        val more = mine || first && (stars.any { it !in st } || combos.any { x -> co.none { it.id == x.id } } || habits.any { x -> hb.none { it.id == x.id } })
+        val more = party(b) or mine or fasting || first && (stars.any { it !in st } || combos.any { x -> co.none { it.id == x.id } } || habits.any { x -> hb.none { it.id == x.id } })
         stars = if (first) st + stars else st; combos = if (first) co + combos.filter { x -> co.none { it.id == x.id } } else co; habits = if (first) hb + habits.filter { x -> hb.none { it.id == x.id } } else hb; if (a != null) accent = a
         sp.edit().putStringSet("stars", stars).putString("combos", Wire.combos(combos)).putString("habits", Habit.write(habits)).putInt("accent", accent).apply()
-        runCatching { Port.profile(JSONObject(p!!)) }.getOrNull()?.let { keep(it.copy(setUp = true)) }; if (more) touchMe(); Friends.poke(); Remind.plan(app); Widget.refresh(app) }
+        runCatching { val j = JSONObject(p!!); Port.profile(j)?.let { x -> if (j.has("told")) x else x.copy(told = profile.told, vrats = profile.vrats, cares = x.cares.mapValues { (c, h) -> profile.cares[c] ?: h }) } }.getOrNull()?.let { keep(it.copy(setUp = true)) }; if (more) touchMe(); Friends.poke(); Remind.plan(app); Widget.refresh(app) }
     /** After signing out with "remove from this phone". */
-    internal fun forget() { stars = emptySet(); combos = emptyList(); habits = emptyList(); Train.load(null, null); sp.edit().remove("stars").remove("combos").remove("habits").remove("gym").remove("gym.live").apply(); keep(Profile()); Remind.plan(app) }
+    internal fun forget() { stars = emptySet(); combos = emptyList(); habits = emptyList(); Train.load(null, null); wins = emptySet(); fast = null; sp.edit().apply { listOf("stars", "combos", "habits", "said", "fast", "fast.h", "health", "health.first", "health.kg", "gym", "gym.live", "wins", "seen.badges", "seen.wins", "seen.level", "seen.quests", "seen.plan").forEach { remove(it) } }.apply(); keep(Profile()); Remind.plan(app) }
 
     internal fun note(k: String): String? = sp.getString(k, null)
     internal fun note(k: String, v: String?) = sp.edit().run { if (v == null) remove(k) else putString(k, v) }.apply()
@@ -165,7 +176,7 @@ object Hub {
 
     // ── profile and plan ──
     fun save(p: Profile) { keep(p); touchMe() }
-    private fun keep(p: Profile) { profile = p; replan(); sp.edit().putInt("diet", p.diet.ordinal).putString("name", p.name).putBoolean("male", p.male).putInt("born", p.born).putFloat("cm", p.cm).putInt("goal", p.goal.ordinal).putInt("active", p.active.ordinal).putFloat("target", p.target).putInt("kcal", p.kcal).putStringSet("avoid", p.avoid).putBoolean("setup", p.setUp).putBoolean("eatburned", p.eatBurned).putString("cares", Care.write(p.cares)).putString("focus", Focus.write(p.focus)).putBoolean("perioddays", p.periodDays).apply() }
+    private fun keep(p: Profile) { profile = p; replan(); sp.edit().putInt("diet", p.diet.ordinal).putString("name", p.name).putBoolean("male", p.male).putInt("born", p.born).putFloat("cm", p.cm).putInt("goal", p.goal.ordinal).putInt("active", p.active.ordinal).putFloat("target", p.target).putInt("kcal", p.kcal).putStringSet("avoid", p.avoid).putBoolean("setup", p.setUp).putBoolean("eatburned", p.eatBurned).putString("cares", Care.write(p.cares)).putString("focus", Focus.write(p.focus)).putBoolean("perioddays", p.periodDays).putString("told", p.told.write()).putString("vrats", Vrat.write(p.vrats)).apply() }
     fun kg(on: Int = Int.MAX_VALUE): Float? = weights.lastOrNull { it.first <= on }?.second ?: weights.firstOrNull()?.second
     fun planFor(p: Profile, kg: Float): Plan {
         val age = (LocalDate.now().year - p.born).coerceIn(14, 100); val bmr = 10 * kg + 6.25f * p.cm - 5 * age + if (p.male) 5 else -161
@@ -189,10 +200,17 @@ object Hub {
     /** Stars earned in the week that [d] is in. */
     fun week(d: Int = now): List<Int> { val m = d - (d.date().dayOfWeek.value - 1); return (0..6).map { if (m + it > now) 0 else earned(m + it).count } }
 
-    fun add(f: Food, amount: Float, meal: Meal, d: Int = day, salt: Float = 0f) {
-        val k = amount / 100; var n = f.n * k; if (salt > 0) n = n.with(Nu.SODIUM, n[Nu.SODIUM] + salt * k)
-        put(Entry(0, d, meal, f.id, f.name, amount, f.ml, n, System.currentTimeMillis(), (if (f.unsalted) f.rate(salt = salt) else f.rating)?.score))
-    }
+    fun add(f: Food, amount: Float, meal: Meal, d: Int = day) = put(f.entry(amount, meal, d))
+    /** Logs several things at once. What it gives back takes them out again. */
+    fun put(l: List<Entry>): () -> Unit { val at = System.currentTimeMillis(); val g = l.mapIndexed { i, e -> Entry(0, e.day, e.meal, e.food, e.name, e.amount, e.ml, e.n, at + i, e.score, Db.gid()) }; g.forEach { put(it) }
+        return { g.forEach { x -> entries(x.day).firstOrNull { it.gid == x.gid }?.let { remove(it) } } } }
+    /** Everything the ideas for a meal are made from. */
+    fun plate(d: Int = day): Plate { val often = HashMap<String, Int>(); for (x in d - 60 until d) entries(x).forEach { often.merge(it.food, 1, Int::plus) }
+        val own = combos.map { "One of your saved meals" to it.items } + (d - 2 downTo d - 45).flatMap { x -> entries(x).groupBy { it.meal }.values.filter { it.size > 1 }.map { "You had this on ${x.date().format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMM", java.util.Locale.ENGLISH))}" to it } }
+        return Plate(d, goal(d), plan, entries(d), profile.diet, profile.warnAbout, often, (entries(d) + entries(d - 1)).map { it.food }.toSet(), own, vrat(d) != null) }
+    /** What you meant the last time you corrected a name, so that it is right the next time. */
+    fun meant(): Map<String, String> = runCatching { JSONObject(note("said") ?: "{}").let { o -> o.keys().asSequence().associateWith { o.getString(it) } } }.getOrDefault(emptyMap())
+    fun meant(name: String, id: String) { val l = (meant() - name).entries.toList().takeLast(299); note("said", JSONObject().also { o -> l.forEach { o.put(it.key, it.value) }; o.put(name, id) }.toString()) }
     fun put(e0: Entry) { val e = if (e0.gid.isEmpty()) e0.with(gid = Db.gid()) else e0; work { val id = db.put(e); val r = e.with(id = id); ui.post { log = log + (e.day to (entries(e.day).filter { it.id != id } + r).sortedBy { it.at }) } } }
     fun remove(e: Entry) { log = log + (e.day to entries(e.day).filter { it.id != e.id }); work { db.dropEntry(e.id) } }
     fun change(e: Entry, amount: Float, meal: Meal) { val r = e.with(amount = amount, meal = meal, n = if (e.amount > 0) e.n * (amount / e.amount) else e.n); log = log + (e.day to entries(e.day).map { if (it.id == e.id) r else it }); work { db.put(r) } }
@@ -221,6 +239,18 @@ object Hub {
     fun put(m0: Move) { val m = if (m0.gid.isEmpty()) Move(m0.id, m0.day, m0.name, m0.mins, m0.kcal, Db.gid(), m0.x) else m0; work { val id = db.put(m); ui.post { moves = moves + (m.day to ((moves[m.day] ?: emptyList()).filter { it.id != id } + Move(id, m.day, m.name, m.mins, m.kcal, m.gid, m.x))) } } }
     fun remove(m: Move) { moves = moves + (m.day to (moves[m.day] ?: emptyList()).filter { it.id != m.id }); work { db.dropMove(m.id) }; if (m.x.isNotEmpty()) Train.undone(m) }
 
+    // ── fasting ──
+    /** The fast going on, the same on all your phones. */
+    var fast by mutableStateOf<Fast?>(null); private set
+    /** How long you fast for, as picked the last time. */
+    var fastHours by mutableIntStateOf(16); private set
+    fun fast(f: Fast?) { fast = f; note("fast", f?.write()); if (f != null) { fastHours = f.hours; sp.edit().putInt("fast.h", f.hours).apply() }; touchMe(); Remind.plan(app) }
+    /** Ends the fast and writes its hours to the day it ended on, unless it was over in less than one. What it gives back undoes that. */
+    fun endFast(at: Long): () -> Unit { val f = fast ?: return {}; val h = f.gone(at); val d = Fast.dayOf(at); val was = goals[d]?.get(Fast.DONE) ?: 0f; if (h >= 1f) set(d, Fast.DONE, max(was, min(h, 48f))); fast(null); return { set(d, Fast.DONE, was); fast(f) } }
+    /** Why [d] is a vrat for you: a day you always keep, or one you chose. Null when it is none, or you do not keep it this time. */
+    fun vrat(d: Int): Holy? = when (goals[d]?.get(Fast.VRAT)) { null, 0f -> Vrats.on(d, profile.vrats); 1f -> Vrats.on(d, profile.vrats) ?: Vrats.all(d).firstOrNull { it.kind!! < Vrat.Mon } ?: Holy(d, null, "Vrat"); else -> null }
+    fun vrat(d: Int, on: Boolean) = set(d, Fast.VRAT, (Vrats.on(d, profile.vrats) != null).let { usual -> if (on == usual) 0f else if (on) 1f else 2f })
+
     /** Days in a row with something logged, ending today or yesterday. A streak shield can stand in for a missed day. */
     fun streak(): Int = game().streak
     fun daysLogged() = log.count { it.value.isNotEmpty() }
@@ -242,9 +272,18 @@ object Hub {
     fun mark(k: String, v: Int) = sp.edit().putInt(k, v).apply()
     fun marks(k: String): Set<String>? = sp.getStringSet(k, null)
     fun marks(k: String, v: Set<String>) = sp.edit().putStringSet(k, v).apply()
+    /** Everything celebrated so far, as text. It goes along with the settings, so nothing is celebrated again on another phone. */
+    private fun party(): String = JSONObject().put("b", JSONArray((marks("seen.badges") ?: emptySet()).sorted())).put("w", JSONArray(wins.sorted())).also { o -> SEEN.forEach { (k, j) -> o.put(j, mark(k)) } }.toString()
+    /** Adds what another phone has celebrated. Nothing is ever taken away. True when this phone knows of more. */
+    private fun party(s: String?): Boolean { val o = runCatching { JSONObject(s!!) }.getOrNull() ?: return false; val b = Port.strings(o.optJSONArray("b") ?: JSONArray()).toSet(); val w = Port.strings(o.optJSONArray("w") ?: JSONArray()).toSet(); val had = marks("seen.badges") ?: emptySet(); val more = had.any { it !in b } || wins.any { it !in w }
+        marks("seen.badges", had + b); marks("seen.wins", (marks("seen.wins") ?: wins) + w); if (w.any { it !in wins }) { wins = wins + w; sp.edit().putStringSet("wins", wins).apply() }; SEEN.forEach { (k, j) -> val v = o.optInt(j, Int.MIN_VALUE); if (v > mark(k)) mark(k, v) }; return more }
+    private val SEEN = listOf("seen.level" to "l", "seen.quests" to "q", "seen.plan" to "p")
+    private fun hush() { val g = game(); marks("seen.badges", (marks("seen.badges") ?: emptySet()) + g.badges.filter { it.got }.map { it.id }); mark("seen.level", max(mark("seen.level"), g.level)); if (g.days[now]?.done?.let { d -> d.size == 3 && d.all { it } } == true) mark("seen.quests", now); touchMe() }
     fun remove(h: Habit) { habits = habits.filter { it.id != h.id }; saveHabits() }
     fun move(h: Habit, by: Int) { val i = habits.indexOfFirst { it.id == h.id }; val j = i + by; if (i < 0 || j !in habits.indices) return; habits = habits.toMutableList().also { val x = it[i]; it[i] = it[j]; it[j] = x }; saveHabits() }
     fun set(d: Int, hid: String, v: Float) { val x = v.coerceIn(0f, 1e6f); goals = goals + (d to ((goals[d] ?: emptyMap()) + (hid to x)).filterValues { it > 0f }); work { db.goal(d, hid, x) } }
+    /** What a watch measured, many days at once. */
+    internal fun measured(l: List<Triple<Int, String, Float>>) { val m = goals.toMutableMap(); l.forEach { (d, k, v) -> m[d] = (m[d] ?: emptyMap()) + (k to v) }; goals = m; work { db.batch { l.forEach { (d, k, v) -> db.goal(d, k, v) } } } }
     /** Ticks a goal off, or takes the tick back. Goals with an amount get one more step. */
     fun bump(d: Int, h: Habit) = set(d, h.id, if (h.check) (if (value(d, h) >= 1f) 0f else 1f) else value(d, h) + h.step)
     /** Steps the phone counted. They never lower a number typed in by hand. */
@@ -254,24 +293,26 @@ object Hub {
     // ── the game ──
     /** Competitions won, kept on this phone. */
     var wins by mutableStateOf<Set<String>>(emptySet()); private set
-    fun won(id: String) { if (id !in wins) { wins = wins + id; sp.edit().putStringSet("wins", wins).apply() } }
+    fun won(id: String) { if (id !in wins) { wins = wins + id; sp.edit().putStringSet("wins", wins).apply(); touchMe() } }
     fun facts(d: Int): Facts? { val e = entries(d); val ml = water[d]; val mv = moves[d]; val g = goals[d]; val kg = weights.binarySearchBy(d) { it.first } >= 0; val pl = planned(d)
-        if (e.isEmpty() && ml == null && mv.isNullOrEmpty() && g.isNullOrEmpty() && !kg && d != now) return null
+        // A day fasted without any food at all is a kept day, not a forgotten one.
+        val fasted = e.isEmpty() && ((g?.get(Fast.DONE) ?: 0f) >= 12f || (g?.get(Fast.VRAT) == 1f || d > now - 60 && profile.vrats.isNotEmpty()) && vrat(d) != null)
+        if (e.isEmpty() && ml == null && mv.isNullOrEmpty() && g.isNullOrEmpty() && !kg && d != now && !fasted) return null
         val n = total(d)
         return Facts(e.size, e.fold(0) { a, x -> a or (1 shl x.meal.ordinal) }, e.map { it.food.ifEmpty { it.name } }.distinct().size, n[Nu.KCAL], goal(d), n[Nu.PROTEIN], plan.protein, n[Nu.FIBRE], n[Nu.ADDED], n[Nu.SODIUM], earned(d).count, ml ?: 0, plan.water,
-            mv?.sumOf { it.mins } ?: 0, mv?.size ?: 0, kg, e.maxOfOrNull { it.score ?: 0f } ?: 0f, pl.size, pl.count { it.done(value(d, it)) }, steps(d), habits.any { it.made < d && it.on(d) }, habits.any { it.steps && it.made < d }) }
+            mv?.sumOf { it.mins } ?: 0, mv?.size ?: 0, kg, e.maxOfOrNull { it.score ?: 0f } ?: 0f, pl.size, pl.count { it.done(value(d, it)) }, steps(d), habits.any { it.made < d && it.on(d) }, habits.any { it.steps && it.made < d }, fasted) }
     private var memo: Pair<Array<Any?>, Game.Status>? = null
     /** XP, level, quests, shields and badges. Worked out again only when something they depend on changed. */
-    fun game(): Game.Status { val key = arrayOf<Any?>(log, water, moves, goals, weights, habits, plan, mine.size, Friends.mates.size, wins.size, now)
+    fun game(): Game.Status { val ever = marks("seen.badges"); val key = arrayOf<Any?>(log, water, moves, goals, weights, habits, plan, profile.vrats, ever, mine.size, Friends.mates.size, wins.size, now)
         memo?.let { (k, s) -> if (k.indices.all { k[it] === key[it] || k[it] == key[it] && k[it] is Number }) return s }
         val first = listOfNotNull(log.keys.minOrNull(), water.keys.minOrNull(), moves.keys.minOrNull(), goals.keys.minOrNull(), weights.firstOrNull()?.first).minOrNull() ?: now
-        return Game.play(maxOf(first, now - 3650), now, ::facts, Game.Extra(mine.size, Friends.mates.size, wins.size, moves.values.sumOf { l -> l.count { it.x.isNotEmpty() } })).also { memo = key to it } }
+        return Game.play(maxOf(first, now - 3650), now, ::facts, Game.Extra(mine.size, Friends.mates.size, wins.size, moves.values.sumOf { l -> l.count { it.x.isNotEmpty() } })).with(ever ?: emptySet()).also { memo = key to it } }
 
     // ── settings ──
     fun theme(t: Int) { theme = t; sp.edit().putInt("theme", t).apply() }
     fun accent(a: Int) { accent = a; sp.edit().putInt("accent", a).apply(); touchMe() }
     fun haptics(on: Boolean) { haptics = on; sp.edit().putBoolean("haptics", on).apply() }
-    fun alarm(k: String, a: Alarm) { when (k) { "weigh" -> weighIn = a; "log" -> logUp = a; "gym" -> trainUp = a; else -> drink = a }; sp.edit().putBoolean("$k.on", a.on).putInt("$k.at", a.at).apply(); Remind.plan(app) }
+    fun alarm(k: String, a: Alarm) { when (k) { "weigh" -> weighIn = a; "log" -> logUp = a; "gym" -> trainUp = a; "vrat" -> vratUp = a; "week" -> weekUp = a; else -> drink = a }; sp.edit().putBoolean("$k.on", a.on).putInt("$k.at", a.at).apply(); Remind.plan(app) }
     fun saved(t: Long) { saved = t; sp.edit().putLong("saved", t).apply() }
 
     // ── moving data in and out ──
@@ -285,7 +326,7 @@ object Hub {
                     p.log.forEach { if ("${it.day}|${it.at}|${it.name}|${it.amount}" !in have && (it.gid.isEmpty() || it.gid !in gids)) { db.put(ids[it.food]?.let { f -> Entry(0, it.day, it.meal, f, it.name, it.amount, it.ml, it.n, it.at, it.score, it.gid) } ?: it.with(id = 0)); logs++ } }
                     p.weights.forEach { db.weight(it.first, it.second) }; p.water.forEach { db.water(it.first, it.second) }; p.moves.forEach { if ("${it.day}|${it.name}|${it.mins}" !in hadMoves) db.put(Move(0, it.day, it.name, it.mins, it.kcal, x = it.x)) }
                     p.goals.forEach { (d, h, v) -> if ((db.goalOn(d, h) ?: 0f) < v) db.goal(d, h, v) } }
-                reload(); Sync.poke()
+                reload(true); Sync.poke()
                 ui.post { if (p.profile != null && !profile.setUp) save(p.profile.copy(setUp = true)); p.combos.filter { c -> combos.none { it.id == c.id } }.forEach { keep(it) }; p.stars.filter { it !in stars }.forEach { star(it) }; p.habits.filter { h -> habits.none { it.id == h.id } }.forEach { put(it) }; if (Train.plan == null && p.routine != null) Train.restore(p.routine, p.waiting.associateBy { it.mode }) }
                 listOfNotNull(if (foods > 0) "$foods foods" else null, if (logs > 0) "$logs log entries" else null, if (p.weights.isNotEmpty()) "${p.weights.size} weights" else null).joinToString(", ").ifEmpty { "nothing new" }.let { "Imported $it." }
             }.getOrElse { "Import failed. Nothing was changed." }

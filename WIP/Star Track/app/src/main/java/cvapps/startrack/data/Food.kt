@@ -11,7 +11,7 @@ class Food(val id: String, val name: String, val alt: String, val cat: String, v
     val u get() = if (ml) "ml" else "g"
     /** The recipe was measured without table salt, so its sodium is too low until you say how salty it was. */
     val unsalted get() = 'S' in flags
-    val source get() = when { mine -> "Your database"; id.startsWith("p") -> "Open Food Facts"; id.startsWith("u") -> "USDA FoodData Central"; id.startsWith("e") -> "Typical values"; else -> "Indian Nutrient Databank" + (if ('O' in flags) ", frying oil corrected" else "") + (if ('D' in flags) ", cooking water added" else "") }
+    val source get() = when { mine -> "Your database"; id.startsWith("p") -> "Open Food Facts"; id.startsWith("u") -> "USDA FoodData Central"; 'E' in flags -> "Typical values"; else -> "Indian Nutrient Databank" + (if ('O' in flags) ", frying oil corrected" else "") + (if ('D' in flags) ", cooking water added" else "") }
     val tags get() = flags.filter { it in "PMGCWHU" }
     val group by lazy(LazyThreadSafetyMode.NONE) { Rater.group("$name $alt", cat, n) }
     /** Null for a masala or a supplement. [salt] is mg per 100 g put on an unsalted recipe: 240 is a normally salted dish. */
@@ -20,6 +20,9 @@ class Food(val id: String, val name: String, val alt: String, val cat: String, v
     /** 0 vegetarian, 1 has egg, 2 meat or fish. Null when the name cannot tell: a cake may hold egg, and a pack has its own mark. */
     val kind: Int? by lazy(LazyThreadSafetyMode.NONE) { Kind.of("$name $alt", packaged) }
     fun key() = "$name $alt $brand"
+    /** [amount] g or ml of it, eaten. A recipe that was measured without table salt gets the normal amount, unless [salt] says otherwise, in mg of sodium per 100 g. */
+    fun entry(amount: Float, meal: Meal, day: Int, salt: Float = if (unsalted) 240f else 0f): Entry { val k = amount / 100; var x = n * k; if (salt > 0) x = x.with(Nu.SODIUM, x[Nu.SODIUM] + salt * k)
+        return Entry(0, day, meal, id, name, amount, ml, x, System.currentTimeMillis(), (if (unsalted) rate(salt = salt) else rating)?.score) }
     fun with(id: String = this.id, name: String = this.name, brand: String = this.brand, cat: String = this.cat, ml: Boolean = this.ml, serving: String = this.serving, grams: Float = this.grams, n: Nutri = this.n, flags: String = this.flags, barcode: String? = this.barcode, ingredients: String? = this.ingredients, made: Long = this.made) =
         Food(id, name, alt, cat, ml, serving, grams, flags, n, brand, barcode, ingredients, made)
 }

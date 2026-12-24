@@ -338,3 +338,26 @@ Aloo paratha with curd|Aloo paratha dahi|Main dishes|plate|250|180 5 24 2.6 0 2.
 Rajma rice bowl||Main dishes|bowl|350|135 4.8 23 1.2 0 3.6 2.6 0.5 0 1 270
 Paneer|Indian cottage cheese|Dairy|100 g|100|295 18.5 3.5 2.6 0 0 23 14 0.6 66 25
 Paneer, low fat|Diet paneer, Skimmed milk paneer|Dairy|100 g|100|185 22 5 4 0 0 8.5 5.2 0.2 28 40
+Mixed vegetable sabzi|Sabzi, Mix veg, Shaak, Mixed veg curry|Main dishes|bowl|150|95 2.6 10 3.5 0 3.2 5 0.8 0.1 0 330
+Papad, roasted|Papadum, Appalam, Udad papad|Snacks|papad|10|371 25.6 59.9 0 0 18.6 3.3 1.1 0 5 1745
+Papad, fried|Fried papad|Snacks|papad|13|480 19 45 0 0 14 25 3.5 0.2 4 1310
+Khakhra|Khakhara, Methi khakhra, Masala khakhra|Grains|khakhra|15|430 12 68 2 0 9 12 2.5 0.1 0 620
+Pav|Pao, Ladi pav, Bun|Grains|pav|45|275 8 52 6 4 2.5 3.8 0.9 0.1 0 480
+Kachumber salad|Green salad, Kachumbar, Cucumber tomato onion salad|Soups & salads|bowl|100|28 1.2 5.5 2.8 0 1.6 0.2 0 0 0 120
+Soya chunks sabzi|Soya bari, Nutrela curry, Meal maker curry|Main dishes|bowl|150|130 12 9 2 0 4 5 0.8 0.1 0 340
+Mutton curry|Mutton masala, Gosht curry, Mutton gravy|Main dishes|bowl|200|160 13 4 1.2 0 0.8 10 3.4 0.2 48 390
+Mixed dry fruits|Dry fruits, Mixed nuts, Mewa|Nuts & seeds|handful|30|545 15 32 18 0 8 40 5 0 0 8
+Lemon tea with sugar|Nimbu chai, Lemon tea|Drinks|cup|150|22 0 5.5 5.3 5.3 0 0 0 0 0 3
+Coffee with milk and sugar|Coffee, Milk coffee, Hot coffee, Nescafe coffee|Drinks|cup|150|55 1.6 8 7.6 5.5 0 1.8 1.1 0 6 24
+Moong dal khichdi, home style|Khichdi, Dal khichdi, Khichri|Main dishes|bowl|250|115 4.2 19 0.6 0 2 2.4 0.9 0 3 260
+Gulab jamun|Gulab jaman, Kala jamun|Sweets|piece|45|320 5 47 38 35 0.5 12.5 5 0.3 15 90
+Rasgulla, shop|Rosogolla, Rasagola|Sweets|piece|50|186 4 39.5 35 35 0 1.6 1 0 6 25
+Rasmalai, shop|Ras malai|Sweets|piece|70|190 6 25 22 18 0 7.5 4.6 0.1 24 50
+Ice cream|Vanilla ice cream, Ice cream scoop|Sweets|scoop|65|205 3.6 24 21 18 0.4 10.6 6.6 0.3 35 75
+Shrikhand|Kesar shrikhand, Elaichi shrikhand, Amrakhand|Sweets|small bowl|100|255 6 40 38 34 0 7.8 4.9 0.2 20 45
+Vrat ke aloo|Farali batata, Jeera aloo with sendha namak, Upvas batata|Main dishes|bowl|150|120 2 18 1 0 2 4.5 0.7 0 0 260
+Rajgira roti|Amaranth roti, Rajgira paratha, Vrat ki roti|Grains|piece|60|265 7 42 1 0 5 7.5 1.5 0 0 220
+Singhara halwa|Water chestnut halwa, Singhare ke atte ka halwa|Sweets|bowl|100|290 2 42 26 26 1.5 13 7.5 0.2 30 10
+Farali chivda|Falahari namkeen, Vrat namkeen, Upvas chivda|Snacks|handful|30|540 6 52 6 4 4 34 6 0.2 0 420
+Samo kheer|Moraiyo kheer, Sama ke chawal ki kheer, Vrat ki kheer|Sweets|bowl|150|125 3.2 19 12 9 0.5 4 2.5 0 12 38
+Jaggery|Gud, Gol, Gur, Vellam|Sweets|piece|10|383 0.4 97 85 85 0 0.1 0 0 0 30

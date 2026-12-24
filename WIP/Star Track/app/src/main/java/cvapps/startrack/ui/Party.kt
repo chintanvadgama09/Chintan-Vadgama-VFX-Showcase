@@ -47,19 +47,20 @@ object Fanfare {
     fun cheer(icon: String, title: String, text: String) = add(Moment(icon, title, text))
     private fun add(m: Moment) { if (queue.none { it.title == m.title && it.text == m.text }) queue += m }
 
-    /** Compares what is earned now with what was celebrated before. On the first run nothing is celebrated: old progress is simply taken as seen. */
-    fun check(g: Game.Status) { val now = Hub.now
-        val lv = Hub.mark("seen.level"); if (lv == Int.MIN_VALUE) Hub.mark("seen.level", g.level) else if (g.level > lv) { Hub.mark("seen.level", g.level); add(Moment("crown", "Level ${g.level}", "You are a ${levelName(g.level)} now. ${f0((g.span - g.into).toFloat())} XP to the next level.")) }
-        val got = g.badges.filter { it.got }.map { it.id }.toSet(); val had = Hub.marks("seen.badges")
-        if (had == null) Hub.marks("seen.badges", got) else { (got - had).forEach { id -> g.badges.first { it.id == id }.let { add(Moment(it.icon, it.title, "New badge: ${it.text.replaceFirstChar { c -> c.lowercase() }}.")) } }; if (got != had) Hub.marks("seen.badges", got) }
+    /** Compares what is earned now with what was celebrated before. On the first run nothing is celebrated: old progress is simply taken as seen. What was celebrated once is remembered for good and never comes again, on this phone or the next. */
+    fun check(g: Game.Status) { val now = Hub.now; var more = false
+        val lv = Hub.mark("seen.level"); if (lv == Int.MIN_VALUE) Hub.mark("seen.level", g.level) else if (g.level > lv) { Hub.mark("seen.level", g.level); more = true; add(Moment("crown", "Level ${g.level}", "You are a ${levelName(g.level)} now. ${f0((g.span - g.into).toFloat())} XP to the next level.")) }
+        val had = Hub.marks("seen.badges"); val fresh = g.fresh(had); if (had == null || fresh.isNotEmpty()) { more = true; Hub.marks("seen.badges", (had ?: emptySet()) + g.badges.filter { it.got }.map { it.id }) }
+        if (fresh.size == 1) fresh[0].let { add(Moment(it.icon, it.title, "New badge: ${it.text.replaceFirstChar { c -> c.lowercase() }}.")) }
+        else if (fresh.size > 1) add(Moment("medal", "${fresh.size} new badges", fresh.map { it.title }.let { l -> l.dropLast(1).joinToString(", ") + " and " + l.last() } + "."))
         val day = g.days[now]; val q = Hub.mark("seen.quests"); val all3 = day != null && day.done.size == 3 && day.done.all { it }
         if (q == Int.MIN_VALUE) Hub.mark("seen.quests", if (all3) now else now - 1)
-        else if (all3 && q != now) { Hub.mark("seen.quests", now); add(Moment("gift", "All three quests done", "The daily chest is yours: +${Game.QUEST_XP * 3 + Game.CHEST_XP} XP from today's quests.")) }
+        else if (all3 && q != now) { Hub.mark("seen.quests", now); more = true; add(Moment("gift", "All three quests done", "The daily chest is yours: +${Game.QUEST_XP * 3 + Game.CHEST_XP} XP from today's quests.")) }
         val pl = Hub.planned(now); val pm = Hub.mark("seen.plan")
-        if (pl.size >= 2 && pl.all { it.done(Hub.value(now, it)) } && pm != now) { Hub.mark("seen.plan", now); add(Moment("check", "Plan complete", "Everything on today's plan, done. +20 XP for the whole plan.")) }
-        val won = Hub.wins; val seenWins = Hub.marks("seen.wins")
-        if (seenWins == null) Hub.marks("seen.wins", won)
-        else if (won != seenWins) { (won - seenWins).forEach { id -> val c = Comps.all.firstOrNull { it.id == id }; add(Moment("trophy", "You won!", if (c != null) "First place in \u201c${c.name}\u201d. Well played." else "First place. Well played.")) }; Hub.marks("seen.wins", won) }
+        if (pl.size >= 2 && pl.all { it.done(Hub.value(now, it)) } && pm != now) { Hub.mark("seen.plan", now); more = true; add(Moment("check", "Plan complete", "Everything on today's plan, done. +20 XP for the whole plan.")) }
+        val won = Hub.wins; val seenWins = Hub.marks("seen.wins"); val new = if (seenWins == null) emptySet() else won - seenWins
+        if (seenWins == null || new.isNotEmpty()) { Hub.marks("seen.wins", (seenWins ?: emptySet()) + won); new.forEach { id -> val c = Comps.all.firstOrNull { it.id == id }; add(Moment("trophy", "You won!", if (c != null) "First place in \u201c${c.name}\u201d. Well played." else "First place. Well played.")) } }
+        if (more) Hub.touchMe()
     }
 }
 

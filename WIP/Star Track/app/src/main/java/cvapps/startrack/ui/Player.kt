@@ -71,7 +71,7 @@ fun PlayerPage(end: Boolean = false) { val p = pal; val close = LocalClose.curre
         if (over) Ending(l, { ending = false; if (l.over && l.session.guided) guideAgain(); if (l.over) Train.edit(l.copy(restTo = 1L)) }, close) else if (l.session.guided) Guided(l) { ending = true } else Going(l)
     } }
 
-@Composable private fun Elapsed(l: Live) { val t by rememberClock(true, 1000); T(mmss(((t - l.start) / 1000).toInt().coerceIn(0, 86_399)) + " \u00b7 ${l.done} of ${l.of} sets", 13, 500, pal.ink2, lines = 1) }
+@Composable private fun Elapsed(l: Live) { val t by rememberClock(true, 1000); T((if (l.left(t)) "" else mmss(((t - l.start) / 1000).toInt().coerceIn(0, 86_399)) + " \u00b7 ") + "${l.done} of ${l.of} sets", 13, 500, pal.ink2, lines = 1) }
 
 /** One piece for each exercise, as long as it has sets. */
 @Composable
@@ -101,6 +101,7 @@ private fun ColumnScope.Going(l: Live) { val p = pal; val buzz = rememberBuzz();
                         IcoBtn("swap", "Swap for another", size = 40.dp, fill = p.sunk, ink = p.ink2) { Nav.open(Page.Pick("Instead of ${x.e.name}", x.e.part, l.session.items.map { it.ex }.toSet()) { n -> swap(at, n) }) } } }
                 Row(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T(x.e.name, 24, 750, lines = 2, lh = 1.15f); T("Set ${(l.sets[at].size + 1).coerceAtMost(max(x.sets, l.sets[at].size))} of ${x.sets} \u00b7 ${x.e.part.label.lowercase()}", 14, 450, p.ink2) }
                     IcoBtn("back", "Exercise before", size = 42.dp) { go(l.at - 1) }; IcoBtn("next", "Next exercise", size = 42.dp) { go(l.at + 1) } } } }
+        remember(i.ex) { Train.fit(Train.of(Mode.Gym)?.level ?: 1).against(e) }?.let { w -> Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(R16).background(p.card).padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Ico("warn", 18.dp, p.warnText, w = 2.1f); T(w, 14, 500, m = Modifier.weight(1f)) } }
         Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(R16).background(p.accentSoft).padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Ico("bolt", 18.dp, p.accentText, w = 2.1f); T(coach.why, 14, 500, m = Modifier.weight(1f)) }
         if (sets.isNotEmpty()) Row(Modifier.padding(top = 10.dp).fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { sets.takeLast(4).forEach { s -> Box(Modifier.clip(CircleShape).background(p.card).padding(horizontal = 12.dp, vertical = 7.dp)) { T(if (s.kg > 0) "${s.reps} \u00d7 ${Coach.kg(s.kg)} kg" else "${s.reps}" + if (e.timed) " s" else if (e.minutes) " min" else "", 13, 650, lines = 1) } }; Spacer(Modifier.weight(1f))
             Box(Modifier.tap("Take back the last set") { Train.edit(l.copy(sets = l.sets.mapIndexed { k, x -> if (k == l.at) x.dropLast(1) else x }, restTo = 0)) }.padding(8.dp)) { T("Undo", 13, 650, p.ink2) } }

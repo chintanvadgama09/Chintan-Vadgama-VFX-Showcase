@@ -74,7 +74,7 @@ fun levelName(l: Int) = when { l < 5 -> "Cadet"; l < 10 -> "Ensign"; l < 15 -> "
 /** What you do for yourself on one side, what you do with friends on the other. */
 @Composable
 fun Goals() {
-    val d = Hub.day; val g = Hub.game(); val pad = Modifier.padding(horizontal = 16.dp); val news = Comps.invites().size + Friends.asks.size + Friends.cheers.size; var side by remember { mutableStateOf(0) }
+    val d = Hub.day; val g = Hub.game(); val pad = Modifier.padding(horizontal = 16.dp); val news = Comps.invites().size + Friends.asks.size + Friends.unread; var side by remember { mutableStateOf(0) }
     LaunchedEffect(news > 0) { if (news > 0) side = 1 }
     LazyColumn(Modifier.fillMaxSize(), tabList(Tab.Goals), pagePad(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item("title") { Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { T("Goals", 28, 750, m = Modifier.weight(1f), lines = 1); if (d != Hub.now && side == 0) SoftBtn("Today") { Hub.day = Hub.now }; IcoBtn("medal", "Badges") { Nav.open(Page.Badges) } } }
@@ -84,8 +84,9 @@ fun Goals() {
             item("level") { LevelCard(g, d, pad.reveal("level", 0)) }
             item("plan") { PlanCard(d, pad.reveal("plan", 1)) }
             item("quests") { QuestsCard(g, d, pad.reveal("quests", 2)) }
-            item("stars") { StarsCard(pad.reveal("stars", 3)) }
-            if (Hub.habits.any { it.steps }) item("steps") { StepsCard(d, pad.reveal("steps", 4)) }
+            item("more") { Card(pad.fillMaxWidth().reveal("more", 3), PaddingValues(horizontal = 16.dp, vertical = 6.dp)) { WeekRow(); Line(); FastRow() } }
+            item("stars") { StarsCard(pad.reveal("stars", 4)) }
+            if (Hub.habits.any { it.steps }) item("steps") { StepsCard(d, pad.reveal("steps", 5)) }
         } else {
             item("friends") { FriendsCard(pad.fillMaxWidth()) }
             item("comps") { CompsCard(pad) }
@@ -246,10 +247,10 @@ fun CompRow(c: Comp, m: Modifier = Modifier) { val p = pal; val u = Sync.user?.u
     Row(m.fillMaxWidth().anchor(a).tap(c.name) { Nav.open(Page.Comp(c.id), a.rect) }.padding(vertical = 9.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Box(Modifier.width((40 + 18 * (minOf(c.people.size, 3) - 1)).dp)) { c.people.take(3).forEachIndexed { i, id -> val pl = c.player(id); Box(Modifier.zIndex(3f - i).offset(x = (18 * i).dp).size(40.dp).background(p.card, CircleShape), Alignment.Center) { Avatar(pl?.name ?: c.nameOf[id] ?: "?", pl?.hue ?: 0, 35.dp, Modifier.graphicsLayer { alpha = if (pl == null) .45f else 1f }) } } }
         Column(Modifier.weight(1f)) { T(c.name, 16, 600, lines = 1)
-            val line = when { me == null -> "${c.nameOf[c.owner] ?: "A friend"} invited you"; c.over(now) -> t.firstOrNull()?.let { if (it.uid == u) "Finished \u00b7 you won" else "Finished \u00b7 ${it.name} won" } ?: "Finished"
+            val line = when { me == null -> "${c.nameOf[c.owner] ?: "A friend"} invited you"; c.over(now) && !c.settled(now) -> "Finished \u00b7 the last totals are coming in"; c.over(now) -> t.firstOrNull()?.let { if (it.uid == u) "Finished \u00b7 you won" else "Finished \u00b7 ${it.name} won" } ?: "Finished"
                 c.soon(now) -> "Starts ${if (c.start - now == 1) "tomorrow" else "in ${c.start - now} days"}"; else -> { val left = c.end - now + 1; val place = Score.place(c, me); "${if (left == 1) "Last day" else "$left days left"} \u00b7 ${place.th()} of ${c.players.size}" } }
             T(line, 13, 450, if (me == null) p.accentText else p.ink2, lines = 1) }
-        if (me == null) Box(Modifier.size(10.dp).background(p.accent, CircleShape)) else if (c.over(now) && t.firstOrNull()?.uid == u && c.players.size > 1) Ico("trophy", 20.dp, p.amber, w = 2.1f) else Ico("next", 16.dp, p.ink3)
+        if (me == null) Box(Modifier.size(10.dp).background(p.accent, CircleShape)) else if (c.settled(now) && t.firstOrNull()?.uid == u && c.players.size > 1) Ico("trophy", 20.dp, p.amber, w = 2.1f) else Ico("next", 16.dp, p.ink3)
     } }
 fun Int.th() = "$this" + if (this % 100 in 11..13) "th" else when (this % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
 

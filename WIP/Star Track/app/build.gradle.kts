@@ -22,8 +22,9 @@ android {
         applicationId = "cvapps.startrack"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.6.0"
+        // Both go up with every version. The name is in the settings, in the APK's file name, and is what the app compares with the releases on GitHub.
+        versionCode = 9
+        versionName = "2.0.0"
         androidResources.localeFilters += listOf("en")
     }
 
@@ -93,6 +94,9 @@ dependencies {
     implementation("androidx.credentials:credentials:1.6.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.2.1")
+
+    // Android's own store for what watches and health apps measure. Reading it is free, stays on the phone, and only happens once you connect it.
+    implementation("androidx.health.connect:connect-client:1.1.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

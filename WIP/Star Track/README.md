@@ -5,8 +5,8 @@ Scan an Indian food packet, get a rating out of 10, and keep track of what you e
 ## Build
 
 ```powershell
-.\build.ps1          # signed release, copied to StarTrack.apk
-.\build.ps1 test     # unit tests: label reader, rating, search, import/export, sync, colours, levels, quests, streaks, steps, competitions, workouts, yoga, dance, beats
+.\build.ps1          # signed release, copied to StarTrack-<version>.apk
+.\build.ps1 test     # unit tests: label reader, rating, search, sentences, meal ideas, import/export, sync, colours, levels, quests, streaks, steps, sleep, vrat days, fasting, weekly report, competitions, workouts, injuries, questions, yoga, dance, beats, versions
 .\build.ps1 debug
 ```
 
@@ -14,16 +14,23 @@ To try the shrunk release on an emulator: `.\gradlew.bat assembleRelease -Pemula
 
 `startrack-release.jks` and `keystore.properties` sign the app and are not in git. Keep a copy somewhere safe: without them an update cannot be installed over the old version.
 
+## Versions
+
+The version is in one place, `versionCode` and `versionName` in `app/build.gradle.kts`. The settings show it and `build.ps1` names the APK after it.
+
+The app looks once a day for a newer one in the [Releases](https://github.com/chintanvadgama09/Chintan-Vadgama-VFX-Showcase/releases) of this repository (`data/Update.kt`). To hand out a version: raise both numbers, run `.\build.ps1`, make a release on GitHub with any tag, and drop `StarTrack-x.y.z.apk` into it. The file name is what counts, so it must stay as the script made it. Drafts and pre-releases are ignored. What the app says is new is `NEWS` in `ui/Tour.kt`.
+
 ## Where things are
 
 | Folder | What |
 | --- | --- |
 | `scan/` | Text reader, label parser, voting between photos, rating |
-| `data/` | Foods, log database, import/export, all app state (`Hub`), sync (`Sync`, `Wire`), friends, the daily plan (`Plan`), levels, quests and badges (`Game`), competitions (`Race`, `Comps`), step counter (`Steps`), workouts: `Gym` (exercises, plan maker, skipping, progress), `Yoga`, `Dance`, `Fit` (what a body changes about a plan), `Flow` (cuts a class or a song into timed steps), `Beat` (makes every sound), `Speak` (what the voice says, in three languages); `Train` is what the app is doing with them |
+| `data/` | Foods, log database, import/export, all app state (`Hub`), sync (`Sync`, `Wire`), friends, the daily plan (`Plan`), levels, quests and badges (`Game`), competitions (`Race`, `Comps`), step counter (`Steps`), workouts: `Gym` (exercises, plan maker, skipping, progress), `Yoga`, `Dance`, `Fit` (what a body changes about a plan), `Flow` (cuts a class or a song into timed steps), `Load` (what every exercise asks of every joint), `Quiz` (the questions before a plan), `Beat` (makes every sound), `Speak` (what the voice says, in three languages); `Train` is what the app is doing with them. `Eaten` reads "2 roti, dal and chaas", `Suggest` finds what to eat now, `Moon` works out the vrat days, `Fast` is the fasting timer, `Health` reads Health Connect, `Report` writes the week up, `Update` looks for a newer version |
 | `Widget.kt` | Home screen widget |
-| `Pulse.kt` | Hourly background job, only when signed in or counting steps: reads the step counter and sends totals to competitions |
+| `Pulse.kt` | Two background jobs. About every hour, when signed in or counting steps: the step counter, the diary and competitions. Every quarter of an hour, only with friends on: requests, cheers and new friends, which become notifications. Android allows nothing faster without a paid push service |
+| `Remind.kt` | Reminders. Android may deliver one an hour late, so one that is due is left alone, and one that Android has lost (a restart, an app that was stopped) is planned again |
 | `firestore.rules` | Who may read what in the cloud. Holds CVExpense's rules too |
-| `ui/` | Screens, charts, motion. `Poses.kt` holds the poses of every exercise and works out the limbs, `Figure.kt` puts them on the screen. `Setup.kt` makes a plan, `Player.kt` runs a gym workout, `Guide.kt` a yoga or dance session, `Sound.kt` plays the beat and the voice |
+| `ui/` | Screens, charts, motion. `Poses.kt` holds the poses of every exercise and works out the limbs, `Figure.kt` puts them on the screen. `Setup.kt` makes a plan, `Player.kt` runs a gym workout, `Guide.kt` a yoga or dance session, `Sound.kt` plays the beat and the voice. `Tour.kt` is the first look round and the version card |
 | `tools/` | Rebuilds `foods.tsv`, and the logo (`logo.py`). Tests the privacy rules (`test_rules.py`) |
 | `app/src/debug/` | Test screens. Never in a normal release |
 
@@ -33,7 +40,11 @@ To try the shrunk release on an emulator: `.\gradlew.bat assembleRelease -Pemula
 - USDA FoodData Central: 263 basics. Public domain.
 - Open Food Facts: 11,576 packaged products in search, and about 3,000 more barcodes. `tools/fetch_off.py` reads the public export and keeps what is sold in India (37,356 products); `tools/packs.py` cleans it. More than half list no nutrition at all and are left out, and so are those whose energy does not fit their protein, carbs and fat, and those that give one serving as per 100 g. The same product under another barcode is a `=` line in `foods.tsv`; flag `B` marks a product that only its barcode finds.
 - `foods.tsv` contains information from Open Food Facts, made available under the Open Database Licence (ODbL), and is shared under the same licence.
-- 335 street and regional dishes, soups and pulaos, worked out from standard recipes.
+- 358 street, home and regional dishes, soups and pulaos, worked out from standard recipes.
+
+**Sentences.** `Eaten` cuts a sentence into numbers, units and names, in English, Hindi and Gujarati, in their own letters or in Latin ones, and works offline. Everyday names and the size of one of each are lines in `DAILY`. `EatenTest` holds some fifty sentences with what they have to mean: add the one that went wrong before fixing it. What somebody corrects by hand is remembered for that phone.
+
+**What to eat now.** `Suggest` puts together plates from `Suggest`'s own menu, the foods somebody logs often and their own foods, and keeps those that fit the calories, protein, salt, sugar and saturated fat left today. Diet, allergies and vrat days come first.
 
 The rating (`scan/Rating.kt`) follows the 2023 Nutri-Score on a 0-10 scale. Fats and oils are judged by how saturated their fat is. The sugar that is naturally in milk and fruit does not count as added sugar. Fruit, vegetables and pulses earn points for what they are, and protein from red meat counts for less. `RatingTest` holds 63 foods whose band is not in doubt: run it after any change to the rating or the data.
 
@@ -45,6 +56,10 @@ None of the plan code has Android in it, so `GymTest` and `ModesTest` can try th
 
 **Who a plan is for.** `Fit` takes age, sex, height, weight, daily life, goal, experience, health problems and wishes, and is the only place that turns them into limits: what is left out, rests, warm-up, holds, tempo, breathing, heart rate, starting weights. Each exercise says whom it is not for with letters (`Care.code`, then `j` jumps, `o` past sixty, `v` with a lot of weight, `y` under sixteen, `m` period days). A plan remembers the body it was made for (`Routine.fit`); when that changes the app offers a new one and never swaps it unasked. `Tune` adjusts a session to "too hard" and "too easy".
 
+**Injuries.** Eight digits per exercise in `Load.kt` say how much it asks of the knee, hip, ankle, lower back, neck, shoulder, elbow and wrist, from 0 to 3. `Hurt` says how much a joint may still take: injured or healing now 0, often sore 1, an old injury 2. One rule compares the two, for all three modes. An exercise without digits counts as 3 everywhere, so forgetting one keeps it out of the plan instead of hurting somebody, and `LoadTest` fails until it has them. A plan from before that breaks the rule is offered a repair (`Maker.mend`), which swaps only what does not fit.
+
+**Questions.** `Quiz` decides which questions come before a plan. The ones no good plan can be made without have to be answered; the rest can be skipped one by one or all at once, and nothing is asked that would not change the plan.
+
 Health notes and the period switch are part of the profile. They sync to the person's own document only and must never go into the friends' card.
 
 **Sound.** `Beat` makes drums, strings and bells out of sums, so there are no recordings and no licences. A song is a few lines of text, one per instrument. The figure waits for the sound (`Band.lag`), so it stays in time on wireless earphones too. The voice is the phone's own text-to-speech; a language the phone lacks falls back to English.
@@ -53,9 +68,29 @@ A plan is a queue of sessions and the weekdays you train on. No session belongs 
 
 Ticking an exercise off fills in its planned sets, and `SetDone.ticked` marks them so that unticking takes back only those.
 
+A workout nobody touches for three hours counts as forgotten (`Live.left`). Those hours are not training time, and it never stands in the way of the next day.
+
 Burned calories do not raise the day's goal unless `Profile.eatBurned` is on. Profiles set to a trained lifestyle never add them: their goal has the training in it already.
 
 Sources: energy from the [2024 Adult Compendium of Physical Activities](https://pacompendium.com/), limits from the exercise guidelines of the WHO and the ACSM, yoga cautions from the [Common Yoga Protocol](https://www.mea.gov.in/images/pdf/common-yoga-protocol-english.pdf) of the Ministry of Ayush.
+
+## Fasting and vrat
+
+`Moon` works out sunrise, the lunar day and the lunar month for Ujjain with the series from Meeus, *Astronomical Algorithms*, and `Vrats` turns them into Ekadashi, Pradosh, Purnima, Sankashti, Navratri and the rest. There is no table to run out. `FastTest` compares Ekadashi of 2026 and 2027, and Pradosh, Purnima and Sankashti of 2026, with published calendars. Family calendars can still differ by a day, and the app says so.
+
+Vrat food is judged by name (`Vrats.because`): what holds grain, pulses, onion, garlic, egg, meat or alcohol is out. The timer never offers more than 20 hours, and 12 to anybody under 18 or underweight. A kept fast neither breaks a streak nor adds to one.
+
+## Watch and health data
+
+`Health` reads steps, sleep, heart rate and weight from Android's Health Connect, only what is allowed there, and never writes. One number a day is kept. The same steps from the phone and the watch are not added up: the larger number counts. Android's own total leaves out apps that are not on its list of sources; when it is empty, the app adds up the last week itself and takes the app with the most. It is never in the friends' card.
+
+## Friends
+
+A person has one code on all their phones. After every start `Friends.findCode` compares it with the cloud before the card goes out, so a second phone neither brings back an old code nor a card that was switched off elsewhere. What the app has told you once is remembered on the phone and not told again.
+
+## Weekly report
+
+`Report` is plain arithmetic over seven days, so `ReportTest` can try any week. It names up to four things that went well and exactly one to try, does not praise eating too little or losing more than a kilo a week, and leaves the weight out of the shared picture unless asked.
 
 ## Scanning
 

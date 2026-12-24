@@ -1,4 +1,4 @@
-# Builds Star Track. Usage:  .\build.ps1            -> release APK, copied next to this script
+# Builds Star Track. Usage:  .\build.ps1            -> release APK, copied next to this script as StarTrack-<version>.apk
 #                            .\build.ps1 debug      -> debug APK
 #                            .\build.ps1 test       -> unit tests for the label reader and the rating
 param([string]$what = "release")
@@ -12,8 +12,11 @@ try {
     & .\gradlew.bat $task --project-cache-dir $cache --console=plain
     $code = $LASTEXITCODE
     if ($code -eq 0 -and $what -eq "release") {
-        Copy-Item "$env:USERPROFILE\.startrack-build\app\outputs\apk\release\app-release.apk" ".\StarTrack.apk" -Force
-        "StarTrack.apk is ready ({0:N1} MB)" -f ((Get-Item .\StarTrack.apk).Length / 1MB)
+        # The version comes from the app itself, so the name of the file is always right. Older files stay.
+        $version = [regex]::Match((Get-Content .\app\build.gradle.kts -Raw), 'versionName = "([^"]+)"').Groups[1].Value
+        $apk = "StarTrack-$version.apk"
+        Copy-Item "$env:USERPROFILE\.startrack-build\app\outputs\apk\release\app-release.apk" ".\$apk" -Force
+        "$apk is ready ({0:N1} MB)" -f ((Get-Item ".\$apk").Length / 1MB)
     }
 } finally { Pop-Location }
 exit $code

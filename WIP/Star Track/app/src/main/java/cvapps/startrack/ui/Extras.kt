@@ -1,6 +1,11 @@
 package cvapps.startrack.ui
 
+import android.Manifest
+import android.content.Intent
 import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -34,11 +39,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import cvapps.startrack.Remind
 import cvapps.startrack.data.Catalog
 import cvapps.startrack.data.Combo
 import cvapps.startrack.data.Entry
@@ -49,6 +56,14 @@ import cvapps.startrack.data.Nu
 import cvapps.startrack.data.Tint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+/** Asks Android for notifications at the moment they are needed, and runs what was given once they are allowed. */
+@Composable
+fun rememberNotify(): (() -> Unit) -> Unit { val ctx = LocalContext.current; val then = remember { arrayOfNulls<() -> Unit>(1) }
+    // Refused before, Android does not ask again. Then only the phone's settings help.
+    fun off() = Say.it("Notifications are off for Star Track", "Settings") { runCatching { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)) } }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (Remind.allowed(ctx)) then[0]?.invoke() else off() }
+    return { f -> if (Remind.allowed(ctx)) f() else if (Build.VERSION.SDK_INT < 33) off() else { then[0] = f; ask.launch(Manifest.permission.POST_NOTIFICATIONS) } } }
 
 /** India's own marks: a green dot for vegetarian, a brown triangle for meat and fish, and amber for egg. Nothing when it is not certain. */
 @Composable

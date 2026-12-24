@@ -15,7 +15,7 @@ object Train {
     /** The plans of the other modes, waiting. One at a time is followed, so a week never asks for more than one body can do. */
     var kept by mutableStateOf<Map<Mode, Routine>>(emptyMap()); private set
     var live by mutableStateOf<Live?>(null); private set
-    internal fun load(p: String?, l: String?) { val a = Routine.all(p); plan = a.firstOrNull(); kept = a.drop(1).associateBy { it.mode }; live = Live.read(l) }
+    internal fun load(p: String?, l: String?) { val a = Routine.all(p); plan = a.firstOrNull(); kept = a.drop(1).associateBy { it.mode }; live = Live.read(l)?.takeIf { it.done > 0 || !it.left(System.currentTimeMillis()) } }
     internal fun write(): String? = plan?.let { Routine.write(it, kept.values) }
 
     fun of(m: Mode) = plan?.takeIf { it.mode == m } ?: kept[m]
@@ -68,9 +68,9 @@ object Train {
     /** Starts [s]. If it is not the one whose turn it is, the two swap places in the plan. */
     fun start(s: Session) { turn(s); set(Live.begin(s, Hub.now, System.currentTimeMillis())) }
     private fun turn(s: Session) { val p = find(s.id)?.first ?: return; if (p.now.id != s.id) put(p.instead(p.sessions.indexOfFirst { it.id == s.id })) }
-    fun edit(l: Live) = set(l)
+    fun edit(l: Live) = set(l.after(live, Hub.now))
     /** Ticks exercise [i] of [s] off, or takes the tick back. The first tick of the day starts the workout. */
-    fun tick(s: Session, i: Int) { if (live == null) start(s); val l = live ?: return; if (i !in l.sets.indices) return; set(if (l.full(i)) l.untick(i) else l.tick(i, target(l.session.items[i], l.sets[i]), System.currentTimeMillis())) }
+    fun tick(s: Session, i: Int) { if (live == null) start(s); val l = live ?: return; if (i !in l.sets.indices) return; edit(if (l.full(i)) l.untick(i) else l.tick(i, target(l.session.items[i], l.sets[i]), System.currentTimeMillis())) }
     fun drop() = set(null as Live?)
 
     /** Puts a finished workout in the diary and gives the next session its turn. [mins] can differ from the clock: only you know when you stopped. */

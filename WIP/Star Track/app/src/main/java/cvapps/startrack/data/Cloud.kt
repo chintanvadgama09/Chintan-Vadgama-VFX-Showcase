@@ -62,15 +62,16 @@ object Cloud {
 
     /** What went wrong, in plain words. Empty when the person simply closed the sheet. [setup] means the Firebase project needs a step from SETUP.md. */
     class Trouble(val text: String, val setup: Boolean = false)
-    fun trouble(e: Throwable): Trouble { val m = e.message.orEmpty()
+    fun trouble(e: Throwable, what: String = "That"): Trouble { val m = e.message.orEmpty(); val c = (e as? FirebaseFirestoreException)?.code
         return when {
             // Google reports its own refusals as a "cancellation" too, so only the wording tells them from a person backing out.
             listOf("28444", "developer console", "reauth").any { m.contains(it, true) } -> Trouble("Google does not know this app yet. Add its SHA-1 in Firebase, see SETUP.md.", true)
             e is GetCredentialCancellationException -> Trouble("")
             e is NoCredentialException -> Trouble("Add a Google account to this phone first")
-            e is FirebaseNetworkException || e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.UNAVAILABLE -> Trouble("No internet. Try again when you are back online.")
-            e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED -> Trouble("Firebase said no. Publish Star Track's rules there first, see SETUP.md.")
-            else -> Trouble("Sign-in did not work (${m.take(80).ifEmpty { e.javaClass.simpleName }})") } }
+            e is Slow || e is FirebaseNetworkException || c == FirebaseFirestoreException.Code.UNAVAILABLE || c == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED -> Trouble("No internet. Try again when you are back online.")
+            c == FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED -> Trouble("The free cloud is full for today. It goes on tomorrow, and nothing on this phone is lost.")
+            c == FirebaseFirestoreException.Code.PERMISSION_DENIED -> Trouble("Firebase said no. Publish Star Track's rules there first, see SETUP.md.")
+            else -> Trouble("$what did not work (${m.take(80).ifEmpty { e.javaClass.simpleName }})") } }
 
     /** SHA-1 of the key this copy of the app is signed with. */
     fun fingerprint(ctx: Context): String? = runCatching { val pm = ctx.packageManager

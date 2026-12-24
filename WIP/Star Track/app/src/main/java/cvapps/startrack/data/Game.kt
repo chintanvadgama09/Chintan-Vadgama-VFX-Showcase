@@ -8,7 +8,7 @@ import kotlin.math.min
 /** One day, as the game sees it. Plain numbers, so the whole game can be unit tested. [meals] has a bit for each meal with something in it. */
 class Facts(val foods: Int = 0, val meals: Int = 0, val distinct: Int = 0, val kcal: Float = 0f, val goalKcal: Float = 2000f, val protein: Float = 0f, val goalProtein: Float = 60f, val fibre: Float = 0f,
             val added: Float = 0f, val sodium: Float = 0f, val stars: Int = 0, val water: Int = 0, val goalWater: Int = 2500, val moveMins: Int = 0, val moves: Int = 0, val weighed: Boolean = false,
-            val best: Float = 0f, val planned: Int = 0, val planDone: Int = 0, val steps: Int = 0, val planOn: Boolean = false, val stepsOn: Boolean = false)
+            val best: Float = 0f, val planned: Int = 0, val planDone: Int = 0, val steps: Int = 0, val planOn: Boolean = false, val stepsOn: Boolean = false, /** A day without food on purpose. */ val fasted: Boolean = false)
 
 /**
  * The game: XP, levels, three quests a day, streak shields and badges. Everything is worked out again from the diary itself,
@@ -58,6 +58,10 @@ object Game {
         /** Today has nothing yet and a streak is running: it ends at midnight unless something is logged or a shield covers it. */
         val atRisk get() = streak > 0 && alive < today
         val badgesGot get() = badges.count { it.got }
+        /** Earned is earned: a badge in [ever] stays, even when what it counted is gone, or not loaded yet. */
+        fun with(ever: Set<String>) = if (badges.none { !it.got && it.id in ever }) this else Status(xp, level, into, span, streak, shields, best, alive, days, badges.map { if (!it.got && it.id in ever) Badge(it.id, it.title, it.text, it.icon, it.need, it.need) else it }, quests, perfect, today)
+        /** Badges to celebrate, where [seen] is every one that ever was. Null is the very first look: old progress is simply taken as seen. */
+        fun fresh(seen: Set<String>?) = if (seen == null) emptyList() else badges.filter { it.got && it.id !in seen }
     }
     class Extra(val mine: Int = 0, val friends: Int = 0, val wins: Int = 0, val workouts: Int = 0)
 
@@ -69,6 +73,7 @@ object Game {
             val f = facts(d) ?: if (d == today) Facts() else null
             var shield = false
             if (f != null && f.foods > 0) { streak++; logged++; if (streak % 7 == 0 && shields < 2) shields++; best = max(best, streak); alive = d }
+            else if (f != null && f.fasted && streak > 0 && alive == d - 1) alive = d // fasting neither breaks a streak nor adds to it
             else if (d < today) { if (streak > 0 && shields > 0 && alive == d - 1) { shields--; shield = true; alive = d } else streak = 0 }
             if (f == null) { waterRun = 0; if (shield) days[d] = Day(0, emptyList(), emptyList(), emptyList(), true); continue }
             val q = quests(d, f.planOn, f.stepsOn); val done = q.map { QUESTS[it].ok(f) }; val n = done.count { it }

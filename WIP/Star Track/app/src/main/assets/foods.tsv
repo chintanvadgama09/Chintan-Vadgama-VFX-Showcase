@@ -307,7 +307,7 @@ ASC345	Chenna murki		Sweets	g	bowl	90		253	10.5	36	35.5	30.2	0	8.2	4.9		2.4	0.24
 ASC346	Milk cake		Sweets	g	slice	287		127	3	9.1	8.9	7.6	0.06	8.9	5.2		2.3	0.34	11.6	25	109	105	0.2	7.5	0.29	2.8	43.3	0	6.3
 ASC347	Ghujia/Lavang latika		Sweets	g	gunjia	28	O	447	7.1	49.4	23.1	19.6	2	20	2.9		4.1	12.1	17.5	12.4	206	118	1.7	27.5	0.84	0.02	65.8	2.4	24.5
 ASC348	Gulab Jamun with khoya		Sweets	g	gulab jamun	87	O	349	3.6	46.9	43.3	36.8	0.13	16	2.3		3.3	9.7	0	27.1	112	121	0.7	13.5	0.53	0.02	0	0.34	18.8
-ASC349	Mal pua		Sweets	g	malqura	85	O	324	3	31	20.8	17.7	1.1	20	2.6		4.1	12.4	0	11.2	84.4	53	0.58	10.2	0.4	0.79	0	1.1	6.2
+ASC349	Mal pua		Sweets	g	malpua	85	O	324	3	31	20.8	17.7	1.1	20	2.6		4.1	12.4	0	11.2	84.4	53	0.58	10.2	0.4	0.79	0	1.1	6.2
 ASC350	Shahi tukre		Sweets	g	tukra	102		190	2.8	41.5	34.7	29.5	0.51	2.5	1.2		0.73	0.14	0	71	74.1	76.5	0.37	9.2	0.29	0.84	0	0.01	7.5
 ASC351	Potato Pakora	Aloo pakoda pakora, pakoda	Snacks	g	plate	229	SO	274	5.6	17.8	0.64	0	3	17	2		3.5	10.8	0	187	265	19.4	1.1	23.1	0.44	8.1	0	0.07	47.7
 ASC352	Onion Pakora	Pyaaz ke pakode pakora, pakoda	Snacks	g	plate	229	SO	267	5.6	15.9	2.6	0	3.3	17	2		3.5	10.8	0	187	136	23.4	1.1	21	0.47	2.3	0	0.26	52.4
@@ -842,7 +842,6 @@ OSR098	Green chutney		Pickles & chutneys	g	glass jar	24		79.4	5.4	10	0.92	0	5.8	
 OSR099	Sago Khichdi	Sabudana khitchdi, khichri khitchdi, khichri khitchdi	Main dishes	g	bowl	271	S	187	2.7	22.4	1	0	1.8	10.1	4.7		3.1	1.3	12.2	100	189	15.1	0.86	27.7	0.39	4.9	45.9	1.1	12.6
 OSR100	Gram flour Cheela	Besan chilla, cheela chilla, cheela	Breakfast	g	cheela	52	S	136	7.8	21	1.9	0	4.3	2.9	0.37		0.55	1.6	0	136	169	28.4	2.2	27.7	0.65	3.3	0	1.1	66.6
 OSR101	Vegetable namkeen jave		Snacks	g	plate	365	S	112	2.9	19	1	0	2.9	2.5	0.96		0.58	0.72	3.4	32.1	91.4	10.3	1.1	14.4	0.32	3.4	12.8	1.9	7.2
-OSR102	Khakhra		Grains	g	khakhra	76		178	4.8	27.7	0.88	0	5.4	5.3	0.66		1	3.3	0	184	166	21.3	2.1	57.1	1.3	0.73	0	5.8	13.9
 OSR103	Moong bean dosa	Pesarattu	Breakfast	g	pesarattu	27	S	286	12.3	31.9	2.9	0	6	11.7	4.9		2.7	3	17.9	61.4	704	36.4	3.4	86.9	1.5	5.6	67	1.4	53.9
 OSR104	Methi thepla		Breakfast	g	thepla	36		346	9	41.3	3	0	7.6	15.9	2.2		3.3	9.4	1.9	543	298	73.5	4.5	83.2	1.8	2.9	4.7	5.2	41.9
 OSR105	Rice puttu	Ari puttu	Breakfast	g	puttu	420	S	82	1.3	11.8	0.33	0	0.76	3.1	2.1		0.18	0.04	0	48.3	69.6	5	0.42	8	0.07	0	0	0	1.2
@@ -1568,6 +1567,29 @@ e331	Aloo paratha with curd	Aloo paratha dahi	Main dishes	g	plate	250	E	180	5	24
 e332	Rajma rice bowl		Main dishes	g	bowl	350	E	135	4.8	23	1.2	0	3.6	2.6	0.5	0			1	270									
 e333	Paneer	Indian cottage cheese	Dairy	g	100 g	100	E	295	18.5	3.5	2.6	0	0	23	14	0.6			66	25									
 e334	Paneer, low fat	Diet paneer, Skimmed milk paneer	Dairy	g	100 g	100	E	185	22	5	4	0	0	8.5	5.2	0.2			28	40									
+e335	Mixed vegetable sabzi	Sabzi, Mix veg, Shaak, Mixed veg curry	Main dishes	g	bowl	150	E	95	2.6	10	3.5	0	3.2	5	0.8	0.1			0	330									
+e336	Papad, roasted	Papadum, Appalam, Udad papad	Snacks	g	papad	10	E	371	25.6	59.9	0	0	18.6	3.3	1.1	0			5	1745									
+e337	Papad, fried	Fried papad	Snacks	g	papad	13	E	480	19	45	0	0	14	25	3.5	0.2			4	1310									
+OSR102	Khakhra	Khakhara, Methi khakhra, Masala khakhra	Grains	g	khakhra	15	E	430	12	68	2	0	9	12	2.5	0.1			0	620									
+e339	Pav	Pao, Ladi pav, Bun	Grains	g	pav	45	E	275	8	52	6	4	2.5	3.8	0.9	0.1			0	480									
+e340	Kachumber salad	Green salad, Kachumbar, Cucumber tomato onion salad	Soups & salads	g	bowl	100	E	28	1.2	5.5	2.8	0	1.6	0.2	0	0			0	120									
+e341	Soya chunks sabzi	Soya bari, Nutrela curry, Meal maker curry	Main dishes	g	bowl	150	E	130	12	9	2	0	4	5	0.8	0.1			0	340									
+e342	Mutton curry	Mutton masala, Gosht curry, Mutton gravy	Main dishes	g	bowl	200	E	160	13	4	1.2	0	0.8	10	3.4	0.2			48	390									
+e343	Mixed dry fruits	Dry fruits, Mixed nuts, Mewa	Nuts & seeds	g	handful	30	E	545	15	32	18	0	8	40	5	0			0	8									
+e344	Lemon tea with sugar	Nimbu chai, Lemon tea	Drinks	ml	cup	150	E	22	0	5.5	5.3	5.3	0	0	0	0			0	3									
+e345	Coffee with milk and sugar	Coffee, Milk coffee, Hot coffee, Nescafe coffee	Drinks	ml	cup	150	E	55	1.6	8	7.6	5.5	0	1.8	1.1	0			6	24									
+e346	Moong dal khichdi, home style	Khichdi, Dal khichdi, Khichri	Main dishes	g	bowl	250	E	115	4.2	19	0.6	0	2	2.4	0.9	0			3	260									
+e347	Gulab jamun	Gulab jaman, Kala jamun	Sweets	g	piece	45	E	320	5	47	38	35	0.5	12.5	5	0.3			15	90									
+e348	Rasgulla, shop	Rosogolla, Rasagola	Sweets	g	piece	50	E	186	4	39.5	35	35	0	1.6	1	0			6	25									
+e349	Rasmalai, shop	Ras malai	Sweets	g	piece	70	E	190	6	25	22	18	0	7.5	4.6	0.1			24	50									
+e350	Ice cream	Vanilla ice cream, Ice cream scoop	Sweets	g	scoop	65	E	205	3.6	24	21	18	0.4	10.6	6.6	0.3			35	75									
+e351	Shrikhand	Kesar shrikhand, Elaichi shrikhand, Amrakhand	Sweets	g	small bowl	100	E	255	6	40	38	34	0	7.8	4.9	0.2			20	45									
+e352	Vrat ke aloo	Farali batata, Jeera aloo with sendha namak, Upvas batata	Main dishes	g	bowl	150	E	120	2	18	1	0	2	4.5	0.7	0			0	260									
+e353	Rajgira roti	Amaranth roti, Rajgira paratha, Vrat ki roti	Grains	g	piece	60	E	265	7	42	1	0	5	7.5	1.5	0			0	220									
+e354	Singhara halwa	Water chestnut halwa, Singhare ke atte ka halwa	Sweets	g	bowl	100	E	290	2	42	26	26	1.5	13	7.5	0.2			30	10									
+e355	Farali chivda	Falahari namkeen, Vrat namkeen, Upvas chivda	Snacks	g	handful	30	E	540	6	52	6	4	4	34	6	0.2			0	420									
+e356	Samo kheer	Moraiyo kheer, Sama ke chawal ki kheer, Vrat ki kheer	Sweets	g	bowl	150	E	125	3.2	19	12	9	0.5	4	2.5	0			12	38									
+e357	Jaggery	Gud, Gol, Gur, Vellam	Sweets	g	piece	10	E	383	0.4	97	85	85	0	0.1	0	0			0	30									
 p8901063139329	Britannia Bourbon		Biscuits	g	serving	10	PMCU	492	4.7	73.4	37	35.2	4.4	19.9	9.8	0	7.7	2.1	0.1	118	249	19	2.4	51.6	1.2	0.14			
 p8901063162532	Britannia Marie gold		Biscuits	g	serving	33	PMHU	445	7.9	79.5	21.2	20.8	0	10.6	5.1	0			0										
 p8909106070561	Horlicks Classic Malt		Drink mixes	g	serving	17	U	358	11	77	45	1.9	6.1	2	1					175		741							
@@ -2155,7 +2177,6 @@ p8901725001308	Bingo Potato Chips Cream & Onion		Chips & namkeen	g	serving	52	PG
 p8902433030109	Mars International India Snickers Bar		Chocolates	g	serving	40	PHU	491	8.8	57.4	51.8	51.8		25.1	10.2				5.1	222									
 p8904063200204	Haldiram's Navrattan		Chips & namkeen	g	serving	30		543	20	40	0		6	31	10					520			5.1						
 p8904335602606	Yoga Bar Instant Oats+		Breakfast	g	serving	40		401	10.9	72.4	0	0	11	7.5	1.4					4									
-p8906005502995	Gulab Jamun		Sweets	g	serving	62		313	6.5	59.7	56.5		1.6	6.5	3.2				4.8	38.7									
 p8906010503482	Tomato Twist		Chips & namkeen	g	serving	20		550	5	55	5	0	0	35		0				500									
 p8906090571258	Too Yumm Multigrain Chips		Chips & namkeen	g	serving	12	GU	467	7.5	66.7	8.3	7.5		18.3	4.2	0.17				917									
 p8908005144366	Yoga Bar Breakfast Protein Bar Apricot Fig		Snacks	g	serving	45	U	400	12.4	65.1	27.3	5.8	9.1	12	3.1					280									
@@ -14271,6 +14292,7 @@ p8906005501271	Onion paratha		Grains	g	serving	50	B	270	7	44			4	7	1
 p8906005501585	Mastkin		Packaged	g	serving	30	B	600	7.1	39.3	17.9			42.9	13.2					600									
 p8906005501769	Nashta samosa		Snacks	g	serving	40	B	526	11.1	51.9	0		1.5	29.6	7.4					981									
 p8906005502575	Papad		Chips & namkeen	g	serving	30	B	309	23	52	0			1	0.7					336									
+p8906005502995	Gulab Jamun		Sweets	g	serving	62	B	313	6.5	59.7	56.5		1.6	6.5	3.2				4.8	38.7									
 p8906005503336	Chat Papdi		Chips & namkeen	g	serving	30	B	444	7.4	48.1	0		3.7	25.9	9.3					407									
 p8906005503350	Methi Para		Chips & namkeen	g	serving	30	B	480	8	50	0			28	10					1600									
 p8906005504036	Bombay mix		Chips & namkeen	g	serving	30	PB	578	15.3	37	3	0		41	14					1040									

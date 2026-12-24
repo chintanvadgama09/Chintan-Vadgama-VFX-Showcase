@@ -120,6 +120,11 @@ class GymTest {
         assertEquals(0, l.copy(sets = s.items.mapIndexed { i, x -> if (i == 0) emptyList() else List(x.sets) { SetDone(5, 0f) } }, at = s.items.size - 1).next()); assertNotNull(l.item) }
 
     /** Version 1.5: a whole exercise ticked off at once. */
+    @Test fun aForgottenWorkout() { val s = plan().sessions[0]; val t0 = 5_000_000L; val h = 3_600_000L; val min = 60_000L
+        val was = Live.begin(s, monday, t0).let { l -> l.copy(sets = l.sets.mapIndexed { i, x -> if (i == 0) listOf(SetDone(9, 14f)) else x }, last = t0 + 10 * min) }; assertFalse(was.left(t0 + 2 * h)); assertTrue(was.left(t0 + 20 * h))
+        val on = was.copy(last = t0 + 24 * h).after(was, monday + 1); assertEquals("the night is no training", 10, on.mins(Aim.Muscle)); assertEquals("it counts for the day they went on", monday + 1, on.day); assertFalse(on.left(t0 + 25 * h))
+        val soon = was.copy(last = was.last + 5 * min).after(was, monday); assertEquals(15, soon.mins(Aim.Muscle)); assertEquals(monday, soon.day); assertEquals("another workout is left alone", t0 + 24 * h, Live.begin(s, monday, t0 + 24 * h).after(was, monday).start) }
+
     @Test fun tickingAnExerciseOff() { val s = plan().sessions[0]; val n = s.items.size; val t0 = 5_000_000L; var l = Live.begin(s, monday, t0); val set = SetDone(9, 14f)
         l = l.tick(0, set, t0 + 1000); assertTrue(l.full(0)); assertEquals("on to the next", 1, l.at); assertEquals("no rest in between", 0L, l.restTo); assertEquals(s.items[0].sets, l.sets[0].size); assertTrue(l.sets[0].all { it.reps == 9 && it.kg == 14f })
         // Ticking one further down leaves you where you are; a full one cannot be ticked twice.

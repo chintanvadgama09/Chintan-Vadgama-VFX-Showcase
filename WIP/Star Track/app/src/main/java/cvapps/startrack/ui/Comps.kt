@@ -158,7 +158,10 @@ private fun InviteCard(c: Comp) { val p = pal; val buzz = rememberBuzz(); var bu
         T("They see your name and your totals for these, nothing else.", 12, 400, p.ink3, Modifier.padding(top = 10.dp)) } }
 
 @Composable
-private fun WinnerCard(c: Comp, t: List<Player>) { val p = pal; val w = t.first(); val u = Sync.user?.uid; val mine = w.uid == u
+private fun WinnerCard(c: Comp, t: List<Player>) { val p = pal; val w = t.first(); val u = Sync.user?.uid
+    // Until every phone has sent its last total, the winner may still change.
+    if (t.size > 1 && !c.settled(Hub.now)) { Card { Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) { Ico("clock", 32.dp, p.ink2); Column(Modifier.weight(1f)) { T("Counting the last day", 20, 750); T("${if (w.uid == u) "You are" else "${w.name} is"} ahead. It is final once everyone's app has sent its totals, by tomorrow at the latest.", 14, 450, p.ink2) } } }; return }
+    val mine = w.uid == u
     Card(fill = if (mine) p.accent else p.card) { Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) { Ico("trophy", 40.dp, if (mine) p.accentInk else p.amber, w = 2f)
         Column(Modifier.weight(1f)) { T(if (t.size < 2) "Finished" else if (mine) "You won!" else "${w.name} won", 22, 750, if (mine) p.accentInk else p.ink); T(if (t.size < 2) "Nobody else joined this one." else if (mine) "First place out of ${t.size}. Well played." else "You came ${Score.place(c, c.player(u) ?: w).th()} of ${t.size}.", 14, 450, if (mine) p.accentInk.copy(alpha = .75f) else p.ink2) } } } }
 

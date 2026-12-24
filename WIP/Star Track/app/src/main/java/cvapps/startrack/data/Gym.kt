@@ -37,13 +37,16 @@ enum class Part(val label: String, val group: String, val big: Boolean = false, 
 }
 
 /** One exercise. [needs] lists the ways to do it: any one set of equipment is enough. [unit] is r reps, e reps each side, s seconds, t seconds each side, m minutes, n rounds, c counts of the beat.
- * [aka] is the English name of a yoga pose or what a dance step is like, [hi] the name for the Hindi voice. [avoid] says who should leave it out and [serves] what it is good for, in the codes of [Fit] and [Focus]. */
+ * [aka] is the English name of a yoga pose or what a dance step is like, [hi] the name for the Hindi voice. [avoid] says who should leave it out besides what [load] says about joints, and [serves] what it is good for, in the codes of [Fit] and [Focus]. */
 @Immutable
 class Ex(val id: String, val name: String, val part: Part, val needs: List<String>, val level: Int, val motion: String, val unit: Char, val how: String, val aka: String = "", val hi: String = "", val avoid: String = "", val serves: String = "") {
     val sides get() = unit == 'e' || unit == 't'
     val timed get() = unit == 's' || unit == 't'
     val minutes get() = unit == 'm'
     val mode get() = part.mode
+    private val loads = Load.of(id)
+    /** What it asks of a joint, from 0 for nothing to 3 for a lot. */
+    fun load(c: Care) = if (c.joint < 0) 0 else loads[c.joint] - '0'
     /** Done sitting on a chair: only for people who do not get down to the floor. */
     val chair get() = id.startsWith("y.ch")
     /** Has a weight to write down. Bands do not say how heavy they are. */
@@ -62,18 +65,14 @@ object Moves {
     val all: List<Ex> by lazy { gym + Yoga.all + Dance.all }
     val gym: List<Ex> by lazy { val no = HashMap<String, String>(); AVOID.trim().lines().forEach { l -> l.drop(2).split(' ').forEach { no.merge(it, l.take(1), String::plus) } }
         LIST.trim().lines().map { l -> val f = l.split('|'); val p = Part.valueOf(f[2]); Ex(f[0], f[1], p, f[3].split('/'), f[4].toInt(), f[5], f[6][0], f[7], avoid = no[f[0]] ?: "", serves = when (p.group) { "Core" -> if (p == Part.Poise) "O" else "B"; "Arms", "Shoulders", "Chest" -> "A"; "Legs" -> "L"; "Back" -> "P"; "Stretch" -> "F"; else -> "S" }) } }
-    /** Who should leave an exercise out: the letters of [Care], then j jumps, o past sixty, v with a lot of weight, y under sixteen, m on period days. */
-    private const val AVOID = """
-k squat baithak jumpsquat pistol dbsquat goblet bbsquat frontsquat bandsquat splitsquat revlunge stepup sidelunge walklunge dblunge bulgarian dbstep kblunge bblunge wallsit legext jacks highknees skater burpee rope treadrun hipflexor worldstretch bagrow
-b deadlift bbrdl rdl sldl goodm bandhinge kbdeadlift swing pullthrough backext bbrow row bagrow dbrear bbsquat frontsquat bblunge bbpress crunch legraise hangraise twist dbtwist bicycle cabcrunch hollow wheelroll superman seatfold burpee jumpsquat rope treadrun jacks highknees skater climber worldstretch dand farmer seattwist surya
-n bbsquat bblunge bbcalf bbpress pike wallhold dand crunch bicycle hollow yraise superman snowangel cobra surya neckstretch bagrow
-s dand pike wallhold planktap chestdip bardip chairdip declpush widepush diamond pushup dbpress arnold bbpress machshoulder bandshoulder kbpress bottleraise dbfly floorfly cabfly pecdeck dbincl bbbench bbincl closeb pullup chinup negpull invrow dbpullover skull dbext wheelroll hangraise burpee bbsquat swing wallslide surya downdog
-w pushup kneepush inclpush widepush declpush dand slowpush pike planktap wallhold chairdip diamond climber burpee birddog donkey catcow downdog thread cobra worldstretch chestdip bardip bbcurl frontsquat wheelroll surya bbpress swing kbfloor kbpress
+    /** Who should leave an exercise out besides what their joints say (that is [Load]): the letters of [Care] for conditions, then j jumps, o past sixty, v with a lot of weight, y under sixteen, m on period days. */
+    internal const val AVOID = """
 p wallhold wallsit hollow pike declpush dand burpee jumpsquat deadlift bbsquat downdog pullup skull surya plank climber slowpush
 h wallhold wallsit hollow pike declpush dand burpee jumpsquat deadlift bbsquat downdog pullup climber highknees skater treadrun bikehard rope jacks swing surya plank
 a burpee climber highknees skater treadrun bikehard jumpsquat rope
 z wallhold pike burpee sldl pistol downdog swing goodm deadlift skater bulgarian worldstretch rope surya legraise seatfold bagrow bandhinge
-f pushup kneepush widepush declpush dand dbfloor kbfloor slowpush floorfly planktap pike yraise superman snowangel dbpullover legraise crunch deadbug climber hollow plank sideplank birddog twist bicycle dbtwist bridge slbridge donkey dbbridge hipthrust walkout slidecurl catcow child hipflexor seatfold cobra downdog thread worldstretch surya burpee wheelroll cabcrunch wallhold
+f pushup kneepush widepush declpush dand dbfloor kbfloor slowpush floorfly planktap pike yraise superman snowangel dbpullover legraise crunch deadbug climber hollow plank sideplank birddog twist bicycle dbtwist bridge slbridge donkey dbbridge hipthrust walkout slidecurl catcow childpose hipflexor seatfold cobra downdog thread worldstretch surya burpee wheelroll cabcrunch wallhold sidelift clam squeeze pronelift slr quadset
+u crunch legraise hollow hangraise wheelroll cabcrunch twist bicycle dbtwist climber plank sideplank superman burpee swing deadlift pullup chinup dand cobra
 j jumpsquat jacks highknees skater burpee rope treadrun
 o pistol wallhold jumpsquat burpee bulgarian dand declpush chestdip hollow hangraise wheelroll skater rope highknees walkout sldl
 v pullup chinup pistol wallhold bulgarian hollow planktap hangraise chestdip bardip chairdip diamond declpush pike dand climber sldl slidecurl walkout wheelroll
@@ -81,13 +80,11 @@ y deadlift frontsquat bbincl bblunge bbsquat bbpress
 m wallhold pike hangraise hollow legraise wheelroll deadlift
 """
     /** Easier than most people need. They are here so that a plan has something for every part of the body, whatever hurts. */
-    val GENTLE = setOf("wallpush", "closewall", "palmpress", "wallslide", "standw", "seatext", "standcurl", "sidelegs", "backkick", "wallplank", "kneelift", "standside", "chairmarch", "bottleraise", "onelegstand", "tandem", "sitstand")
+    val GENTLE = setOf("wallpush", "closewall", "palmpress", "wallslide", "standw", "seatext", "standcurl", "sidelegs", "backkick", "wallplank", "kneelift", "standside", "chairmarch", "bottleraise", "onelegstand", "tandem", "sitstand", "sidelift", "clam", "squeeze", "pronelift", "slr", "quadset", "seatcalf", "toeraise", "seatbox")
     private val byId by lazy { all.associateBy { it.id } }
     /** Exercises you make up carry everything about them in their id, so they need no list of their own: "+r:Rope climb". */
     fun of(id: String): Ex? = byId[id] ?: if (id.length > 3 && id[0] == '+' && id[2] == ':' && id[1] in "restm") Ex(id, id.drop(3), Part.Own, listOf(""), 1, "", id[1], "One of your own.") else null
     fun own(name: String, unit: Char) = "+$unit:" + name.trim().replace("|", "/").take(40)
-    /** Others that train the same thing with what you have. The closest in difficulty first. */
-    fun like(e: Ex, have: Set<Gear>, level: Int, not: Set<String> = emptySet()) = all.filter { it.part == e.part && it.id != e.id && it.id !in not && it.fits(have) }.sortedBy { kotlin.math.abs(it.level - level) * 2 - if (it.free) 0 else 3 }
 
     private const val LIST = """
 pushup|Push-ups|Press||2|pushup|r|Hands a little wider than your shoulders, body in one straight line. Lower until your chest is just above the floor, then push it away.
@@ -271,6 +268,15 @@ calfstretch|Calf stretch|Stretch||1|calfstretch|t|Hands on a wall, one leg back 
 neckstretch|Neck stretch|Stretch||1|yneck|s|Let one ear sink towards your shoulder, then the other. Slowly, and never roll the head back.
 seattwist|Seated twist|Stretch||1|ychairtwist|t|Sit tall on a chair, turn, and hold the back rest. Grow taller as you breathe in.
 sidebend|Side bend|Stretch||1|ysidebend|s|Arms overhead, fingers locked. Bend to one side, come up, and bend to the other.
+sidelift|Lying side leg raise|Glute||1|sidelift|e|Lie on your side on the floor or your bed, legs long. Lift the top leg without rolling back, and lower it slowly.
+clam|Clamshell|Glute||1|clam|e|Lie on your side with your knees bent and your heels together. Open the top knee like a shell while your hips stay still.
+squeeze|Glute squeeze|Glute||1|squeeze|r|Lie on your back. Squeeze your glutes for five seconds, then let go. Nothing else moves.
+pronelift|Lying leg lift back|Ham||1|pronelift|e|Lie on your front, forehead on your hands. Lift one straight leg a little and squeeze your glutes. Your hips stay down.
+slr|Straight leg raise|Quad||1|slr|e|On your back, one knee bent. Tighten the thigh of the long leg and lift it as high as the other knee.
+quadset|Knee press-down|Quad||1|quadset|e|Sit with your legs long and a rolled towel under one knee. Press the knee down for five seconds, then let go.
+seatcalf|Seated heel raise|Calf||1|seatcalf|r|Sit tall, feet flat. Lift both heels as high as they go and lower them slowly.
+toeraise|Toe raises|Calf||1|toeraise|r|Lean your back on a wall, heels a step in front of it. Pull your toes up, hold for a second, and lower them slowly.
+seatbox|Seated boxing|Cardio||1|seatbox|s|Sit tall at the front of a chair. Quick straight punches, hands back to your chin every time.
 """
 }
 
@@ -373,6 +379,10 @@ object Maker {
         "Upper body" to listOf(Part.Press, Part.Row, Part.Shoulder, Part.Pull, Part.Biceps, Part.Triceps, Part.Side, Part.Rear, Part.Fly),
         "Lower body" to listOf(Part.Squat, Part.Hinge, Part.Lunge, Part.Glute, Part.Calf, Part.Ham, Part.Quad, Part.Core, Part.Twist),
         "Cardio and core" to listOf(Part.Cardio, Part.Core, Part.Cardio, Part.Twist, Part.Core, Part.Cardio, Part.Twist, Part.Cardio),
+        // For days that a joint which hurts makes impossible as they were.
+        "Legs and core" to listOf(Part.Squat, Part.Core, Part.Lunge, Part.Glute, Part.Twist, Part.Calf, Part.Ham, Part.Quad, Part.Core, Part.Hinge),
+        "Hips and core" to listOf(Part.Glute, Part.Core, Part.Ham, Part.Twist, Part.Glute, Part.Calf, Part.Core, Part.Quad),
+        "Core and calves" to listOf(Part.Core, Part.Calf, Part.Quad, Part.Twist, Part.Core, Part.Calf, Part.Ham),
         "Mobility" to List(10) { Part.Stretch })
 
     /** The sessions of a week with [n] training days. */
@@ -384,6 +394,14 @@ object Maker {
             5 -> if (lift) listOf("Push", "Pull", "Legs", "Upper body", "Lower body") else listOf("Upper body", "Cardio and core", "Lower body", "Mobility", "Full body B")
             6 -> if (lift) listOf("Push", "Pull", "Legs", "Push", "Pull", "Legs") else listOf("Upper body", "Lower body", "Cardio and core", "Push", "Pull", "Mobility")
             else -> if (lift) listOf("Push", "Pull", "Legs", "Mobility", "Upper body", "Lower body", "Cardio and core") else listOf("Upper body", "Lower body", "Cardio and core", "Mobility", "Push", "Pull", "Mobility") } }
+    /** What this body can train with [gear] at all. */
+    private fun can(gear: Set<Gear>, fit: Fit) = Moves.gym.filter { it.fits(gear) && fit.ok(it) && it.level <= fit.cap(it) }.map { it.part }.toSet()
+    /** The parts a day is named after have to be possible. One whose first four mostly are not goes to something this body can do, so "Legs" is never a day of leftovers. */
+    private fun kinds(l: List<String>, gear: Set<Gear>, fit: Fit?): List<String> { if (fit == null || fit.cares.none { it.key.joint >= 0 }) return l; val can = can(gear, fit)
+        fun full(k: String): Boolean { val p = KINDS[k] ?: return false; return if (k == "Mobility") Moves.gym.count { it.part == Part.Stretch && fit.ok(it) } >= 4 else if (k.startsWith("Full")) p.any { it.lower && it in can } && p.any { it.group in UPPER && it in can } && p.take(4).count { it in can } >= 2 else p.take(4).count { it in can } >= 3 }
+        val main = listOf("Legs and core", "Hips and core", "Core and calves", "Upper body").firstOrNull(::full); val move = listOf("Cardio and core", "Mobility").filter(::full); val turns = (if (l.size < 5) listOfNotNull(main, move.firstOrNull(), main) + move.drop(1) else listOfNotNull(main) + move); var i = 0
+        return if (turns.isEmpty()) l else l.map { if (full(it)) it else turns[i++ % turns.size] } }
+    private val UPPER = setOf("Chest", "Shoulders", "Back", "Arms")
     /** Two of a kind in one week are told apart: "Push 1", "Push 2". */
     fun names(l: List<String>) = l.mapIndexed { i, k -> if (l.count { it == k } > 1) "$k ${l.take(i + 1).count { it == k }}" else if (k.startsWith("Full body") && l.count { it.startsWith("Full body") } == 1) "Full body" else k }
 
@@ -396,14 +414,15 @@ object Maker {
     fun secs(i: Item, aim: Aim, slow: Int = 100): Int { val e = i.e; return i.sets * (work(e, i.reps) + rest(e, aim) * slow / 100) + 30 }
 
     /** An exercise picked by hand, with sets and reps that suit the plan. */
-    fun item(e: Ex, p: Routine?, fit: Fit? = null) = when (e.mode) { Mode.Yoga -> Yoga.dose(e, p?.aim ?: Aim.Whole, fit); Mode.Dance -> Dance.dose(e); Mode.Gym -> dose(e, p?.aim ?: Aim.Fit, p?.level ?: 1, p?.mins ?: 30, fit?.light == true) }
-    /** [light] asks for at least ten reps, so nothing gets really heavy. */
-    private fun dose(e: Ex, aim: Aim, level: Int, mins: Int, light: Boolean = false): Item {
+    fun item(e: Ex, p: Routine?, fit: Fit? = null) = when (e.mode) { Mode.Yoga -> Yoga.dose(e, p?.aim ?: Aim.Whole, fit); Mode.Dance -> Dance.dose(e); Mode.Gym -> dose(e, p?.aim ?: Aim.Fit, p?.level ?: 1, p?.mins ?: 30, fit) }
+    /** Sets and reps for one exercise. Where the body asks for care nothing gets really heavy: at least ten reps. */
+    private fun dose(e: Ex, aim: Aim, usual: Int, mins: Int, fit: Fit? = null): Item { val level = fit?.able(e) ?: usual; val light = fit != null && (fit.light || fit.ease(e) < 1f); val hold = fit?.holds
         val up = level - 1
         if (e.minutes) return Item(e.id, 1, (mins * .35f).roundToInt().coerceIn(6, 25))
         if (e.id == "surya") return Item(e.id, 1, 3 + up * 2)
         if (e.part == Part.Stretch) return Item(e.id, 1, if (e.timed) 30 else 10)
         if (e.part == Part.Cardio) return Item(e.id, 3, if (e.timed) 30 + up * 10 else 8 + up * 2)
+        if (hold != null && e.id in PLANKS) return Item(e.id, if (level == 1) 2 else 3, if (e.sides) (hold * .7f / 5).roundToInt() * 5 else hold)
         if (e.timed) return Item(e.id, if (level == 1) 2 else 3, 20 + up * 10 + if (e.unit == 's' && e.part.lower) 10 else 0)
         val reps = when { e.part == Part.Calf -> 15; e.part.group == "Core" -> if (e.sides) 8 + up * 2 else 12 + up * 3
             e.part.big && e.loaded -> when (aim) { Aim.Strong -> 5; Aim.Muscle -> 8; Aim.Lean -> 12; else -> 10 }.let { if (light) max(10, it) else it }
@@ -412,6 +431,14 @@ object Maker {
         return Item(e.id, if (aim == Aim.Strong && e.part.big && e.loaded && !light) 4 else if (level == 1 && !e.part.big) 2 else 3, reps)
     }
 
+    private val PLANKS = setOf("plank", "sideplank", "hollow")
+
+    /** What makes a joint that hurts stronger again, without asking much of it. One of them opens the day. */
+    private val HELP: Map<Care, List<String>> = mapOf(Care.Knee to "slr clam bridge quadset seatext sidelift", Care.Back to "birddog deadbug bridge wallplank", Care.Shoulder to "standw bandpull bandrow armcircle", Care.Neck to "standw bandpull", Care.Hip to "clam bridge squeeze slr", Care.Ankle to "calf seatcalf toeraise").mapValues { it.value.split(' ') }
+    private fun help(kind: String, gear: Set<Gear>, used: Map<String, Int>, fit: Fit, n: Int): List<Ex> { val up = kind in setOf("Push", "Pull", "Upper body"); val out = ArrayList<Ex>()
+        for ((c, l) in HELP) { val h = fit.cares[c] ?: continue; if (h == Hurt.Now || out.size == n || if (c == Care.Shoulder || c == Care.Neck) !up && !kind.startsWith("Full") else c != Care.Back && (up || kind == "Cardio and core")) continue
+            l.map { Moves.of(it)!! }.filter { it !in out && it.fits(gear) && fit.ok(it) && it.level <= fit.cap(it) }.minByOrNull { (used[it.id] ?: 0) * 10 + l.indexOf(it.id) }?.let { out += it } }; return out }
+
     /** More of what somebody asked for: these parts come right after the big lifts. */
     private val MORE: Map<Focus, List<Part>> = mapOf(Focus.Belly to listOf(Part.Core, Part.Twist), Focus.Arms to listOf(Part.Biceps, Part.Triceps), Focus.Legs to listOf(Part.Glute, Part.Lunge), Focus.Posture to listOf(Part.Rear, Part.Row), Focus.Balance to listOf(Part.Poise))
     private fun slots(kind: String, fit: Fit?): List<Part> { val base = KINDS[kind] ?: KINDS.getValue("Full body A"); if (fit == null || kind == "Mobility") return base; val more = fit.focus.sortedBy { it.ordinal }.flatMap { MORE[it] ?: emptyList() }.toMutableList()
@@ -419,27 +446,36 @@ object Maker {
         if ((fit.old || fit.cares.contains(Care.Dizzy)) && Part.Poise !in more) more.add(0, Part.Poise); if (fit.active == Active.Low && more.isEmpty()) more += if (kind == "Push" || kind == "Upper body") Part.Rear else Part.Glute
         val at = if (base.size > 6) 2 else 1; val new = more.distinct().take(3); return base.take(at) + new + base.drop(at).let { l -> val left = new.toMutableList(); l.filter { !left.remove(it) } } }
 
+    /** The exercise for [p] that suits best. [have] is what the day has already and [used] what the week has. */
+    private fun pick(p: Part, have: Set<String>, aim: Aim, level: Int, gear: Set<Gear>, used: Map<String, Int>, r: Random, fit: Fit?): Ex? = Moves.gym.filter { it.part == p && it.id !in have && it.fits(gear) && (fit == null || fit.ok(it)) }.let { l -> l.filter { it.level <= (fit?.cap(it) ?: level) }.ifEmpty { if (fit == null) l else emptyList() } }
+        .maxByOrNull { e -> score(e, aim, fit?.able(e) ?: level, gear) - 2.5f * (used[e.id] ?: 0) - (if (e.id in Moves.GENTLE && fit?.gentle != true) 5f else 0f) - (fit?.strain(e) ?: 0) * .7f + r.nextFloat() * 1.6f }
+
     /** [used] counts how often each exercise is already in the week, so two days do not end up the same. */
     fun session(id: String, name: String, kind: String, aim: Aim, level: Int, mins0: Int, gear: Set<Gear>, used: Map<String, Int> = emptyMap(), r: Random = Random(7), fit: Fit? = null): Session {
-        val slots = slots(kind, fit); val warm = fit?.warm ?: WARM; val slow = fit?.rest ?: 100; val light = fit?.light == true; val mins = if (kind == "Mobility") min(mins0, 25) else mins0; val out = ArrayList<Item>()
+        val slots = slots(kind, fit); val warm = fit?.warm ?: WARM; val slow = fit?.rest ?: 100; val mins = if (kind == "Mobility") min(mins0, 25) else mins0; val out = ArrayList<Item>()
         val end = ArrayList<Item>()
-        fun pick(p: Part): Ex? = Moves.gym.filter { it.part == p && it.fits(gear) && (fit == null || fit.ok(it)) && out.none { o -> o.ex == it.id } && end.none { o -> o.ex == it.id } }.let { l -> l.filter { it.level <= (fit?.cap(it) ?: level) }.ifEmpty { if (fit == null) l else emptyList() } }
-            .maxByOrNull { e -> score(e, aim, level, gear) - 2.5f * (used[e.id] ?: 0) - (if (e.id in Moves.GENTLE && fit?.gentle != true) 5f else 0f) + r.nextFloat() * 1.6f }
-        if ((aim == Aim.Lean || fit != null && Focus.Stamina in fit.focus) && kind != "Mobility" && kind != "Cardio and core") pick(Part.Cardio)?.let { e -> end += dose(e, aim, level, mins).let { if (e.minutes) it.copy(reps = 6) else it.copy(sets = 3) } }
-        if (fit != null && kind != "Mobility" && (Focus.Flex in fit.focus || Focus.Calm in fit.focus || fit.age >= 50) && mins >= 30) repeat(2) { pick(Part.Stretch)?.let { e -> end += dose(e, aim, level, mins, light) } }
+        fun pick(p: Part) = pick(p, (out + end).map { it.ex }.toSet(), aim, level, gear, used, r, fit)
+        if (fit != null && kind != "Mobility") help(kind, gear, used, fit, if (mins < 40) 1 else 2).forEach { out += dose(it, aim, level, mins, fit).copy(sets = 2) }; val first = out.size
+        if ((aim == Aim.Lean || fit != null && Focus.Stamina in fit.focus) && kind != "Mobility" && kind != "Cardio and core") pick(Part.Cardio)?.let { e -> end += dose(e, aim, level, mins, fit).let { if (e.minutes) it.copy(reps = 6) else it.copy(sets = 3) } }
+        if (fit != null && kind != "Mobility" && (Focus.Flex in fit.focus || Focus.Calm in fit.focus || fit.age >= 50) && mins >= 30) repeat(2) { pick(Part.Stretch)?.let { e -> end += dose(e, aim, level, mins, fit) } }
         val room = (mins - warm) * 60 - end.sumOf { secs(it, aim, slow) }; fun spent() = out.sumOf { secs(it, aim, slow) }
-        for (p in slots) { val e = pick(p) ?: continue; val i = dose(e, aim, level, mins, light); if (spent() + secs(i, aim, slow) <= room + 45) out += i else if (out.size < 3) out += i.copy(sets = min(i.sets, 2)) else break }
+        for (p in slots) { val e = pick(p) ?: continue; val i = dose(e, aim, level, mins, fit); if (spent() + secs(i, aim, slow) <= room + 45) out += i else if (out.size < 3) out += i.copy(sets = min(i.sets, 2)) else break }
+        // Too few stretches for a mobility day: small loosening moves fill it up.
+        if (fit != null && kind == "Mobility") for (e in easy(LOOSE, gear, fit)) { if (spent() > room * .85f) break; out += dose(e, aim, 1, mins, fit).copy(sets = 2) }
         // Health can rule whole parts out. What is left over goes to whatever else is fine.
-        if (fit != null && kind != "Mobility") for (p in SPARE) { if (spent() > room * .8f && out.size >= 3) break; pick(p)?.let { out += dose(it, aim, level, mins, light).copy(sets = 2) } }
+        if (fit != null && kind != "Mobility") for (p in SPARE) { if (spent() > room * .8f && out.size >= 3) break; pick(p)?.let { out += dose(it, aim, level, mins, fit).copy(sets = 2) } }
         // Too long even with three exercises: fewer sets. Time left over: more sets, the big ones first.
         while (spent() > room + 90) { val i = out.indices.filter { out[it].sets > 1 }.maxByOrNull { out[it].sets } ?: break; out[i] = out[i].copy(sets = out[i].sets - 1) }
         var grew = true
-        while (grew) { grew = false; for (i in out.indices.sortedBy { if (out[it].e.part.big) 0 else 1 }) { val x = out[i]; val e = x.e; val top = when { e.minutes -> 1; e.part == Part.Stretch -> 3; e.part == Part.Cardio -> 6; aim == Aim.Strong && e.part.big -> 5; else -> 4 }
+        while (grew) { grew = false; for (i in out.indices.sortedBy { if (it < first) 2 else if (out[it].e.part.big) 0 else 1 }) { val x = out[i]; val e = x.e; val top = when { i < first && out.size > first -> 3; e.minutes -> 1; e.part == Part.Stretch -> 3; e.part == Part.Cardio -> 6; aim == Aim.Strong && e.part.big -> 5; else -> 4 }
             if (x.sets < top && out.all { it.sets >= x.sets || it.e.minutes || !e.part.big }) { val y = x.copy(sets = x.sets + 1); if (spent() - secs(x, aim, slow) + secs(y, aim, slow) <= room) { out[i] = y; grew = true } } } }
         out += end
         return Session(id, name, kind, out, slow = slow, warm = warm)
     }
-    private val SPARE = listOf(Part.Core, Part.Glute, Part.Row, Part.Pull, Part.Press, Part.Squat, Part.Calf, Part.Biceps, Part.Quad, Part.Rear, Part.Twist, Part.Triceps, Part.Fly, Part.Side, Part.Ham, Part.Poise, Part.Cardio, Part.Stretch, Part.Stretch, Part.Stretch, Part.Stretch, Part.Core, Part.Cardio)
+    /** Moves that ask next to nothing, and those of them that suit this body. */
+    private val LOOSE = "armcircle sidelegs wallslide kneelift toeraise standw standcurl seatcalf bridge clam birddog squeeze".split(' ')
+    private fun easy(l: List<String>, gear: Set<Gear>, fit: Fit) = l.map { Moves.of(it)!! }.filter { it.fits(gear) && fit.ok(it) && it.level <= fit.cap(it) }
+    private val SPARE = listOf(Part.Core, Part.Glute, Part.Row, Part.Pull, Part.Press, Part.Shoulder, Part.Squat, Part.Calf, Part.Biceps, Part.Quad, Part.Rear, Part.Twist, Part.Triceps, Part.Fly, Part.Side, Part.Ham, Part.Poise, Part.Cardio, Part.Stretch, Part.Stretch, Part.Stretch, Part.Stretch, Part.Core, Part.Cardio)
     /** Equipment you own beats doing without: that is why you ticked it. */
     private fun score(e: Ex, aim: Aim, level: Int, gear: Set<Gear>): Float { var s = -kotlin.math.abs(level - e.level) * 1.2f; if (!e.free) s += if (e.part == Part.Core || e.part == Part.Twist) 1.5f else 4f
         val u = e.uses(gear); if ('B' in u && level > 1) s += if (aim == Aim.Strong) 3f else 1f; if ('M' in u && level == 1) s += .8f; if (u == "R" && gear.any { it.code in "DBKCM" }) s -= 1.5f; if (e.id == "surya" || e.id == "negpull") s -= 1f
@@ -449,19 +485,33 @@ object Maker {
 
     /** A plan for any mode. [fit] is whose it is. */
     fun plan(m: Mode, aim: Aim, mins: Int, days: Int, gear: Set<Gear>, styles: String, today: Int, seed: Long, fit: Fit): Routine = when (m) { Mode.Gym -> make(aim, fit.level, mins, days, gear, today, seed, fit)
-        else -> { val n = Integer.bitCount(days); Routine(aim, fit.level, mins, days, gear, if (m == Mode.Yoga) Yoga.week(aim, mins, n, fit, seed) else Dance.week(aim, mins, n, styles, fit, seed), made = today, mode = m, fit = fit.sign, styles = styles) } }
+        else -> { val n = Integer.bitCount(days); Routine(aim, fit.level, mins, days, gear, if (m == Mode.Yoga) Yoga.week(aim, mins, n, fit, seed) else Dance.week(aim, mins, n, styles, fit, seed), made = today, mode = m, fit = fit.sign(m), styles = styles) } }
 
     fun make(aim: Aim, level: Int, mins: Int, days: Int, gear: Set<Gear>, today: Int, seed: Long = 1, fit: Fit? = null): Routine {
-        val kinds = split(aim, level, Integer.bitCount(days)); val names = names(kinds); val used = HashMap<String, Int>(); val r = Random(seed)
+        val kinds = kinds(split(aim, level, Integer.bitCount(days)), gear, fit); val names = names(kinds); val used = HashMap<String, Int>(); val r = Random(seed)
         val s = kinds.mapIndexed { i, k -> session("s${i + 1}", names[i], k, aim, level, mins, gear, used, r, fit).also { x -> x.items.forEach { used.merge(it.ex, 1, Int::plus) } } }
-        return Routine(aim, level, mins, days, gear, s, made = today, fit = fit?.sign ?: "")
+        return Routine(aim, level, mins, days, gear, s, made = today, fit = fit?.sign(Mode.Gym) ?: "")
     }
     /** The same day with other exercises. */
-    fun again(p: Routine, s: Session, seed: Long, fit: Fit? = null): Session { if (p.mode == Mode.Yoga) return Yoga.again(p, s, seed, fit!!); if (p.mode == Mode.Dance) return Dance.again(p, s, seed, fit!!); val used = HashMap<String, Int>(); p.sessions.forEach { x -> x.items.forEach { used.merge(it.ex, if (x.id == s.id) 2 else 1, Int::plus) } }; return session(s.id, s.name, s.kind, p.aim, p.level, p.mins, p.gear, used, Random(seed), fit) }
+    fun again(p: Routine, s: Session, seed: Long, fit: Fit? = null): Session { if (p.mode == Mode.Yoga) return Yoga.again(p, s, seed, fit!!); if (p.mode == Mode.Dance) return Dance.again(p, s, seed, fit!!); val used = HashMap<String, Int>(); p.sessions.forEach { x -> x.items.forEach { used.merge(it.ex, if (x.id == s.id) 2 else 1, Int::plus) } }; val k = kinds(listOf(s.kind), p.gear, fit)[0]; return session(s.id, call(p, s, k), k, p.aim, p.level, p.mins, p.gear, used, Random(seed), fit) }
+    /** The name of a day that is about something else now. One that somebody typed in stays. */
+    internal fun call(p: Routine, s: Session, kind: String): String { if (kind == s.kind || !s.name.startsWith(s.kind.substringBefore(" A").substringBefore(" B").substringBefore(" C"))) return s.name; val taken = p.sessions.filter { it.id != s.id }.map { it.name }; return (listOf(kind) + (2..8).map { "$kind $it" }).first { it !in taken } }
+
+    /** What [p] asks for that this body should not do now, each exercise once. What somebody made up themself is their own business. */
+    fun wrong(p: Routine, fit: Fit): List<Ex> = p.sessions.flatMap { it.items }.map { it.e }.distinctBy { it.id }.filter { it.part != Part.Own && !fit.ok(it) }
+    /** Takes what does not suit this body out of [p] and puts something for the same part in its place. Everything else stays as it is. A day that is mostly wrong is made again. */
+    fun mend(p: Routine, fit: Fit, seed: Long): Routine { val r = Random(seed); val used = HashMap<String, Int>(); p.sessions.forEach { s -> s.items.forEach { used.merge(it.ex, 1, Int::plus) } }; var now = p; val bad = { i: Item -> i.e.part != Part.Own && !fit.ok(i.e) }
+        for (s in p.sessions) { val n = s.items.count(bad); if (n == 0) continue
+            now = now.with(if (n * 2 > s.items.size || p.mode == Mode.Dance) again(now, s, r.nextLong(), fit) else { val l = s.items.toMutableList(); for (k in l.indices.reversed()) { val i = l[k]; if (!bad(i)) continue; val have = l.map { it.ex }.toSet()
+                val e = if (p.mode == Mode.Yoga) Yoga.instead(i.e, have, fit, used, r) else (listOf(i.e.part) + SPARE).firstNotNullOfOrNull { pick(it, have, p.aim, p.level, p.gear, used, r, fit) }
+                if (e == null) { if (l.size > 1) l.removeAt(k) } else { used.merge(e.id, 1, Int::plus); l[k] = item(e, p, fit).let { if (p.mode == Mode.Gym) it.copy(sets = i.sets.coerceAtMost(5)) else it } } }; s.copy(items = if (p.mode == Mode.Yoga) Yoga.order(l) else l) }) }
+        return now.copy(fit = fit.sign(p.mode)) }
 
     /** The same session made easy, for a tired day or a period day: about two thirds of it, nothing hard, and the plan moves on as if it were whole. */
     fun softer(s: Session, fit: Fit): Session = when (s.mode) { Mode.Yoga -> Yoga.softer(s, fit); Mode.Dance -> Dance.softer(s, fit)
-        Mode.Gym -> { val easy = s.items.filter { 'm' !in it.e.avoid && 'j' !in it.e.avoid }.ifEmpty { s.items }; s.copy(items = easy.take(max(3, (easy.size * .67f).roundToInt())).map { it.copy(sets = min(it.sets, 2)) }) } }
+        Mode.Gym -> { val easy = s.items.filter { 'm' !in it.e.avoid && 'j' !in it.e.avoid && (fit.ok(it.e) || it.e.part == Part.Own) }; val l = easy.take(max(3, (easy.size * .67f).roundToInt())).map { it.copy(sets = min(it.sets, 2)) }
+            // Mostly hard things that day: loosening moves instead of them.
+            s.copy(items = l + easy(listOf("catcow", "childpose") + LOOSE, emptySet(), fit).filter { e -> 'm' !in e.avoid && l.none { it.ex == e.id } }.take(max(0, 3 - l.size)).map { dose(it, Aim.Fit, 1, 30, fit).copy(sets = 2) }) } }
 }
 
 /** What "too easy", "just right" and "too hard" do to a session. */
@@ -539,15 +589,20 @@ class Live(val session: Session, val day: Int, val start: Long, val last: Long, 
         val y = copy(sets = sets.mapIndexed { k, x -> if (k == i) x + List(open) { SetDone(s.reps, s.kg, true) } else x }, last = now, restTo = 0, rest = 0); return if (i == at) y.copy(at = y.next()) else y }
     /** Takes the tick back, or the last set when every set was done one by one. */
     fun untick(i: Int) = copy(sets = sets.mapIndexed { k, x -> if (k != i) x else x.dropLastWhile { it.ticked }.let { if (it.size == x.size) x.dropLast(1) else it } }, at = i, restTo = 0, rest = 0)
-    /** Minutes from the start to the last set. Forgetting to press Finish does not count as training. When exercises were ticked off after the fact the clock knows nothing, and the plan's own time is the better guess. */
     /** What is done of it, in words. */
     val tell get() = if (session.guided) "${session.items.indices.count { full(it) }} of ${session.items.size} ${session.mode.thing}s done" else "$done of $of sets done"
+    /** Nobody touched it for hours: it was forgotten, and is not going on any more. */
+    fun left(now: Long) = now - max(start, last) > LONG
+    /** This workout without the hours it lay forgotten since [was], when somebody goes on with it after all. It then belongs to the day they do that. */
+    fun after(was: Live?, today: Int): Live { val gap = if (was == null || was.start != start) 0L else last - was.last; return if (gap <= LONG) this else Live(session, today, if (session.guided) start else start + gap, last, at, sets, restTo, rest) }
+    /** Minutes from the start to the last set. Forgetting to press Finish does not count as training. When exercises were ticked off after the fact the clock knows nothing, and the plan's own time is the better guess. */
     fun mins(aim: Aim): Int { if (session.guided) { val t = session.items.map { Flow.secs(it, session.pace) }; return (session.mins(aim) * session.items.indices.sumOf { (t[it] * sets[it].size / session.items[it].sets).toDouble() } / t.sum().coerceAtLeast(1f)).roundToInt().coerceIn(1, 240) }
         val clock = ((last - start) / 60_000f).roundToInt().coerceIn(1, 240); if (sets.none { l -> l.any { it.ticked } }) return clock
         val plan = (session.mins(aim) * done / of.coerceAtLeast(1).toFloat()).roundToInt(); return if (clock * 3 < plan) plan.coerceIn(1, 240) else clock }
     fun workout() = Workout(session.id, session.items.mapIndexed { i, x -> x.ex to sets[i] }.filter { it.second.isNotEmpty() })
     fun write(): String = JSONObject().put("s", Routine.json(session)).put("d", day).put("b", start).put("l", last).put("a", at).put("r", restTo).put("w", rest).put("x", JSONArray(sets.map { Workout.sets(it) })).toString()
     companion object {
+        private const val LONG = 3 * 3_600_000L
         fun begin(s: Session, day: Int, now: Long) = Live(s, day, now, now, 0, s.items.map { emptyList() })
         fun read(s: String?): Live? = if (s.isNullOrBlank()) null else runCatching { val o = JSONObject(s); val x = o.getJSONArray("x"); Live(Routine.session(o.getJSONObject("s")), o.getInt("d"), o.getLong("b"), o.getLong("l"), o.getInt("a"), (0 until x.length()).map { Workout.sets(x.getJSONArray(it)) }, o.optLong("r"), o.optInt("w")).also { require(it.sets.size == it.session.items.size && it.sets.isNotEmpty() && it.at in it.sets.indices) } }.getOrNull()
     }

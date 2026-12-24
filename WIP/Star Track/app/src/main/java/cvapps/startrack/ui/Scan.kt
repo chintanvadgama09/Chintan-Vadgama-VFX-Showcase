@@ -125,8 +125,12 @@ private class Session(val list: Boolean = false) {
 fun ScanPage() {
     val ctx = LocalContext.current; val close = LocalClose.current; val s = remember { Session() }; val scope = rememberCoroutineScope(); val buzz = rememberBuzz()
     DisposableEffect(Unit) { onDispose { s.busy = true; Ocr.close() } }
+    /** A friend's code. With friends still off it waits until they are on. */
+    fun friend(code: String) { close(); Nav.open(Page.Friends); if (Friends.on) AppScope.launch { Say.it(Friends.add(code)) } else { Friends.later = code; Say.it("Turn on friends, and they are asked at once") } }
     fun read(b: Bitmap) { s.busy = true; s.photo = b; s.step = 1
         scope.launch {
+            // It may be a photo of a friend's code instead of a pack.
+            Ocr.qr(b)?.takeIf { it.startsWith(Wire.QR) }?.let(Wire::code)?.let { friend(it); return@launch }
             val r = runCatching { val up = Ocr.still(b, s.fusion) { n -> scope.launch { s.step = n } }; if (s.code == null) Ocr.barcode(up)?.let { c -> s.code = c; s.known = Hub.byBarcode(c) }; withContext(Dispatchers.Default) { s.fusion.solve() } }
             val l = r.getOrNull()
             if (l == null || l.values.size < 3) { buzz.reject(); s.photo = null; s.step = 0; s.fusion = Fusion(); s.seen = emptyMap(); s.hint = if (r.isFailure) "The reader stopped. Try once more." else "Could not find a nutrition table. Fill the frame with it, keep it flat, and avoid glare."; s.busy = false }
@@ -136,7 +140,7 @@ fun ScanPage() {
 
     val d = s.draft
     if (d != null) ProductPage(d, "Scan result", { s.reset() }, { s.reset() }) { close() }
-    else Viewfinder(s, { read(it) }) { code -> close(); Nav.open(Page.Friends); if (Friends.on) AppScope.launch { Say.it(Friends.add(code)) } else Say.it("Turn on friends first, then scan it again") }
+    else Viewfinder(s, { read(it) }) { friend(it) }
 }
 
 /** The second, optional scan: only the list of ingredients, handed to [then] as text. */
@@ -213,7 +217,7 @@ private class Look(val box: Rect?, val w: Float, val h: Float, val code: String?
 @OptIn(ExperimentalGetImage::class)
 private fun look(i: ImageProxy, s: Session, codes: Boolean): Look {
     val rot = i.imageInfo.rotationDegrees; val side = rot % 180 != 0; val w = (if (side) i.height else i.width).toFloat(); val h = (if (side) i.width else i.height).toFloat(); val m = i.image ?: return Look(null, w, h, null); val img = InputImage.fromMediaImage(m, rot)
-    val code = if (codes) Tasks.await(Ocr.codes.process(img)).firstOrNull()?.rawValue else null
+    val code = if (codes) Tasks.await(Ocr.codes.process(img)).mapNotNull { it.rawValue }.let { l -> l.firstOrNull { it.startsWith(Wire.QR) } ?: l.firstOrNull { x -> x.all { it.isDigit() } } } else null
     val p = LabelParser.parse(Ocr.words(Tasks.await(Ocr.text.process(img)))); if (p != null && p.labels >= 2) s.fusion.add(p, .8f)
     return Look(p?.takeIf { it.labels >= 2 }?.area?.let { a -> Rect(a[0], a[1], a[2], a[3]) }, w, h, code)
 }

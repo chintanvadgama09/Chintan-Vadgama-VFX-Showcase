@@ -4,7 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -51,6 +53,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import cvapps.startrack.Remind
 import cvapps.startrack.data.Ask
 import cvapps.startrack.data.Cloud
 import cvapps.startrack.data.Comps
@@ -67,6 +71,7 @@ import cvapps.startrack.data.Wire
 import cvapps.startrack.data.date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
@@ -85,7 +90,7 @@ fun rememberGoogle(): GoogleIn { val ctx = LocalContext.current; var busy by rem
     return GoogleIn(busy) { val a = ctx.activity(); if (!busy && a != null) { busy = true; AppScope.launch {
         try { val u = Sync.signIn(a); if (Sync.mixed(u)) Nav.open(Page.Mixed(u)) else { Sync.link(u); Say.it("Signed in. Your diary is in sync.") } }
         catch (e: CancellationException) { throw e }
-        catch (e: Throwable) { runCatching { Cloud.signOut(ctx) }; val t = Cloud.trouble(e); if (t.text.isNotEmpty()) Say.it(t.text, if (t.setup) "Copy SHA-1" else null) { Cloud.fingerprint(ctx)?.let { copy(ctx, "SHA-1", it) } } }
+        catch (e: Throwable) { runCatching { Cloud.signOut(ctx) }; val t = Cloud.trouble(e, "Sign-in"); if (t.text.isNotEmpty()) Say.it(t.text, if (t.setup) "Copy SHA-1" else null) { Cloud.fingerprint(ctx)?.let { copy(ctx, "SHA-1", it) } } }
         finally { busy = false } } } } }
 
 private val G by lazy { listOf(0xFF4285F4 to "M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z", 0xFF34A853 to "M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z",
@@ -145,40 +150,46 @@ fun StarsCard(m: Modifier) { val p = pal; val d = Hub.day; val log = Hub.log; va
 
 /** The home screen's way in: who leads this week, or an invitation. */
 @Composable
-fun FriendsCard(m: Modifier) { val p = pal; val a = rememberAnchor(); val all = Friends.mates; val now = Hub.now; val monday = now - now.dow(); val mine = remember(Hub.log, Hub.water, Hub.plan, now) { Hub.week(now).sum() }; val news = Friends.asks.size + Friends.cheers.size
+fun FriendsCard(m: Modifier) { val p = pal; val a = rememberAnchor(); val all = Friends.mates; val now = Hub.now; val monday = now - now.dow(); val mine = remember(Hub.log, Hub.water, Hub.plan, now) { Hub.week(now).sum() }; val news = Friends.asks.size + Friends.unread
     Card(m.anchor(a), PaddingValues(16.dp), onClick = { Nav.open(Page.Friends, a.rect) }) { Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         if (!Friends.on || all.isEmpty()) Box(Modifier.size(42.dp).background(p.sunk, CircleShape), Alignment.Center) { Ico("people", 22.dp, p.ink2) }
         else Box(Modifier.width((42 + 26 * (minOf(all.size, 3) - 1)).dp)) { all.sortedByDescending { it.week(monday).sum() }.take(3).forEachIndexed { i, f -> Box(Modifier.offset(x = (26 * i).dp).size(42.dp).background(p.card, CircleShape), Alignment.Center) { Avatar(f.name, f.hue, 37.dp) } } }
         Column(Modifier.weight(1f)) { T("Friends", 16, 600); val top = all.maxByOrNull { it.week(monday).sum() }; val best = top?.week(monday)?.sum() ?: 0
-            T(when { !Friends.on -> "Collect daily stars together"; Friends.asks.isNotEmpty() -> "${Friends.asks[0].name} wants to be friends"; Friends.cheers.isNotEmpty() -> "${Friends.cheers[0].name}: ${Friends.CHEERS[Friends.cheers[0].kind]}"; top == null -> "Share your code to add someone"; mine > best -> "You lead this week with $mine"; mine == best -> "You and ${top.name} are level on $mine"; else -> "${top.name} leads with $best, you have $mine" }, 13, 400, p.ink2, lines = 1) }
+            T(when { !Friends.on -> "Collect daily stars together"; Friends.asks.isNotEmpty() -> "${Friends.asks[0].name} wants to be friends"; Friends.unread > 0 && Friends.cheers.isNotEmpty() -> "${Friends.cheers[0].name}: ${Friends.CHEERS[Friends.cheers[0].kind]}"; top == null -> "Share your code to add someone"; mine > best -> "You lead this week with $mine"; mine == best -> "You and ${top.name} are level on $mine"; else -> "${top.name} leads with $best, you have $mine" }, 13, 400, p.ink2, lines = 1) }
         if (news > 0) Box(Modifier.size(22.dp).background(p.accent, CircleShape), Alignment.Center) { T("$news", 12, 750, p.accentInk, lines = 1) } else Ico("next", 18.dp, p.ink3) } } }
 
 // ── the page ──────────────────────────────────────────────────────────────────────────────────────────
 @Composable
-fun FriendsPage() { val p = pal; val close = LocalClose.current
+fun FriendsPage() { val p = pal; val close = LocalClose.current; val ctx = LocalContext.current; val notify = rememberNotify()
+    // Whatever the notifications said is on screen here.
+    LaunchedEffect(Friends.asks, Friends.cheers) { Remind.read(ctx); delay(900); Friends.read() }
     Column(Modifier.fillMaxSize().background(p.bg).statusBarsPadding().imeNav()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { IcoBtn("back", "Back", onClick = close); T("Friends", 20, 700) }
-        if (Friends.on && Sync.user != null) Crowd() else Invite() } }
+        if (Friends.on && Sync.user != null) Crowd(notify) else Invite(notify) } }
 
 @Composable
-private fun ColumnScope.Invite() { val p = pal; val g = rememberGoogle(); val u = Sync.user; var busy by remember { mutableStateOf(false) }
+private fun ColumnScope.Invite(notify: (() -> Unit) -> Unit) { val p = pal; val g = rememberGoogle(); val u = Sync.user; var busy by remember { mutableStateOf(false) }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
         Row(Modifier.padding(top = 28.dp), Arrangement.spacedBy((-14).dp)) { listOf(4, 2, Hub.hue).forEach { h -> val c = Color(Tint.look(h, p.dark).fill); Spacer(Modifier.size(76.dp).drawBehind { starShape(p.bg, center, size.minDimension * 1.5f); starShape(c, center, size.minDimension * 1.3f) }) } }
         T("Eating well is easier with company", 30, 750, m = Modifier.padding(top = 18.dp), lh = 1.15f); T("Everyone can earn three stars a day: for logging, for water, and for staying under the limits. You compare stars, never kilos.", 16, 400, p.ink2, Modifier.padding(top = 10.dp))
         @Composable fun fact(i: String, t: String, s: String) = Row(Modifier.padding(top = 20.dp), Arrangement.spacedBy(14.dp)) { Ico(i, 24.dp, p.accentText); Column { T(t, 16, 650); T(s, 14, 400, p.ink2, Modifier.padding(top = 2.dp)) } }
         fact("check", "Friends see", "Your name, level, streak and stars. Today's meals only if you switch that on. In a competition, your totals for what it counts."); fact("shield", "Friends never see", "Your weight, BMI, calorie goal or anything else in your diary."); fact("people", "You choose who", "Both of you have to agree first, and you can remove anyone at any time."); Spacer(Modifier.height(24.dp)) }
     Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) { if (u == null) { T("Friends need a Google account, so your card can reach them.", 13, 400, p.ink2, Modifier.fillMaxWidth().padding(bottom = 10.dp), TextAlign.Center); GoogleBtn(g, Modifier.fillMaxWidth(), p.card) }
-        else Btn(if (busy) "Setting up" else "Turn on friends", Modifier.fillMaxWidth(), enabled = !busy) { busy = true; AppScope.launch { try { Friends.join() } catch (e: Throwable) { sorry(e) } finally { busy = false } } } } }
+        else Btn(if (busy) "Setting up" else "Turn on friends", Modifier.fillMaxWidth(), enabled = !busy) { busy = true; AppScope.launch { try { Friends.join(); notify { } } catch (e: Throwable) { sorry(e) } finally { busy = false } } } } }
 
 private class Line3(val m: Mate?, val name: String, val hue: Int, val week: List<Int>) { val sum = week.sum() }
 @Composable
-private fun ColumnScope.Crowd() { val p = pal; val now = Hub.now; val monday = now - now.dow(); val mine = remember(Hub.log, Hub.water, Hub.plan, now) { Hub.week(now) }; val buzz = rememberBuzz()
+private fun ColumnScope.Crowd(notify: (() -> Unit) -> Unit) { val p = pal; val ctx = LocalContext.current; val now = Hub.now; val monday = now - now.dow(); val mine = remember(Hub.log, Hub.water, Hub.plan, now) { Hub.week(now) }; val buzz = rememberBuzz()
     val rows = remember(Friends.mates, mine, Hub.hue, Hub.profile.name, monday) { (Friends.mates.map { Line3(it, it.name, it.hue, it.week(monday)) } + Line3(null, Hub.profile.name.ifBlank { "You" }, Hub.hue, mine)).sortedWith(compareByDescending<Line3> { it.sum }.thenBy { it.name }) }
+    var told by remember { mutableStateOf(true) }; LifecycleResumeEffect(Unit) { told = Remind.allowed(ctx); onPauseOrDispose { } }
+    // A code scanned before friends were on.
+    LaunchedEffect(Unit) { Friends.later?.let { c -> Friends.later = null; AppScope.launch { Say.it(Friends.add(c)) } } }
     LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Keeps the list at the top when a request or a cheer arrives. Without it, the new card would slide in above the edge of the screen.
         item("top") { Spacer(Modifier.height(1.dp)) }
+        if (!told) item("told") { Row(Modifier.animateItem().fillMaxWidth().clip(R24).background(p.card).padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Ico("bell", 22.dp, p.accentText); Column(Modifier.weight(1f)) { T("Notifications are off", 16, 650, lines = 1); T("Requests and cheers only show in here", 13, 400, p.ink2, lines = 2) }; Btn("Turn on", tall = false) { notify { told = true } } } }
         Friends.asks.forEach { a -> item("a" + a.uid) { AskCard(a, Modifier.animateItem()) } }
-        Friends.cheers.forEach { c -> item("c" + c.uid) { Row(Modifier.animateItem().fillMaxWidth().clip(R24).background(p.accentSoft).padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Ico("heart", 22.dp, p.accentText); Column(Modifier.weight(1f)) { T(Friends.CHEERS[c.kind], 16, 650, lines = 1); T("from ${c.name}", 13, 400, p.ink2, lines = 1) }; IcoBtn("x", "Clear", size = 38.dp, fill = Color.Transparent, ink = p.ink2) { Friends.seen(c) } } } }
+        Friends.cheers.forEach { c -> item("c" + c.uid) { Row(Modifier.animateItem().fillMaxWidth().tap("Answer ${c.name}", enabled = Friends.mates.any { it.uid == c.uid }) { Nav.open(Page.Friend(c.uid)) }.clip(R24).background(p.accentSoft).padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Ico("heart", 22.dp, p.accentText); Column(Modifier.weight(1f)) { T(Friends.CHEERS[c.kind], 16, 650, lines = 1); T("from ${c.name}", 13, 400, p.ink2, lines = 1) }; IcoBtn("x", "Clear", size = 38.dp, fill = Color.Transparent, ink = p.ink2) { Friends.clear(c) } } } }
         item("board") { Card(pad = PaddingValues(vertical = 18.dp)) { val left = 7 - now.dow(); Title("This week", Modifier.padding(horizontal = 18.dp)) { T("$left ${if (left == 1) "day" else "days"} left", 13, 600, p.ink2) }; Spacer(Modifier.height(6.dp))
             rows.forEach { r -> val place = rows.count { it.sum > r.sum } + 1; val look = remember(r.hue, p.dark) { Tint.look(r.hue, p.dark) }
                 Row((if (r.m != null) Modifier.tap { Nav.open(Page.Friend(r.m.uid)) } else Modifier).fillMaxWidth().background(if (r.m == null) p.accentSoft else p.card).padding(horizontal = 18.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { T("$place", 15, 700, if (place == 1 && r.sum > 0) p.accentText else p.ink3, Modifier.width(18.dp), lines = 1); Avatar(r.name, r.hue, 42.dp)
@@ -194,18 +205,20 @@ private fun ColumnScope.Crowd() { val p = pal; val now = Hub.now; val monday = n
         item("add") { AddFriend() }
         item("code") { MyCode() }
         item("see") { Card { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Column(Modifier.weight(1f)) { T("Show friends today's meals", 16, 600); T("Names and calories, for today only", 13, 400, p.ink2) }; Switch(Friends.showMeals) { Friends.meals(it) } } } }
+        item("late") { Row(Modifier.fillMaxWidth().tap { runCatching { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))) } }.padding(horizontal = 6.dp, vertical = 4.dp), Arrangement.spacedBy(10.dp)) { Ico("info", 18.dp, p.ink3); T("While the app is closed, news takes up to a quarter of an hour. If none ever comes, tap here and let Star Track run in the background: under Battery, or Autostart on some phones.", 13, 400, p.ink2, Modifier.weight(1f)) } }
         item("off") { var sure by remember { mutableStateOf(false) }; Row(Modifier.fillMaxWidth().tap { if (!sure) sure = true else { buzz.reject(); AppScope.launch { try { Friends.leave(); Say.it("Friends are off, and your card is deleted") } catch (e: Throwable) { sorry(e) } } } }.padding(14.dp), Arrangement.Center) { T(if (sure) "Tap again: this removes all friends and your card" else "Turn friends off", 14, 600, if (sure) p.warnText else p.ink2) } }
     } }
 
 @Composable
 private fun AskCard(a: Ask, m: Modifier) { val p = pal; val buzz = rememberBuzz(); var busy by remember { mutableStateOf(false) }
     Card(m) { Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) { Avatar(a.name, a.hue, 46.dp); Column(Modifier.weight(1f)) { T(a.name, 17, 650, lines = 1); T("Wants to see your stars, and share theirs", 13, 400, p.ink2, lines = 2) } }
-        Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(8.dp)) { SoftBtn("Decline", Modifier.weight(1f)) { Friends.decline(a) }; Btn("Accept", Modifier.weight(1f), tall = false, enabled = !busy) { busy = true; buzz.confirm(); AppScope.launch { try { Friends.accept(a) } catch (e: Throwable) { sorry(e); busy = false } } } } } }
+        Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(8.dp)) { SoftBtn("Decline", Modifier.weight(1f)) { if (!busy) { busy = true; AppScope.launch { Friends.decline(a)?.let { Say.it(it) }; busy = false } } }; Btn(if (busy) "One moment" else "Accept", Modifier.weight(1f), tall = false, enabled = !busy) { busy = true; buzz.confirm(); AppScope.launch { Say.it(Friends.accept(a)); busy = false } } } } }
 
 @Composable
 private fun AddFriend() { val p = pal; var code by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }; val close = LocalClose.current
-    fun ask() { if (busy || code.isBlank()) return; busy = true; AppScope.launch { val r = Friends.add(code); if (r.startsWith("Asked") || "already asked you" in r) code = ""; Say.it(r); busy = false } }
+    fun ask() { if (busy || code.isBlank()) return; busy = true; AppScope.launch { val r = Friends.add(code); if (r.startsWith("Asked") || r.startsWith("You ")) code = ""; Say.it(r); busy = false } }
     Card { Title("Add a friend"); Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Field(code, { code = it }, "Their code", Modifier.weight(1f), onDone = { ask() }); Btn("Ask", enabled = !busy && code.isNotBlank()) { ask() } }
+        if (Friends.open > 0) T(if (Friends.open == 1) "One person you asked has not answered yet." else "${Friends.open} people you asked have not answered yet.", 13, 400, p.ink2, Modifier.padding(top = 10.dp))
         Row(Modifier.fillMaxWidth().tap { close(); Nav.open(Page.Scan) }.padding(top = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Ico("scan", 20.dp, p.ink2); T("Or scan the QR code on their phone", 14, 600, m = Modifier.weight(1f)); Ico("next", 16.dp, p.ink3) } } }
 
 @Composable
@@ -225,5 +238,5 @@ fun FriendSheet(uid: String) { val p = pal; val close = LocalClose.current; val 
         Btn("Challenge ${f.name}", Modifier.fillMaxWidth().padding(top = 12.dp), "trophy") { close(); Nav.open(Page.NewComp(f.uid)) }
         Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.SpaceBetween) { val c = Color(Tint.look(f.hue, p.dark).fill); week.forEachIndexed { i, k -> Column(horizontalAlignment = Alignment.CenterHorizontally) { for (s in 2 downTo 0) Spacer(Modifier.padding(top = 3.dp).size(26.dp).drawBehind { starShape(if (k > s) c else p.sunk, center, size.minDimension * 1.3f) }); T("MTWTFSS"[i].toString(), 12, 600, if (monday + i == now) p.accentText else p.ink3, Modifier.padding(top = 6.dp)) } } }
         if (f.mealsDay == now && f.meals.isNotEmpty()) { T("Eaten today", 17, 650, m = Modifier.padding(top = 20.dp, bottom = 4.dp)); f.meals.forEach { T(it, 14, 450, p.ink2, Modifier.padding(vertical = 4.dp), lines = 1) } }
-        T("Send a cheer", 17, 650, m = Modifier.padding(top = 20.dp, bottom = 10.dp)); Friends.CHEERS.forEachIndexed { i, c -> Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).tap { buzz.confirm(); Friends.cheer(f, i); Say.it("Sent to ${f.name}"); close() }.clip(R16).background(p.sunk).padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { T(c, 15, 600); Ico("heart", 18.dp, p.accentText) } }
-        Row(Modifier.fillMaxWidth().tap { if (sure) { Friends.remove(f); close(); Say.it("${f.name} removed") } else sure = true }.padding(vertical = 12.dp), Arrangement.Center) { T(if (sure) "Tap again to remove ${f.name}" else "Remove friend", 14, 600, if (sure) p.warnText else p.ink2, lines = 1) } } } }
+        T("Send a cheer", 17, 650, m = Modifier.padding(top = 20.dp, bottom = 10.dp)); Friends.CHEERS.forEachIndexed { i, c -> Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).tap { buzz.confirm(); AppScope.launch { Say.it(Friends.cheer(f, i)) }; close() }.clip(R16).background(p.sunk).padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { T(c, 15, 600); Ico("heart", 18.dp, p.accentText) } }
+        Row(Modifier.fillMaxWidth().tap { if (sure) { AppScope.launch { Say.it(Friends.remove(f)) }; close() } else sure = true }.padding(vertical = 12.dp), Arrangement.Center) { T(if (sure) "Tap again to remove ${f.name}" else "Remove friend", 14, 600, if (sure) p.warnText else p.ink2, lines = 1) } } } }

@@ -71,7 +71,8 @@ for r in R[1:]:
     if name == 'Paneer, apple and pineapple salad': name = 'Salad with paneer, apple and pineapple'
     kc = g('energy_kcal'); us = g('unit_serving_energy_kcal'); cat = category(full)
     if not kc and cat != 'Drinks': continue
-    unit = clean(r.get(ix['servings_unit'])) or 'serving'
+    if r[ix['food_code']] == 'OSR102': continue  # khakhra as soft as a fresh roti, 178 kcal; street.txt has the crisp one, under the same id
+    unit = {'malqura': 'malpua'}.get(clean(r.get(ix['servings_unit'])), clean(r.get(ix['servings_unit']))) or 'serving'
     grams = us / kc * 100 if kc and us else 100
     if unit in ('', 'ml', 'gm') or not 3 <= grams <= 900: unit, grams = ('glass', 200) if cat == 'Drinks' else ('serving', 100)
     f = lambda k: None if g(k) is None else g(k) / 1000
@@ -133,7 +134,7 @@ for l in open(os.path.join(here, 'street.txt'), encoding='utf-8'):
     assert len(v) == 11, name; d = dict(zip(K, v))
     at = 4 * d['protein'] + 4 * d['carb'] + 9 * d['fat']
     assert abs(at - d['kcal']) < max(18, .13 * d['kcal']), (name, at, d['kcal'])
-    if add('e%d' % est, name, alt, cat, 'ml' if cat == 'Drinks' else 'g', serv, float(grams), 'E', d): est += 1
+    if add({'Khakhra': 'OSR102'}.get(name, 'e%d' % est), name, alt, cat, 'ml' if cat == 'Drinks' else 'g', serv, float(grams), 'E', d): est += 1
 
 # ── Open Food Facts ─────────────────────────────────────────────────────────────────
 # Shown in search: one entry a product. Flag B: found by its barcode only (its name is taken by another product, or says too little).

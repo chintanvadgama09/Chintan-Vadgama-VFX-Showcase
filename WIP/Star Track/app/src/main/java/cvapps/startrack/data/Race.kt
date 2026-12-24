@@ -36,6 +36,8 @@ class Comp(val id: String, val owner: String, val name: String, val start: Int, 
     fun target(p: Player?, i: Int) = if (mode == 2) p?.goal?.getOrNull(i)?.takeIf { it > 0 } ?: metrics[i].target else metrics[i].target
     fun over(now: Int) = now > end
     fun soon(now: Int) = now < start
+    /** The last totals are in: every phone has reported since the end, or a whole day has gone by. Before that the winner could still change. */
+    fun settled(now: Int) = over(now) && (now > end + 1 || players.all { it.day > end })
     fun player(uid: String?) = players.firstOrNull { it.uid == uid }
     /** Invited, not answered yet. */
     val waiting get() = people.filter { u -> players.none { it.uid == u } }

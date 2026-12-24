@@ -5,6 +5,7 @@ import cvapps.startrack.data.Facts
 import cvapps.startrack.data.Game
 import cvapps.startrack.data.Gauge
 import cvapps.startrack.data.Habit
+import cvapps.startrack.data.Heard
 import cvapps.startrack.data.Metric
 import cvapps.startrack.data.Pace
 import cvapps.startrack.data.Player
@@ -69,6 +70,32 @@ class GameTest {
         val got = s.badges.filter { it.got }.map { it.id }.toSet()
         assertTrue(got.containsAll(setOf("first", "week", "perfect", "starlight", "water", "reader", "friend"))); assertFalse("month" in got); assertFalse("champion" in got)
         assertEquals(14f / 30f, s.badges.first { it.id == "month" }.part, .001f)
+    }
+
+    @Test fun aBadgeIsCelebratedOnce() {
+        val alone = { friends: Int -> Game.play(0, 13, { d -> Facts(foods = 3) }, Game.Extra(friends = friends)) }
+        // The very first look celebrates nothing, whatever is there.
+        assertTrue(alone(1).fresh(null).isEmpty())
+        // A new friend: told once, and never again once it was noted.
+        val before = alone(0).badges.filter { it.got }.map { it.id }.toSet(); val new = alone(1).fresh(before); assertEquals(listOf("friend"), new.map { it.id }); val seen = before + new.map { it.id }
+        assertTrue(alone(1).fresh(seen).isEmpty())
+        // At the next start the friends are not loaded yet. The badge stays, and does not come back as news when they are.
+        val start = alone(0).with(seen); assertTrue(start.badges.first { it.id == "friend" }.got); assertTrue(start.fresh(seen).isEmpty()); assertTrue(alone(1).with(seen).fresh(seen).isEmpty())
+        assertEquals(alone(1).badgesGot, start.badgesGot); assertEquals(alone(0).xp, start.xp)
+    }
+
+    @Test fun newsIsToldOnce() {
+        // A phone that never listened takes what is there as old, but only once the cloud itself has answered.
+        val a = Heard(null, listOf("x"), false); assertTrue(a.fresh.isEmpty()); assertNull(a.keep); val b = Heard(null, listOf("x"), true); assertTrue(b.fresh.isEmpty()); assertEquals(setOf("x"), b.keep)
+        // New: told, and noted at once, even from a copy that is not confirmed. The confirmation then tells nothing again.
+        val c = Heard(setOf("x"), listOf("x", "y"), false); assertEquals(listOf("y"), c.fresh); assertEquals(setOf("x", "y"), c.keep); assertTrue(Heard(c.keep, listOf("x", "y"), true).fresh.isEmpty())
+        // An empty copy without internet forgets nothing. When the cloud says it is gone it is forgotten, and told again if it comes back.
+        assertEquals(setOf("x", "y"), Heard(c.keep, emptyList(), false).keep); val gone = Heard(c.keep, listOf("x"), true); assertEquals(setOf("x"), gone.keep); assertEquals(listOf("y"), Heard(gone.keep, listOf("x", "y"), true).fresh)
+    }
+
+    @Test fun aResultWaitsForTheLastTotals() {
+        val c = { day: Int -> comp(0, listOf(Player("a", "Asha", 1, listOf(5f), day = 107), Player("b", "Bo", 2, listOf(6f), day = day))) }
+        assertFalse(c(106).settled(106)); assertFalse(c(106).settled(107)); assertTrue(c(107).settled(107)); assertTrue(c(90).settled(108)); assertTrue(c(106).over(107)); assertFalse(c(107).settled(105))
     }
 
     @Test fun stepsAreSplitAcrossMidnight() {

@@ -28,7 +28,7 @@ class Motion(line: String) {
     /** A dance step goes round and round to the beat, everything else goes there and back. */
     val dance = id.startsWith("d.")
     val top = "top" in flags; val wide = dance || top || "wide" in flags; val elbow = if ("e-" in flags) -1f else 1f; val knee = if ("k+" in flags) 1f else -1f; val mirror = "mir" in flags; val up = "up" in flags
-    private val head = nums("hd"); val room = nums("box"); val pad = nums("pad"); val line = nums("line"); val strap = nums("strap"); val wall = nums("wall")?.first(); val bar = nums("bar"); val toe = nums("toe"); val span = "span" in flags; val ms = nums("t")?.first()?.toInt() ?: 1500
+    private val head = nums("hd"); val room = nums("box"); val pad = nums("pad"); val line = nums("line"); val strap = nums("strap"); val wall = nums("wall")?.first(); val bar = nums("bar"); val toe = nums("toe"); private val toeTo = nums("toe2") ?: toe; val span = "span" in flags; val ms = nums("t")?.first()?.toInt() ?: 1500
     val hip = "hip" in flags; val back = "back" in flags; val one = "one" in flags; val sticks = "stick" in flags
     /** How many beats one pose of a dance step takes. */
     val beats = nums("b")?.first() ?: 1f
@@ -74,7 +74,7 @@ class Motion(line: String) {
             val k = (l1 * l1 - l2 * l2 + d * d) / (2 * d); val h = sqrt(max(0f, l1 * l1 - k * k)) * side; val r = floatArrayOf(x + ex * k - ey * h, y + ey * k + ex * h, x + ex * d, y + ey * d); pen.line(floatArrayOf(x, y, r[0], r[1], r[2], r[3]), c, w); return r }
         val (ax, ay) = if (wide) across(v) else 0f to 0f
         fun leg(i: Int, side: Float, c: Ink, s: Float) { val r = limb(hx + ax * 3.5f * s, hy + ay * 3.5f * s, v[i], v[i + 1], THIGH, THIGH, side, c); val gx: Float; val gy: Float
-            if (wide || mirror) { gx = if (r[2] > hx) 4f else -4f; gy = 0f } else if (toe != null) { gx = toe[0] - r[2]; gy = toe[1] - r[3] } else { val ux = (r[2] - r[0]) / THIGH; val uy = (r[3] - r[1]) / THIGH; if (up) { gx = -uy * 6f; gy = ux * 6f } else { gx = uy * 6f; gy = -ux * 6f } }
+            if (wide || mirror) { gx = if (r[2] > hx) 4f else -4f; gy = 0f } else if (toe != null && toeTo != null) { val q = t * t * (3 - 2 * t); gx = toe[0] + (toeTo[0] - toe[0]) * q - r[2]; gy = toe[1] + (toeTo[1] - toe[1]) * q - r[3] } else { val ux = (r[2] - r[0]) / THIGH; val uy = (r[3] - r[1]) / THIGH; if (up) { gx = -uy * 6f; gy = ux * 6f } else { gx = uy * 6f; gy = -ux * 6f } }
             if (!top) seg(r[2], r[3], r[2] + gx, r[3] + gy, c) }
         // the room
         if (top) pen.box(27f, -3f, 73f, 101f, Ink.Room, 6f) else seg(4f, 97f, 96f, 97f, Ink.Room, 1.6f)
@@ -235,6 +235,15 @@ standside;wide t:1200;50 52 50 26 57 11 56 92 41 49 44 92/49 52 57 28 63 14 67 7
 chairmarch;box:16,40,73 t:480;34 70 35 44 58 52 55 76 38 68 52 92/34 70 35 44 38 68 52 92 58 52 55 76
 onelegstand;wall:72 t:2200;50 52 50 26 69 38 50 92 52 53 48 92/50 52 50 26 69 38 50 92 52 53 58 76
 calfstretch;wall:78 t:2200;48 54 54 29 75 40 62 92 75 40 30 90/52 56 60 31 75 40 62 92 75 40 30 90
+sidelift;hd:10,-5 t:1600;44 86 69 85 60 91 5 88 86 90 5 91/44 86 69 85 60 91 10 65 86 90 5 91
+clam;hd:10,-5 t:1500;44 86 69 85 60 91 16 88 86 90 16 91 k0 K0/44 86 69 85 60 91 16 88 86 90 16 91 k1 K0
+squeeze;hd:-11,0 t:2400;50 88 24 88 50 91 89 90/50 86 24 88 50 91 89 90
+pronelift;hd:10,-2 t:1700;40 88 66 88 80 91 1 90 80 91 1 90/40 88 66 88 80 91 4 72 80 91 1 90
+slr;hd:-11,0 t:1800;50 88 24 88 50 91 89 90 50 91 66 92/50 88 24 88 50 91 85 70 50 91 66 92
+quadset;t:2000;28 87 25 61 19 87 62 90 19 87 67 89/28 87 25 61 19 87 67.5 89 19 87 67 89
+seatcalf;box:16,40,73 toe:60,92 t:1300;34 70 34 44 45 68 53 91 45 68 53 91/34 70 34 44 45 65 55 84 45 65 55 84
+toeraise;wall:36 toe:62,92 toe2:60,85 t:1300;43 53 41 27 44 53 55 91/43 53 41 27 44 53 55 91
+seatbox;box:16,40,73 t:320;34 70 36 44 44 50 53 92 61 45 52 92/34 70 37 44 63 45 53 92 45 50 52 92
 """
         private const val YOGA = """
 yneck;wide t:2000;50 52 50 26 58 51 56 92 42 51 44 92 @7,-9/50 52 50 26 58 51 56 92 42 51 44 92 @-7,-9
