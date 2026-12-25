@@ -3,6 +3,7 @@ import { app } from "./ctx.js";
 import { $, $$, h, esc, openSheet } from "./ui.js";
 import { icon } from "./icons.js";
 import { catById, money, relDay, sortTx } from "./data.js";
+import { balance, openPerson, openSplit } from "./lend.js";
 import { exportCSV, exportJSON } from "./views/settings.js";
 import { t, LANGS, getLang } from "./i18n.js";
 
@@ -12,11 +13,14 @@ export function openPalette() {
   const cmds = [
     { t: t("pal.add_exp"), k: "N", i: "plus", run: () => app.openTxn(null, { type: "expense" }) },
     { t: t("pal.add_inc"), k: "I", i: "plus", run: () => app.openTxn(null, { type: "income" }) },
+    { t: t("ln.add"), k: "L", i: "lend", run: () => app.openLoan() },
+    { t: t("ln.split"), i: "split", run: openSplit },
     { ...go("overview", "overview", ""), k: "1" },
     { ...go("ledger", "ledger", "ledger"), k: "2" },
-    { ...go("insights", "insights", "insights"), k: "3" },
-    { ...go("budgets", "budgets", "budgets"), k: "4" },
-    { ...go("settings", "settings", "settings"), k: "5" },
+    { ...go("lending", "lend", "lending"), k: "3" },
+    { ...go("insights", "insights", "insights"), k: "4" },
+    { ...go("budgets", "budgets", "budgets"), k: "5" },
+    { ...go("settings", "settings", "settings"), k: "6" },
     { t: t("pal.theme"), i: "sun", run: () => app.setTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light") },
     ...LANGS.filter(([c]) => c !== getLang()).map(([c, n]) => ({ t: t("pal.lang", { l: n }), i: "settings", run: () => app.setLang(c) })),
     { t: t("pal.csv"), i: "download", run: exportCSV },
@@ -33,6 +37,7 @@ export function openPalette() {
     const q = input.value.trim().toLowerCase(), S = app.state.settings;
     items = cmds.filter((c) => !q || c.t.toLowerCase().includes(q));
     if (q.length >= 2) {
+      items = items.concat(app.state.people.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 4).map((p) => { const b = balance(p); return { t: p.name, sub: b === 0 ? t("ln.settled") : `${t(b > 0 ? "ln.get" : "ln.owe")} ${money(Math.abs(b), S.currency)}`, i: "lend", run: () => openPerson(p.id) }; }));
       const hits = app.state.txns.filter((x) => (x.note || "").toLowerCase().includes(q) || catById(S, x.category).name.toLowerCase().includes(q)).sort(sortTx).slice(0, 6);
       items = items.concat(hits.map((x) => ({ t: `${x.note || catById(S, x.category).name}`, sub: `${relDay(x.date)} · ${money(x.amount, S.currency)}`, i: catById(S, x.category).icon, run: () => app.openTxn(x) })));
     }

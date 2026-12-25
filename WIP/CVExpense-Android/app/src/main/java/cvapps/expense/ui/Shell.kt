@@ -8,6 +8,17 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
@@ -100,10 +111,14 @@ fun Shell() {
     val reveals = remember { Reveals() }
     var warm by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { delay(1400); for (i in 1..Tab.entries.size) { warm = i; delay(260) } } // build the other tabs while nothing is happening
-    BackHandler(Nav.tab != Tab.Overview) { if (Nav.tab == Tab.Ledger && Nav.ledger.day != null) Nav.ledger.day = null else Nav.go(Tab.Overview) }
+    BackHandler(Nav.tab != Tab.Home) { if (Nav.tab == Tab.Ledger && Nav.ledger.day != null) Nav.ledger.day = null else Nav.go(Tab.Home) }
     LaunchedEffect(Hub.pendingShortcut) {
         val s = Hub.pendingShortcut ?: return@LaunchedEffect
-        if (s == "ledger") Nav.openMonth(Nav.ledger.month) else { delay(120); Nav.open(Page.Entry(null, s == "income")) }
+        when (s) {
+            "ledger" -> Nav.openMonth(Nav.ledger.month)
+            "lending" -> { Nav.stack.clear(); if (Nav.tab != Tab.Lending) Nav.go(Tab.Lending) }
+            else -> { delay(120); Nav.open(Page.Entry(null, s == "income", lend = s == "lend")) }
+        }
         Hub.pendingShortcut = null // last: clearing it restarts this effect
     }
     CompositionLocalProvider(LocalReveals provides reveals) {
@@ -118,8 +133,10 @@ fun Shell() {
                 TopBar()
                 TabBar(Modifier.align(Alignment.BottomCenter))
             }
+            FanHost()
             Nav.stack.forEachIndexed { i, o -> key(o) { OverlayHost(o, i == Nav.stack.lastIndex) { OverlayBody(o.page) } } }
             ToastHost()
+            PartyHost()
         }
     }
 }
@@ -128,6 +145,11 @@ fun Shell() {
 private fun OverlayBody(page: Page) = when (page) {
     is Page.Entry -> EntrySheet(page)
     is Page.Limit -> LimitSheet(page)
+    is Page.Owe -> OweSheet(page)
+    is Page.Who -> WhoPage(page.id)
+    is Page.EditWho -> EditWhoSheet(page.id)
+    is Page.Due -> DueSheet(page.id)
+    Page.Split -> SplitSheet()
     Page.Search -> SearchSheet()
     Page.Settings -> SettingsPage()
     Page.Currency -> CurrencySheet()
@@ -147,7 +169,7 @@ private fun TabHost(tab: Tab, warm: Boolean) {
     LaunchedEffect(Nav.tab) {
         val to = (tab.ordinal - Nav.tab.ordinal).sign.toFloat()
         val had = was[0]; was[0] = to == 0f
-        if (to == 0f) { x.snapTo((tab.ordinal - Nav.prev.ordinal).sign.toFloat()); x.animateTo(0f, spring(.9f, 420f)) }
+        if (to == 0f) { x.snapTo((tab.ordinal - Nav.prev.ordinal).sign.toFloat()); x.animateTo(0f, spring(.84f, 340f)) }
         else if (had) x.animateTo(to, tween(190)) else x.snapTo(to)
     }
     val visible by remember { derivedStateOf { abs(x.value) < .995f } }
@@ -157,13 +179,14 @@ private fun TabHost(tab: Tab, warm: Boolean) {
             layout(pl.width, pl.height) {
                 if (visible) pl.placeWithLayer(0, 0) {
                     val v = x.value
-                    translationX = v * 46.dp.toPx()
+                    translationX = v * 64.dp.toPx()
+                    val z = 1f - .045f * abs(v).coerceAtMost(1f); scaleX = z; scaleY = z
                     alpha = (1f - abs(v) * (if (active) 1.1f else 2f)).coerceIn(0f, 1f)
                     compositingStrategy = CompositingStrategy.ModulateAlpha
                 }
             }
         }) {
-            when (tab) { Tab.Overview -> OverviewTab(); Tab.Ledger -> LedgerTab(); Tab.Analytics -> AnalyticsTab(); Tab.Budgets -> BudgetsTab() }
+            when (tab) { Tab.Home -> HomeTab(); Tab.Ledger -> LedgerTab(); Tab.Lending -> LendingTab(); Tab.Insights -> InsightsTab() }
         }
     }
 }
@@ -174,13 +197,14 @@ private fun TabHost(tab: Tab, warm: Boolean) {
 
 /** A scrolling column of cards. Cards are added one per frame when first built, so opening a page never drops frames. */
 @Composable
-fun TabPage(tab: Tab, title: String, content: @Composable ColumnScope.() -> Unit) {
+fun TabPage(tab: Tab, title: String, top: Any = Unit, content: @Composable ColumnScope.() -> Unit) {
     val s = rememberScrollState()
     LaunchedEffect(s) { Nav.scroll[tab] = { s.value } }
     SideEffect { if (Nav.titles[tab] != title) Nav.titles[tab] = title }
     val n = Nav.again[tab] ?: 0
     val first = remember { n }
     LaunchedEffect(n) { if (n != first) s.animateScrollTo(0, spring(1f, 300f)) }
+    LaunchedEffect(top) { if (s.value > 0) s.scrollTo(0) }
     Box(Modifier.fillMaxSize().verticalScroll(s).padding(top = topInset(), bottom = bottomInset()).padding(horizontal = 12.dp), Alignment.TopCenter) {
         Column(Modifier.widthIn(max = MaxW).fillMaxWidth(), Arrangement.spacedBy(dims.gap), content = content)
     }
@@ -291,14 +315,18 @@ private fun TabBar(modifier: Modifier) {
             rr(p.card3, ph / 2, Offset(x0, 7.dp.toPx()), Size(x1 - x0, ph))
         }) {
             for (tab in Tab.entries) {
-                if (tab == Tab.Analytics) AddButton(Modifier.weight(1f))
+                if (tab == Tab.Lending) AddButton(Modifier.weight(1f))
                 val on = Nav.tab == tab
                 val a by animateFloatAsState(if (on) 1f else 0f, spring(.55f, 500f), label = "tab")
+                val pen = remember { Animatable(1f) }; val was = remember { booleanArrayOf(on) }
+                LaunchedEffect(on) { if (on && !was[0]) { pen.snapTo(0f); pen.animateTo(1f, tween(520, easing = EaseOut)) }; was[0] = on }
                 Column(Modifier.weight(1f).semantics { selected = on }.tap(deep = true, role = Role.Tab) { buzz.tick(); Nav.go(tab) }.height(BarH), horizontalAlignment = Alignment.CenterHorizontally) {
                     Spacer(Modifier.padding(top = 12.dp).size(21.dp).drawBehind {
                         val c = lerp(p.dim, p.text, a.coerceIn(0f, 1f)); val s = 1f + .07f * a
                         val px = size.width * s
-                        icon(tab.icon, c, px, Offset((size.width - px) / 2, (size.height - px) / 2), 1.7f + .3f * a)
+                        val o = Offset((size.width - px) / 2, (size.height - px) / 2); val q = pen.value
+                        if (q < 1f) icon(tab.icon, p.dim, px, o, 1.7f, .45f)
+                        iconDrawn(tab.icon, c, px, o, 1.7f + .3f * a, q)
                     })
                     Spacer(Modifier.height(7.dp))
                     BasicText(tab.label, style = Ty.tab, maxLines = 1, color = { lerp(p.dim, p.text, a.coerceIn(0f, 1f)) })
@@ -324,18 +352,91 @@ private fun AddButton(modifier: Modifier) {
         launch { pop.snapTo(1f); pop.animateTo(0f, tween(620, easing = EaseOut)) }
         delay(900); tick.animateTo(0f, spring(.7f, 300f))
     }
-    Box(modifier.height(BarH).semantics { contentDescription = t("app.add_entry") }.tap(deep = true, onLong = { buzz.armed(); Nav.open(Page.Entry(null, true), a.rect, 17.dp, p.accent, "plus") }) {
-        buzz.key(); Nav.open(Page.Entry(null), a.rect, 17.dp, p.accent, "plus")
-    }, Alignment.Center) {
+    val add by rememberUpdatedState { buzz.key(); Nav.open(Page.Entry(null, lend = Nav.tab == Tab.Lending), a.rect, 17.dp, p.accent, "plus") }
+    val sink = remember { Animatable(0f) }; val scope = rememberCoroutineScope()
+    Box(modifier.height(BarH).semantics { contentDescription = t("app.add_entry"); role = Role.Button; onClick { add(); true }; onLongClick { Fan.show(a.rect); true } }.pointerInput(Unit) {
+        // a tap adds an entry; holding fans out the four kinds, and you can slide straight onto one
+        awaitEachGesture {
+            val d = awaitFirstDown(); d.consume()
+            scope.launch { sink.animateTo(1f, spring(.9f, 1500f)) }
+            var slipped = false
+            val up = withTimeoutOrNull(260) { waitForUpOrCancellation().also { if (it == null) slipped = true } }
+            if (slipped) Unit else if (up == null) {
+                buzz.armed(); Fan.show(a.rect)
+                val origin = a.rect?.center ?: Offset.Zero; val here = Offset(size.width / 2f, size.height / 2f)
+                while (true) {
+                    val e = awaitPointerEvent(); val c = e.changes.firstOrNull { it.id == d.id } ?: break
+                    val s = Fan.near(origin + (c.position - here), density)
+                    if (s != Fan.sel) { Fan.sel = s; if (s >= 0) buzz.tick() }
+                    c.consume()
+                    if (!c.pressed) { if (Fan.sel >= 0) { buzz.confirm(); Fan.pick(Fan.sel, density) }; break }
+                }
+            } else add()
+            scope.launch { sink.animateTo(0f, spring(.48f, 520f)) }
+        }
+    }.graphicsLayer { val s = 1f - .1f * sink.value; scaleX = s; scaleY = s }, Alignment.Center) {
         Spacer(Modifier.size(50.dp).anchor(a).drawBehind {
             if (Nav.stack.any { it.icon == "plus" }) return@drawBehind // it has become the sheet
             val k = pop.value
             if (k > 0f) { val g = (1f - k) * 16.dp.toPx(); rr(p.accent, 17.dp.toPx() + g, Offset(-g, -g), Size(size.width + 2 * g, size.height + 2 * g), k * .4f) }
             rr(p.accent, 17.dp.toPx())
             val px = 24.dp.toPx(); val o = Offset((size.width - px) / 2, (size.height - px) / 2); val v = tick.value
-            if (v < 1f) rotate(-90f * v) { icon("plus", p.accentInk, px, o, 2.2f, 1f - v) }
+            if (v < 1f) rotate(-90f * v + 135f * Fan.a.value) { icon("plus", p.accentInk, px, o, 2.2f, 1f - v) }
             if (v > 0f) rotate(60f * (1f - v)) { icon("check", p.accentInk, px, o, 2.4f, v) }
         })
+    }
+}
+
+/** The four kinds of entry, fanned out around the add button while it is held. */
+object Fan {
+    var open by mutableStateOf(false); private set
+    var sel by mutableIntStateOf(-1)
+    val a = Animatable(0f)
+    var at = Offset.Zero; private set
+    class Kind(val label: String, val icon: String, val angle: Double, val page: () -> Page)
+    val kinds = listOf(Kind("tx.expense", "up", 207.0) { Page.Entry(null) }, Kind("tx.income", "down", 249.0) { Page.Entry(null, true) },
+        Kind("nav.lending", "lend", 291.0) { Page.Entry(null, lend = true) }, Kind("ln.split_s", "split", 333.0) { Page.Split })
+
+    fun show(r: Rect?) { at = r?.center ?: return; sel = -1; open = true }
+    fun hide() { open = false }
+    fun spot(i: Int, density: Float, q: Float = 1f): Offset { val g = Math.toRadians(kinds[i].angle); val d = 130 * density * q; return Offset(at.x + (cos(g) * d).toFloat(), at.y + (sin(g) * d).toFloat()) }
+    fun near(o: Offset, density: Float): Int {
+        if ((o - at).getDistance() < 52 * density) return -1
+        return kinds.indices.minBy { (o - spot(it, density)).getDistance() }.takeIf { (o - spot(it, density)).getDistance() < 74 * density } ?: -1
+    }
+    fun pick(i: Int, density: Float) { hide(); val c = spot(i, density); val r = 28 * density; Nav.open(kinds[i].page(), Rect(c, r), 28.dp) }
+}
+
+@Composable
+private fun FanHost() {
+    val p = pal; val d = LocalDensity.current.density; val buzz = rememberBuzz()
+    LaunchedEffect(Fan.open) { if (Fan.open) Fan.a.animateTo(1f, spring(.62f, 330f)) else { Fan.a.animateTo(0f, tween(150)); Fan.sel = -1 } }
+    val show by remember { derivedStateOf { Fan.open || Fan.a.value > .01f } }
+    if (!show) return
+    BackHandler(Fan.open) { Fan.hide() }
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(p.bg, alpha = .93f * Fan.a.value.coerceIn(0f, 1f)) }.pointerInput(Unit) { detectTapGestures { Fan.hide() } }) {
+        // the button itself stays lit, turned into a cross
+        Spacer(Modifier.size(50.dp).graphicsLayer { translationX = Fan.at.x - 25.dp.toPx(); translationY = Fan.at.y - 25.dp.toPx(); alpha = Fan.a.value.coerceIn(0f, 1f) }.drawBehind {
+            drawRoundRect(p.accent, cornerRadius = androidx.compose.ui.geometry.CornerRadius(17.dp.toPx()))
+            val z = 22.dp.toPx(); rotate(135f * Fan.a.value) { icon("plus", p.accentInk, z, Offset((size.width - z) / 2, (size.height - z) / 2), 2.2f) }
+        })
+        Fan.kinds.forEachIndexed { i, k ->
+            val on by animateFloatAsState(if (Fan.sel == i) 1f else 0f, spring(.55f, 600f), label = "fan")
+            val r = 28.dp
+            Column(Modifier.width(96.dp).graphicsLayer {
+                val q = Fan.a.value; val c = Fan.spot(i, d, q.coerceAtLeast(0f))
+                translationX = c.x - 48.dp.toPx(); translationY = c.y - r.toPx()
+                val s = (.4f + .6f * q).coerceAtLeast(0f); scaleX = s; scaleY = s; alpha = (q * 1.6f - .2f).coerceIn(0f, 1f)
+                transformOrigin = TransformOrigin(.5f, .3f)
+            }.semantics { role = Role.Button }.pointerInput(Unit) { detectTapGestures { buzz.confirm(); Fan.pick(i, d) } }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(Modifier.size(r * 2).drawBehind {
+                    val rr = size.width / 2 * (1f + .16f * on)
+                    drawCircle(p.line2, rr); drawCircle(lerp(p.card2, p.accent, on.coerceIn(0f, 1f)), rr - 1.dp.toPx())
+                    val z = 22.dp.toPx(); icon(k.icon, lerp(p.text, p.accentInk, on.coerceIn(0f, 1f)), z, Offset((size.width - z) / 2, (size.height - z) / 2), 2f)
+                })
+                Tx(t(k.label), Ty.smM, modifier = Modifier.padding(top = 7.dp), maxLines = 1)
+            }
+        }
     }
 }
 
@@ -358,7 +459,8 @@ fun BoxScope.ToastHost(above: Dp = BarH + 8.dp) {
         if (Hub.toast === msg) Hub.toast = null
     }
     val m = shown ?: return
-    val lifted = Nav.stack.none { !it.leaving }
+    // clear of the tab bar, and of the buttons at the foot of a person's page
+    val lifted = Nav.stack.lastOrNull { !it.leaving }.let { it == null || it.page is Page.Who }
     val lift by animateFloatAsState(if (lifted) 1f else 0f, snappy(), label = "lift")
     Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 14.dp)
         .graphicsLayer {

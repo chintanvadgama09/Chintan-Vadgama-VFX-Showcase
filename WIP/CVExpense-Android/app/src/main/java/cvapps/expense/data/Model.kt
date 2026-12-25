@@ -94,7 +94,7 @@ fun methodName(id: String) = if (id in METHODS) t("m.$id") else ""
 // ── settings ──────────────────────────────────────────────────
 class Settings(
     val currency: String, val monthlyBudget: Double, val maxLimit: Double,
-    val catBudgets: Map<String, Double>, val customCats: List<Cat>, val lang: String?, val accent: String?,
+    val catBudgets: Map<String, Double>, val customCats: List<Cat>, val lang: String?, val accent: String?, val rules: List<Rule>,
     /** Untouched copy of what is stored, so a backup keeps fields this app doesn't know. */
     val raw: Map<String, Any?>,
 ) {
@@ -113,7 +113,8 @@ class Settings(
                 monthlyBudget = n(m["monthlyBudget"]), maxLimit = n(m["maxLimit"]),
                 catBudgets = (m["catBudgets"] as? Map<*, *>).orEmpty().entries.associate { it.key.toString() to n(it.value) },
                 customCats = (m["customCats"] as? List<*>).orEmpty().mapNotNull { e -> catFrom(e as? Map<*, *>) },
-                lang = m["lang"] as? String, accent = m["accent"] as? String, raw = m,
+                lang = m["lang"] as? String, accent = m["accent"] as? String,
+                rules = (m["recurring"] as? List<*>).orEmpty().mapNotNull { Rule.from(it as? Map<*, *>) }, raw = m,
             )
         }
         fun catFrom(c: Map<*, *>?): Cat? {
@@ -126,6 +127,6 @@ class Settings(
 class User(val uid: String, val name: String?, val email: String?, val photo: String?)
 
 /** One immutable picture of everything on screen. Built off the main thread. */
-class Snap(val txns: List<Txn>, val s: Settings, val status: String, val cloud: Boolean, val user: User?, val a: Agg) {
+class Snap(val txns: List<Txn>, val s: Settings, val status: String, val cloud: Boolean, val user: User?, val a: Agg, val lend: Lend) {
     val cur get() = s.currency
 }

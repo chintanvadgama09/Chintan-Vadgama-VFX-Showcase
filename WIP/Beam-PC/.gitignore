@@ -1,0 +1,8 @@
+node_modules/
+dist/
+web/
+helper/target/
+*.log
+private/
+build/*.pdb
+build/beam-input.exe

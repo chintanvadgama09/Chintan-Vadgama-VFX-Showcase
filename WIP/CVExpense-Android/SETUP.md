@@ -5,9 +5,26 @@ Runs on Android 8.0 and newer. Package name: `cvapps.expense`.
 
 ## Install on a phone
 
-1. Copy `CVExpense-v1.0.1.apk` to the phone and open it.
+1. Copy `CVExpense-v1.1.apk` to the phone and open it.
 2. Android asks once to allow installs from that app (Files, Drive, WhatsApp…). Allow it, then install.
 3. Tap **Try it on this device** to start right away. Entries stay on the phone.
+
+Already have an older version? Install 1.1 over it. Your entries and sign-in stay.
+
+## What's in it
+
+- **Home**: what is left this month, today, this week, lending, and one-tap **Add again** chips for things you log often.
+- **Entries**: every entry, with search and filters.
+- **Lending**: who owes you and whom you owe. Names come from your contacts or you type them. Due dates with a
+  reminder, settle up, split a bill, send a reminder message or the full history.
+- **Insights**: Month, Budget and Trends, with all the charts.
+- **(+)**: tap to add. Hold it to fan out Expense, Income, Lending and Split bill.
+- **Every month** in a new entry repeats it on the same day each month. Stop it in Settings.
+- **Settings**: evening reminder, app lock (fingerprint or phone PIN), backup and restore, Buy me a coffee.
+- **Home-screen widget**: hold an empty spot on the home screen, then Widgets, then Expense.
+
+Lending is kept apart from spending: it never changes your budget, charts or rating. Picking a contact opens the
+phone's own contact list, so the app never gets access to the rest of your contacts.
 
 ## Turn on Google sign-in and sync (once, about 2 minutes)
 
@@ -64,7 +81,8 @@ For a new release, raise `versionCode` and `versionName` in `app/build.gradle.kt
 | Path (under `app/src/main/java/cvapps/expense`) | What it holds |
 | --- | --- |
 | `Hub.kt` | App state, preferences, add / edit / delete / undo, import and export |
-| `data/` | Data model, maths, formatting, translations, local and cloud storage |
+| `data/` | Data model, maths, lending (`Lend.kt`), formatting, translations, local and cloud storage |
+| `Bell.kt`, `Lock.kt`, `Widget.kt` | Reminders, app lock, home-screen widget |
 | `ui/Theme.kt`, `ui/Motion.kt` | Colours, type, easing, haptics |
 | `ui/Nav.kt`, `ui/Shell.kt` | Sheets, back gesture, theme wipe, tab bar, toasts |
-| `ui/Overview.kt`, `Ledger.kt`, `Analytics.kt`, `Budgets.kt`, `Entry.kt`, `More.kt` | The screens |
+| `ui/Home.kt`, `Ledger.kt`, `Lending.kt`, `Insights.kt`, `Budgets.kt`, `Entry.kt`, `More.kt` | The screens |

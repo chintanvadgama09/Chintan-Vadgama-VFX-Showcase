@@ -3,5 +3,9 @@
     <string name="app_name">CV Expense</string>
     <string name="sc_expense">Add expense</string>
     <string name="sc_income">Add income</string>
-    <string name="sc_ledger">Ledger</string>
+    <string name="sc_ledger">Entries</string>
+    <string name="sc_lend">Add lending</string>
+    <string name="widget_name">This month</string>
+    <string name="widget_about">What is left this month, and a button to add an entry</string>
+    <string name="widget_left">Left this month</string>
 </resources>

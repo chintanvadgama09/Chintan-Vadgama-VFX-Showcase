@@ -1,0 +1,62 @@
+/* Drawn over your desktop and games, so: no blur, no big shadows, only transforms and opacity move. */
+html, body { background: transparent !important; overflow: hidden; height: 100%; margin: 0; }
+body { font-family: var(--font); color: #fff; user-select: none; cursor: default; }
+.stage, #fx { position: fixed; inset: 0; }
+#fx { opacity: var(--op, 1); }
+#fx .rx { filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .5)); }
+#fx .rx-combo { background: rgba(16, 16, 19, .86); -webkit-backdrop-filter: none; backdrop-filter: none; font-size: 19px; top: 92px; }
+#fx .rx-combo b { font-size: 15px; }
+body.no-names #fx .rx-name { display: none; }
+.stage.drawing { background: rgba(255, 255, 255, .004); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .32); cursor: crosshair; }
+.stage .ink { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stage .ink-bar { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(16, 16, 19, .94); }
+
+/* ---- messages */
+.ov-toasts { position: fixed; bottom: 84px; width: 330px; display: flex; flex-direction: column; gap: 8px; transition: opacity .2s; }
+.at-left .ov-toasts, .at-left .hud { left: 22px; align-items: flex-start; }
+.at-right .ov-toasts, .at-right .hud { right: 22px; align-items: flex-end; }
+.hush .ov-toasts { opacity: 0; }
+.omsg { display: flex; gap: 9px; align-items: flex-start; max-width: 100%; padding: 9px 13px 10px 9px; border-radius: 15px; background: rgba(16, 16, 19, .88); border: 1px solid rgba(255, 255, 255, .1); box-shadow: 0 6px 18px rgba(0, 0, 0, .3); will-change: transform, opacity; }
+.omsg i { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 800 12px/1 var(--font); color: #0b0b0d; background: var(--c); }
+.omsg b { display: block; font: 700 12px/1.25 var(--font); color: var(--c); margin-bottom: 1px; }
+.omsg span { font: 500 14px/1.36 var(--font); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.omsg.big span { font-size: 27px; line-height: 1.15; }
+.omsg.note { padding: 8px 14px; border-radius: 99px; align-items: center; }
+.omsg.note span { font-size: 13px; font-weight: 600; color: #e4e4e7; }
+.omsg.ask { border-color: rgba(255, 181, 71, .55); }
+.omsg kbd { font: 700 11px/1 var(--font); padding: 4px 6px; margin-left: 6px; border-radius: 6px; background: rgba(255, 255, 255, .14); white-space: nowrap; }
+
+/* ---- who's here and who's talking */
+.hud { position: fixed; top: 22px; display: flex; flex-direction: column; gap: 7px; transition: opacity .22s, transform .28s var(--out); }
+.hud[hidden] { display: none; }
+.hud.off { opacity: 0; transform: translateY(-8px); }
+.hud-pill { display: inline-flex; align-items: center; gap: 9px; height: 30px; padding: 0 12px; border-radius: 99px; background: rgba(16, 16, 19, .86); border: 1px solid rgba(255, 255, 255, .1); font: 700 12px/1 var(--font); }
+.hud-pill svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.hud-pill .lv { display: inline-flex; align-items: center; gap: 6px; }
+.hud-pill .lv::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+.hud-pill .lv.paused::before { background: var(--amber); }
+.hud-pill .n { display: inline-flex; align-items: center; gap: 4px; color: #d4d4d8; }
+.hud-pill .m { display: inline-flex; color: #71717a; }
+.hud-pill .m.on { color: var(--green); }
+.talkers { display: flex; flex-direction: column; gap: 5px; align-items: inherit; }
+.tk { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px 0 4px; border-radius: 99px; background: rgba(16, 16, 19, .82); font: 600 12px/1 var(--font); transition: opacity .18s, transform .22s var(--out); }
+.tk i { width: 21px; height: 21px; border-radius: 50%; background: var(--c); color: #0b0b0d; display: grid; place-items: center; font: 800 10px/1 var(--font); box-shadow: 0 0 0 calc(1px + var(--lv, 0) * 3px) var(--green); transition: box-shadow .09s linear; }
+.tk.off { opacity: 0; transform: scale(.9); }
+
+/* ---- reaction wheel */
+.wheel { position: fixed; width: 0; height: 0; --r: 92px; }
+.wheel[hidden] { display: none; }
+.wh-disc { position: absolute; left: -132px; top: -132px; width: 264px; height: 264px; border-radius: 50%; background: radial-gradient(circle, transparent 41px, rgba(14, 14, 17, .93) 42px, rgba(14, 14, 17, .88) 100%); border: 1px solid rgba(255, 255, 255, .13); box-sizing: border-box; box-shadow: 0 12px 40px rgba(0, 0, 0, .4); }
+.wh-wedge { position: absolute; left: -132px; top: -132px; width: 264px; height: 264px; border-radius: 50%; opacity: 0; background: conic-gradient(from calc(var(--a, 0deg) - 22.5deg), rgba(255, 255, 255, .2) 45deg, transparent 45.1deg); -webkit-mask: radial-gradient(circle, transparent 45px, #000 46px); mask: radial-gradient(circle, transparent 45px, #000 46px); transition: opacity .09s; }
+.wheel.hot .wh-wedge { opacity: 1; }
+.wh-i { position: absolute; width: 56px; height: 56px; left: -28px; top: -28px; display: grid; place-items: center; font-size: 29px; transform: translate(var(--x), var(--y)); transition: transform .16s var(--spring); }
+.wh-i .rx-g.is-img img { width: 36px; height: 36px; object-fit: contain; }
+.wh-i .rx-g.is-text { font: 800 14px/1 var(--font); }
+.wh-i.hot { transform: translate(calc(var(--x) * 1.05), calc(var(--y) * 1.05)) scale(1.5); }
+.wh-mid { position: absolute; left: -40px; top: -40px; width: 80px; height: 80px; display: grid; place-items: center; text-align: center; font: 700 11px/1.25 var(--font); color: #d4d4d8; text-shadow: 0 1px 3px #000, 0 0 8px #000; }
+.wh-mid .rx-g { font-size: 38px; text-shadow: none; }
+.wh-mid .rx-g.is-img img { width: 46px; height: 46px; object-fit: contain; }
+.wh-dots { position: absolute; top: 141px; left: -60px; width: 120px; display: flex; gap: 6px; justify-content: center; }
+.wh-dots u { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, .35); box-shadow: 0 0 4px #000; }
+.wh-dots u.on { background: #fff; }
+@media (prefers-reduced-motion: reduce) { .wh-i, .hud, .tk { transition: none; } }

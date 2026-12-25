@@ -201,9 +201,49 @@ window.BeamSocial = (function () {
   }
 
   // ------------------------------------------------------------- visuals
+  // Which side reactions fly on and how big they are. Everyone picks their own, on their own device.
+  const Look = (function () {
+    const SIZE = { s: 0.7, m: 1, l: 1.35 };
+    let v = Object.assign({ side: 'right', size: 's' }, store.get('beam.rxLook', null));
+    const subs = new Set();
+    return {
+      get side() { return ['left', 'right', 'mix'].includes(v.side) ? v.side : 'right'; },
+      get size() { return SIZE[v.size] ? v.size : 's'; },
+      get scale() { return SIZE[v.size] || SIZE.s; },
+      set(o) { v = Object.assign({}, v, o); store.set('beam.rxLook', v); subs.forEach(f => f()); },
+      on(fn) { subs.add(fn); return () => subs.delete(fn); },
+      /** Two small rows of buttons: side and size */
+      panel(root) {
+        const seg = (label, key, opts) => {
+          const f = h('div', 'field'), s = h('div', 'seg');
+          f.append(h('span', 'lbl', label), s);
+          opts.forEach(([id, text]) => {
+            const b = h('button', '', text);
+            b.type = 'button'; b.dataset.v = id;
+            b.addEventListener('click', () => Look.set({ [key]: id }));
+            s.appendChild(b);
+          });
+          root.appendChild(f);
+          const sync = () => s.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === Look[key]));
+          subs.add(sync); sync();
+        };
+        root.classList.add('rx-look');
+        seg('Reactions appear', 'side', [['left', 'Left'], ['mix', 'Middle'], ['right', 'Right']]);
+        seg('Reaction size', 'size', [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']]);
+      }
+    };
+  })();
+
   const CONFETTI = ['#ff4d6d', '#ffd23f', '#3ddc97', '#5ab0ff', '#b06cff', '#ff8a3d', '#ffffff'];
-  function FX(getLayer) {
+  /* own: { side, scale, calm } to use instead of this device's choice (the desktop overlay has its own) */
+  function FX(getLayer, own) {
     let live = 0;
+    const look = () => own || Look;
+    // The strip of the picture reactions live in, as fractions of its width
+    const band = W => {
+      const s = look().side, w = Math.max(0.2, Math.min(0.42, 150 / W));
+      return s === 'left' ? [0.02, w] : s === 'right' ? [1 - w, 0.98] : [0.2, 0.8];
+    };
     const combo = new Map();
     const lastFx = new Map();
     let badge = null, badgeTimer = null;
@@ -232,6 +272,7 @@ window.BeamSocial = (function () {
     function mini(layer, def, x, y, n) {
       for (let i = 0; i < n; i++) {
         const m = h('div', 'rx rx-mini');
+        m.style.setProperty('--s', Math.round(26 * look().scale) + 'px');
         m.style.left = x + 'px'; m.style.top = y + 'px';
         m.appendChild(glyph(def));
         layer.appendChild(m);
@@ -245,15 +286,17 @@ window.BeamSocial = (function () {
     }
 
     function confetti(layer, W, H) {
-      const n = reduceMotion() ? 0 : 42;
+      const [b0, b1] = band(W), mix = look().side === 'mix';
+      const n = reduceMotion() ? 0 : mix ? 42 : 26, k = mix ? 1 : 0.65 + look().scale * 0.2;
       for (let i = 0; i < n; i++) {
         const c = h('i', 'rx-confetti');
         c.style.background = CONFETTI[i % CONFETTI.length];
-        c.style.left = (W * (0.2 + Math.random() * 0.6)) + 'px';
+        c.style.left = (W * (b0 + Math.random() * (b1 - b0))) + 'px';
+        if (!mix) c.style.scale = k;
         c.style.top = (H + 10) + 'px';
         if (i % 3 === 0) c.style.borderRadius = '50%';
         layer.appendChild(c);
-        const vx = (Math.random() - 0.5) * W * 0.9, vy = -(H * (0.7 + Math.random() * 0.5)), g = H * 1.3;
+        const vx = (Math.random() - 0.5) * W * (mix ? 0.9 : (b1 - b0) * 0.9), vy = -(H * (0.7 + Math.random() * 0.5)), g = H * 1.3;
         const kf = [];
         for (let s = 0; s <= 10; s++) {
           const t = s / 10;
@@ -274,17 +317,20 @@ window.BeamSocial = (function () {
     }
 
     function glow(layer, color) {
-      const g = h('i', 'rx-glow');
-      g.style.boxShadow = `inset 0 0 120px 10px ${color}`;
+      const g = h('i', 'rx-glow'), s = look().side;
+      if (s === 'mix') g.style.boxShadow = `inset 0 0 120px 10px ${color}`;
+      else g.style.background = `linear-gradient(to ${s === 'left' ? 'right' : 'left'}, color-mix(in srgb, ${color} 55%, transparent), transparent 26%)`;
       layer.appendChild(g);
       anim(g, [{ opacity: 0 }, { opacity: 0.75, offset: 0.25 }, { opacity: 0 }], { duration: 1100, easing: 'ease-out' });
     }
 
     function rain(layer, def, W) {
-      const n = reduceMotion() ? 0 : 10;
+      const mix = look().side === 'mix', [b0, b1] = mix ? [0.05, 0.95] : band(W);
+      const n = reduceMotion() ? 0 : mix ? 10 : 6;
       for (let i = 0; i < n; i++) {
         const m = h('div', 'rx rx-mini');
-        m.style.left = (W * (0.05 + Math.random() * 0.9)) + 'px';
+        m.style.setProperty('--s', Math.round(26 * look().scale) + 'px');
+        m.style.left = (W * (b0 + Math.random() * (b1 - b0))) + 'px';
         m.style.top = '-30px';
         m.appendChild(glyph(def));
         layer.appendChild(m);
@@ -312,6 +358,8 @@ window.BeamSocial = (function () {
         badge = h('div', 'rx-combo');
         layer.appendChild(badge);
       }
+      badge.classList.toggle('at-left', look().side === 'left');
+      badge.classList.toggle('at-right', look().side === 'right');
       badge.textContent = '';
       badge.appendChild(glyph(def));
       badge.appendChild(h('b', null, '×' + n));
@@ -340,8 +388,13 @@ window.BeamSocial = (function () {
         x = r.left + r.width / 2 - lr.left; y = r.top + r.height / 2 - lr.top;
         if (x < 0 || x > W || y < 0 || y > H) x = null; else fromBtn = true;
       }
-      if (x == null) { x = W * (opt.self ? 0.5 : 0.62) + (Math.random() - 0.3) * W * 0.32; y = H * 0.86; }
-      const size = Math.round(Math.max(36, Math.min(60, Math.min(W, H) * 0.1)) * (opt.self ? 1.1 : 1));
+      const side = look().side, sided = side !== 'mix' && x == null;
+      if (x == null) {
+        const [b0, b1] = band(W), pad = (b1 - b0) * 0.22;
+        x = sided ? W * (b0 + pad + Math.random() * (b1 - b0 - pad * 2)) : W * (opt.self ? 0.5 : 0.62) + (Math.random() - 0.3) * W * 0.32;
+        y = H * 0.86;
+      }
+      const size = Math.round(Math.max(36, Math.min(60, Math.min(W, H) * 0.1)) * look().scale * (opt.self ? 1.1 : 1));
       const n = h('div', 'rx');
       n.style.left = x + 'px'; n.style.top = y + 'px';
       n.style.setProperty('--s', size + 'px');
@@ -352,8 +405,8 @@ window.BeamSocial = (function () {
 
       const rm = reduceMotion();
       let rise = H * (0.48 + Math.random() * 0.3);
-      const amp = rm ? 0 : 12 + Math.random() * 24, ph = Math.random() * 6.28, fr = 1 + Math.random() * 0.9;
-      let drift = (Math.random() - 0.5) * 70;
+      const amp = rm ? 0 : (12 + Math.random() * 24) * (sided ? 0.55 : 1), ph = Math.random() * 6.28, fr = 1 + Math.random() * 0.9;
+      let drift = (Math.random() - 0.5) * (sided ? 26 : 70);
       const rot = rm ? 0 : 10 + Math.random() * 14;
       // Launched from the side rail (phone held sideways): there's little room
       // above, so float out towards the picture instead of straight up.
@@ -389,7 +442,7 @@ window.BeamSocial = (function () {
       if (count >= 3) showCombo(layer, def, count);
 
       const lf = lastFx.get(def.id) || 0;
-      if (def.fx && now - lf > 900) {
+      if (def.fx && !look().calm && now - lf > 900) {
         lastFx.set(def.id, now);
         switch (def.fx) {
           case 'burst': if (!rm) mini(layer, def, x, y, count >= 5 ? 6 : 3); break;
@@ -1049,7 +1102,7 @@ window.BeamSocial = (function () {
 
   return {
     store, rid, cleanName, cleanText, nameColor, haptic, svg,
-    Wire, Reactions, Recent, FX, Strip, Picker, Creator, ChatView, Floats, glyph,
+    Wire, Reactions, Recent, Look, FX, Strip, Picker, Creator, ChatView, Floats, glyph,
     Test: { pattern: testPattern, randomSample, Bots, secretTaps }
   };
 })();

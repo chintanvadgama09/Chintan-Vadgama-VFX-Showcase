@@ -7,12 +7,14 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.edit
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
@@ -56,7 +58,9 @@ object Hub {
     var signingIn by mutableStateOf(false); private set
     /** Goes up after each new entry is saved; the add button answers with a tick. */
     var savedPulse by mutableIntStateOf(0); private set
-    /** A shortcut tapped before the ledger was ready ("expense", "income", "ledger"). */
+    /** Goes up when someone is fully paid off; the screen answers with confetti. */
+    var party by mutableIntStateOf(0); private set
+    /** A shortcut tapped before the ledger was ready ("expense", "income", "lend", "ledger", "lending"). */
     var pendingShortcut by mutableStateOf<String?>(null)
 
     // ── appearance (this phone), accent also synced to the account ──
@@ -66,6 +70,10 @@ object Hub {
     var compact by mutableStateOf(false); private set
     var haptics by mutableStateOf(true); private set
     var range by mutableStateOf("30D"); private set
+    /** Ask for the phone's fingerprint or PIN when the app opens. */
+    var lock by mutableStateOf(false); private set
+    var locked by mutableStateOf(false); private set
+    var bellHour by mutableIntStateOf(-1); private set
 
     private var store: Store? = null
     private var user: User? = null
@@ -81,11 +89,16 @@ object Hub {
         compact = prefs.getBoolean("compact", false)
         haptics = prefs.getBoolean("haptics", true)
         range = prefs.getString("range", "30D")!!
-        Fonts.load(app)
-        boot()
+        lock = prefs.getBoolean("lock", false); locked = lock
+        bellHour = Bell.hour(app)
     }
 
-    private fun boot() {
+    private var booted = false
+    /** Called when the screen opens, so a reminder or the widget waking the process never starts the database. */
+    fun boot() {
+        if (booted) return
+        booted = true
+        Fonts.load(ctx)
         if (prefs.getString("mode", null) == "local") { begin(LocalStore(ctx), null); return }
         scope.launch {
             val u = withContext(Dispatchers.IO) { runCatching { Cloud.user(ctx) }.getOrNull() }
@@ -98,14 +111,15 @@ object Hub {
         store = s; user = u
         s.start { raw -> build(s, raw) }
     }
-    private fun end() { store?.stop(); store = null; lastRaw = null; offeredImport = false }
+    private fun end() { store?.stop(); store = null; lastRaw = null; offeredImport = false; ranRules.clear() }
 
     /** Runs on the store's background thread: sort, total and rate everything before the UI sees it. */
     private fun build(s: Store, raw: Raw) {
         lastRaw = raw
         val st = Settings.from(raw.settings)
         val sorted = raw.txns.sortedWith(BY_DATE)
-        val sn = Snap(sorted, st, raw.status, s.cloud, user, compute(sorted, st))
+        val agg = compute(sorted, st)
+        val sn = Snap(sorted, st, raw.status, s.cloud, user, agg, Lend(raw.people, agg.t))
         scope.launch(Dispatchers.Main) {
             if (store !== s) return@launch
             st.lang?.let { if (it != Lang.code && LANGS.any { l -> l.first == it }) applyLang(it) }
@@ -113,8 +127,29 @@ object Hub {
             snap = sn
             if (phase != Phase.App) phase = Phase.App
             if (s.cloud && !offeredImport) offerImport()
+            runRules(sn)
         }
+        if (store === s) runCatching { Bell.sync(ctx, sn); Widget.sync(ctx, sn, accent.toArgb(), lock) }
     }
+
+    // ── entries that add themselves every month ───────────────
+    private val ranRules = HashSet<String>()
+    private fun runRules(sn: Snap) {
+        val (add, rules) = dueRules(sn.s.rules, sn.a.t)
+        val new = add.filter { ranRules.add(it.id) }
+        if (new.isEmpty()) return
+        store?.put(new); save("recurring" to rules.map { it.toMap() })
+        val x = new.first(); val name = x.note.ifEmpty { sn.s.cat(x.category).name }
+        toast = ToastMsg(if (new.size == 1) t("rep.added", "n" to name, "v" to money(x.amount, sn.cur)) else t("rep.added_n", "n" to new.size), ms = 6000)
+    }
+    /** Repeats [x] on the same day of every following month. */
+    fun repeatMonthly(x: Txn): Rule? {
+        val dom = x.dom; val sn = snap ?: return null
+        var next = nextMonth(x.day, dom); while (next <= today()) next = nextMonth(next, dom)
+        val r = Rule(newId(), x.income, x.amount, x.category, x.method, x.note, dom, str(next))
+        setRules(sn.s.rules + r); return r
+    }
+    fun setRules(list: List<Rule>) = save("recurring" to list.map { it.toMap() })
 
     /** "Today" moved on while the app was in the background. */
     fun resumed() {
@@ -122,6 +157,15 @@ object Hub {
         val r = lastRaw ?: return
         if (snap?.a?.t != today()) scope.launch(Dispatchers.Default) { build(s, r) }
     }
+
+    // ── app lock ──────────────────────────────────────────────
+    private var leftAt = 0L
+    fun left() { leftAt = SystemClock.elapsedRealtime() }
+    /** Coming back within a minute (picking a contact, sharing a reminder) does not ask again. */
+    fun back() { if (lock && leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > 60_000) locked = true }
+    fun unlock() { locked = false }
+    fun chooseLock(v: Boolean) { lock = v; prefs.edit { putBoolean("lock", v) }; snap?.let { Widget.sync(ctx, it, accent.toArgb(), v) } }
+    fun chooseBell(h: Int) { bellHour = h; Bell.setHour(ctx, h) }
 
     // ── account ───────────────────────────────────────────────
     fun tryLocal() { prefs.edit { putString("mode", "local") }; begin(LocalStore(ctx), null) }
@@ -160,6 +204,7 @@ object Hub {
     fun signOut() {
         val cloud = store?.cloud == true
         end(); prefs.edit { remove("mode") }
+        Bell.clear(ctx); Widget.clear(ctx)
         Nav.reset()
         phase = Phase.Auth
         scope.launch { if (cloud) withContext(Dispatchers.IO) { Cloud.signOut(ctx) }; snap = null; user = null }
@@ -171,9 +216,12 @@ object Hub {
         offeredImport = true
         scope.launch {
             val local = LocalStore(ctx)
-            val list = withContext(Dispatchers.IO) { local.read()?.first }.orEmpty()
-            if (list.isNotEmpty()) toast = ToastMsg(t("toast.found", "n" to list.size), t("toast.move"), ms = 12000) {
-                store?.put(list); local.erase(); toast = ToastMsg(t("toast.moved", "n" to list.size))
+            val raw = withContext(Dispatchers.IO) { local.read() } ?: return@launch
+            val n = raw.txns.size + raw.people.sumOf { it.loans.size }
+            if (n > 0) toast = ToastMsg(t("toast.found", "n" to n), t("toast.move"), ms = 12000) {
+                val s = store ?: return@ToastMsg
+                snap?.let { sn -> fillFrom(raw.settings, sn).let { if (it.isNotEmpty()) s.save(it) } }
+                s.put(raw.txns); raw.people.forEach(s::putPerson); local.erase(); toast = ToastMsg(t("toast.moved", "n" to n))
             }
         }
     }
@@ -205,6 +253,48 @@ object Hub {
         toast = ToastMsg(t("toast.sample", "n" to list.size))
     }
 
+    // ── lending ───────────────────────────────────────────────
+    private fun person(id: String) = snap?.lend?.find(id)
+    /** Finds the person by name or makes a new one. The caller writes the result. */
+    fun personFor(name: String, phone: String): Pair<Person, Boolean> {
+        val old = snap?.lend?.named(name)
+        return if (old != null) old to false else Person(newId(), name.trim().take(60), phone, "", System.currentTimeMillis(), emptyList()) to true
+    }
+    /** Saves an entry for [p] (which may not be stored yet). Paying someone off clears the due date. */
+    fun addLoan(p: Person, isNew: Boolean, l: Loan, due: String? = null, quiet: Boolean = false): () -> Unit {
+        val s = store ?: return {}
+        val after = p.copy(loans = p.loans.filter { it.id != l.id } + l, due = due ?: p.due)
+        if (isNew) s.putPerson(after) else {
+            s.putLoan(p.id, l)
+            val d = if (after.settled) "" else after.due
+            if (d != p.due) s.patchPerson(p.id, mapOf("due" to d))
+        }
+        savedPulse++
+        val edited = p.loans.any { it.id == l.id }; val cleared = after.settled && !p.settled
+        if (cleared) party++
+        val undo = {
+            when { isNew -> s.dropPerson(p.id); edited -> s.putPerson(p); else -> { s.dropLoan(p.id, l.id); if (p.due != after.due || cleared) s.patchPerson(p.id, mapOf("due" to p.due)) } }
+        }
+        if (!quiet) toast = ToastMsg(if (cleared) t("ln.all_clear", "n" to p.name) else "${t(if (l.gave) "ln.gave" else "ln.got")} · ${p.name} · ${money(l.amount, snap?.cur ?: "INR")}", t("c.undo"), onAction = undo)
+        return undo
+    }
+    /** You paid [total]; everyone in [who] owes you [each]. Your own part becomes a normal expense when [mineCat] is set. */
+    fun split(total: Double, each: Double, who: List<Pair<String, String>>, note: String, mineCat: String?) {
+        val now = System.currentTimeMillis(); val day = str(today()); val cur = snap?.cur ?: "INR"
+        val undo = who.map { (n, ph) -> val (p, new) = personFor(n, ph); addLoan(p, new, Loan(newId(), true, each, day, note, now), quiet = true) }
+        val mine = Math.round((total - each * who.size) * 100) / 100.0
+        val x = if (mineCat != null && mine > 0) Txn(newId(), false, mine, mineCat, day, recall("method", "upi"), note, now) else null
+        if (x != null) add(x)
+        toast = ToastMsg(t("ln.split_done", "v" to money(total, cur), "e" to money(each, cur)), t("c.undo"), ms = 7000) { undo.forEach { it() }; if (x != null) remove(x) }
+    }
+    fun removeLoan(p: Person, l: Loan) {
+        store?.dropLoan(p.id, l.id)
+        toast = ToastMsg(t("l.deleted", "v" to money(l.amount, snap?.cur ?: "INR")), t("c.undo")) { store?.putLoan(p.id, l) }
+    }
+    fun removePerson(p: Person) { store?.dropPerson(p.id); toast = ToastMsg(t("s.removed", "n" to p.name), t("c.undo"), ms = 8000) { store?.putPerson(p) } }
+    fun editPerson(p: Person, name: String, phone: String) { store?.patchPerson(p.id, mapOf("name" to name.trim().take(60), "phone" to phone)) }
+    fun setDue(p: Person, due: String) { store?.patchPerson(p.id, mapOf("due" to due)) }
+
     // ── settings ──────────────────────────────────────────────
     fun save(vararg patch: Pair<String, Any?>) { store?.save(mapOf(*patch)) }
     fun setBudget(cat: String, v: Double) { save("catBudgets" to (snap?.s?.catBudgets.orEmpty() + (cat to v))) }
@@ -230,7 +320,7 @@ object Hub {
         listOf(it.date, if (it.income) "income" else "expense", q(sn.s.cat(it.category).name), trimNum(it.amount), methodName(it.method), q(it.note)).joinToString(",")
     }).joinToString("\n")
     fun json(sn: Snap): String = JSONObject(mapOf("app" to "cv-expense", "v" to 1, "exportedAt" to java.time.Instant.now().toString(),
-        "settings" to sn.s.raw, "txns" to sn.txns.map { it.toMap(true) })).toString(1)
+        "settings" to sn.s.raw, "txns" to sn.txns.map { it.toMap(true) }, "people" to sn.lend.people.map { it.toMap(true) })).toString(1)
 
     fun export(uri: Uri, asCsv: Boolean) {
         val sn = snap ?: return
@@ -243,6 +333,19 @@ object Hub {
         }
     }
 
+    /** Budgets, limits, repeats and categories from a backup or from this phone. Only fills what is still empty: nothing you have set is replaced. */
+    private fun fillFrom(from: Map<String, Any?>, sn: Snap): Map<String, Any?> {
+        val old = Settings.from(from); val s = sn.s
+        return buildMap {
+            val cats = old.customCats.filter { c -> s.customCats.none { it.id == c.id } }; if (cats.isNotEmpty()) put("customCats", (s.customCats + cats).map { it.toMap() })
+            val rules = old.rules.filter { r -> s.rules.none { it.id == r.id } }; if (rules.isNotEmpty()) put("recurring", (s.rules + rules).map { it.toMap() })
+            val limits = old.catBudgets.filter { (k, v) -> v > 0 && (s.catBudgets[k] ?: 0.0) <= 0 }; if (limits.isNotEmpty()) put("catBudgets", s.catBudgets + limits)
+            if (s.monthlyBudget <= 0 && old.monthlyBudget > 0) put("monthlyBudget", old.monthlyBudget)
+            if (s.maxLimit <= 0 && old.maxLimit > 0) put("maxLimit", old.maxLimit)
+            if (sn.txns.isEmpty() && sn.lend.people.isEmpty() && from["currency"] != null) put("currency", old.currency)
+        }
+    }
+
     fun import(uri: Uri) {
         val sn = snap ?: return
         scope.launch {
@@ -252,16 +355,23 @@ object Hub {
                     val have = sn.txns.mapTo(HashSet()) { it.id }
                     val list = (o["txns"] as List<*>).mapNotNull { e -> @Suppress("UNCHECKED_CAST") Txn.from((e as? Map<String, Any?>) ?: return@mapNotNull null) }.filter { it.id !in have }
                         .map { Txn(it.id, it.income, it.amount, it.category.take(63), it.date, it.method, it.note.take(80), if (it.createdAt > 0) it.createdAt else System.currentTimeMillis()) }
-                    val ids = sn.s.customCats.mapTo(HashSet()) { it.id }
-                    val cats = ((o["settings"] as? Map<*, *>)?.get("customCats") as? List<*>).orEmpty().mapNotNull { Settings.catFrom(it as? Map<*, *>) }.filter { it.id !in ids }
-                    list to cats
+                    @Suppress("UNCHECKED_CAST") val fill = fillFrom((o["settings"] as? Map<String, Any?>).orEmpty(), sn)
+                    // people you still have keep their own details and only gain the entries they are missing
+                    val people = (o["people"] as? List<*>).orEmpty().mapNotNull { e -> @Suppress("UNCHECKED_CAST") (e as? Map<String, Any?>)?.let { Person.from(it) } }.mapNotNull { p ->
+                        val now = sn.lend.find(p.id) ?: return@mapNotNull p
+                        val known = now.loans.mapTo(HashSet()) { it.id }; val miss = p.loans.filter { it.id !in known }
+                        if (miss.isEmpty()) null else now.copy(loans = now.loans + miss)
+                    }
+                    Triple(list, fill, people)
                 }.getOrNull()
             }
             if (res == null) { toast = ToastMsg(t("s.bad"), error = true); return@launch }
-            val (list, cats) = res
-            if (cats.isNotEmpty()) setCustomCats(sn.s.customCats + cats)
+            val (list, fill, people) = res
+            if (fill.isNotEmpty()) store?.save(fill)
             if (list.isNotEmpty()) store?.put(list)
-            toast = ToastMsg(if (list.isEmpty()) t("s.nothing") else t("s.imported", "n" to list.size))
+            people.forEach { store?.putPerson(it) }
+            val n = list.size + people.sumOf { p -> p.loans.size - (sn.lend.find(p.id)?.loans?.size ?: 0) }
+            toast = ToastMsg(if (n == 0) t("s.nothing") else t("s.imported", "n" to n))
         }
     }
 }

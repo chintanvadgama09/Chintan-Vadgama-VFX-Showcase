@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Beam chat</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" href="chat.css">
+</head>
+<body>
+  <section class="qc" id="qc" data-rx-root>
+    <header><b>Chat</b><span id="qcSub"></span><i></i>
+      <button class="icon-btn sm" id="qcPin" title="Keep it open while you do other things"><svg viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/></svg></button>
+      <button class="icon-btn sm" id="qcX" title="Close (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div id="qcCards"></div>
+    <div id="qcChat"></div>
+    <div id="qcStrip"></div>
+    <div class="rx-layer" id="qcFx"></div>
+  </section>
+  <script src="/social.js"></script>
+  <script src="/party.js"></script>
+  <script src="chat.js"></script>
+</body>
+</html>

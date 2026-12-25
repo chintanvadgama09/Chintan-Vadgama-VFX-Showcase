@@ -8,6 +8,10 @@
         android:shortcutShortLabel="@string/sc_income">
         <intent android:action="cvapps.expense.ADD_INCOME" android:targetPackage="cvapps.expense" android:targetClass="cvapps.expense.MainActivity" />
     </shortcut>
+    <shortcut android:shortcutId="lend" android:enabled="true" android:icon="@drawable/sc_lend"
+        android:shortcutShortLabel="@string/sc_lend">
+        <intent android:action="cvapps.expense.ADD_LEND" android:targetPackage="cvapps.expense" android:targetClass="cvapps.expense.MainActivity" />
+    </shortcut>
     <shortcut android:shortcutId="ledger" android:enabled="true" android:icon="@drawable/sc_ledger"
         android:shortcutShortLabel="@string/sc_ledger">
         <intent android:action="cvapps.expense.LEDGER" android:targetPackage="cvapps.expense" android:targetClass="cvapps.expense.MainActivity" />

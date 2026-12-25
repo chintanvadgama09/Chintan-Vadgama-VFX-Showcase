@@ -2,9 +2,9 @@ package cvapps.expense.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -114,12 +115,11 @@ class Typed(start: Double) {
 
 /** Big amount with a caret. Each new character pops in; the line shrinks to fit and shakes when something isn't allowed. */
 @Composable
-private fun AmountLine(ty: Typed, cur: String, color: Color, caret: Boolean) {
+fun AmountLine(ty: Typed, cur: String, color: Color, caret: Boolean) {
     val p = pal
     val shown = pretty(ty.expr, cur)
     val fit by animateFloatAsState(if (shown.length > 16) .44f else if (shown.length > 12) .56f else if (shown.length > 8) .76f else 1f, spring(.8f, 420f), label = "fit")
-    val shake = remember { Animatable(0f) }
-    LaunchedEffect(ty.nudge) { if (ty.nudge > 0) { shake.snapTo(0f); shake.animateTo(0f, keyframes { durationMillis = 330; -11f at 45; 10f at 105; -7f at 165; 5f at 225; -2f at 280 }) } }
+    val shake = rememberShake(ty.nudge)
     var blink by remember { mutableStateOf(true) }
     LaunchedEffect(ty.expr, caret) { blink = true; while (caret) { delay(540); blink = !blink } }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -144,7 +144,7 @@ private val KEYS = listOf("1", "2", "3", "back", "4", "5", "6", "+", "7", "8", "
 
 /** Small phones get a tighter keypad so the date, payment and note rows stay in view. */
 @Composable
-private fun shortScreen(): Boolean = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < 780.dp
+fun shortScreen(): Boolean = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < 780.dp
 
 /** Reacts the moment a finger lands, not when it lifts, so fast typing never drops a digit. Hold ⌫ to clear. */
 @Composable
@@ -208,7 +208,7 @@ fun BottomGap(extra: Dp = 12.dp) {
 
 // ── chips in scrolling rows ───────────────────────────────────
 @Composable
-private fun ChipRow(content: @Composable () -> Unit) = Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { content() }
+fun ChipRow(content: @Composable () -> Unit) = Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { content() }
 
 /** Two rows (one on short screens) that scroll sideways together; each chip goes to the shorter row. Starts with the chosen one in view. */
 @Composable
@@ -227,13 +227,12 @@ private fun TwoRows(sel: Int, resetKey: Any, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SheetHead(title: String, middle: (@Composable () -> Unit)? = null) {
+private fun SheetHead(title: String, middle: (@Composable RowScope.() -> Unit)? = null) {
     val close = LocalClose.current; val p = pal
     Spacer(Modifier.fillMaxWidth().height(14.dp).drawBehind { val w = 34.dp.toPx(); rr(p.line2, 9f, Offset((size.width - w) / 2, 7.dp.toPx()), Size(w, 4.dp.toPx())) })
     Row(Modifier.fillMaxWidth().padding(start = if (title.isEmpty()) 14.dp else 18.dp, end = 10.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (title.isNotEmpty()) Tx(title, Ty.h3, modifier = Modifier.weight(1f), maxLines = 1)
-        middle?.invoke()
-        if (title.isEmpty()) Spacer(Modifier.weight(1f))
+        if (title.isEmpty()) Row(Modifier.weight(1f)) { middle?.invoke(this) } else middle?.invoke(this)
         IconBtn("x", t("c.close"), onClick = close)
     }
 }
@@ -242,23 +241,42 @@ private fun SheetHead(title: String, middle: (@Composable () -> Unit)? = null) {
 // ── new / edit entry ──────────────────────────────────────────
 private class Hint(val note: String, val cat: String, val method: String, val amount: Double)
 
+/** The amount at the top of every sheet; tapping it brings the keypad back. */
+@Composable
+fun AmountBox(ty: Typed, cur: String, color: Color, caret: Boolean, onTap: () -> Unit) {
+    val short = shortScreen(); val tap by rememberUpdatedState(onTap)
+    Box(Modifier.rise(0).fillMaxWidth().pointerInput(Unit) { detectTapGestures { tap() } }.padding(top = if (short) 2.dp else 8.dp, bottom = if (short) 6.dp else 12.dp)) { AmountLine(ty, cur, color, caret) }
+}
+
+/** Keypad ([pad] 0) or a calendar in the same place (1 for the entry's date, 2 for a due date). */
+@Composable
+fun PadArea(pad: Int, ty: Typed, day: Int, onDay: (Int) -> Unit) = Box(Modifier.rise(5).yieldToKeyboard().padding(horizontal = 16.dp).padding(top = 6.dp)) {
+    AnimatedContent(pad, transitionSpec = { (fadeIn(tween(200, 40)) + scaleIn(spring(.8f, 420f), .94f)) togetherWith (fadeOut(tween(110)) + scaleOut(tween(150), .96f)) }, label = "pad") { k ->
+        if (k == 0) Keypad(ty) else Calendar(day, k == 2, onDay)
+    }
+}
+
 @Composable
 fun EntrySheet(pg: Page.Entry) {
     val sn = rememberSnap(); val p = pal; val cur = sn.cur; val x = pg.tx
     val close = LocalClose.current; val buzz = rememberBuzz(); val fm = LocalFocusManager.current
     val ty = remember { Typed(x?.amount ?: 0.0) }
-    var income by remember { mutableStateOf(x?.income ?: pg.income) }
-    val cats = remember(income, sn.s) { sn.s.cats(income) }
+    var mode by remember { mutableIntStateOf(if (pg.lend) 2 else if (x?.income ?: pg.income) 1 else 0) } // expense, income, lending
+    val income = mode == 1; val lend = mode == 2
     fun usual(inc: Boolean): String { val l = sn.s.cats(inc); val r = Hub.recall("cat:$inc", l[0].id); return if (l.any { it.id == r }) r else l[0].id }
     var cat by remember { mutableStateOf(x?.category ?: usual(income)) }
     var day by remember { mutableIntStateOf(x?.day ?: pg.day ?: today()) }
     var method by remember { mutableStateOf(x?.method ?: Hub.recall("method", "upi")) }
     var note by remember { mutableStateOf(x?.note ?: "") }
-    var noteOn by remember { mutableStateOf(false) }
-    var calendar by remember { mutableStateOf(false) }
-    val tint by animateFloatAsState(if (income) 1f else 0f, tween(260), label = "tint")
+    var monthly by remember { mutableStateOf(false) }
+    val draft = remember { LendDraft(null, null, !pg.got) }
+    var typing by remember { mutableStateOf(false) }
+    var pad by remember { mutableIntStateOf(0) }
+    val ask = rememberNotifyAsk()
+    val tint by animateFloatAsState(if (income || lend && !draft.gave) 1f else 0f, tween(260), label = "tint")
 
     fun save() {
+        if (lend) { if (draft.save(ty, null, null)) { buzz.confirm(); close() } else buzz.reject(); return }
         val amount = ty.value
         if (amount <= 0) { ty.no(); buzz.reject(); return }
         Hub.remember("cat:$income", cat); Hub.remember("method", method)
@@ -269,44 +287,61 @@ fun EntrySheet(pg: Page.Entry) {
         } else {
             val n = Txn(Hub.newId(), income, amount, cat, str(day), method, note.trim(), System.currentTimeMillis())
             Hub.addNew(n)
-            Hub.toast = ToastMsg("${t(if (income) "tx.income" else "tx.saved")} · $name · ${money(amount, cur)}${if (day != today()) " · " + relDay(day) else ""}", t("c.undo")) { Hub.remove(n) }
+            val rule = if (monthly) Hub.repeatMonthly(n) else null
+            Hub.toast = ToastMsg("${t(if (income) "tx.income" else "tx.saved")} · $name · ${money(amount, cur)}${if (rule != null) " · " + t("rep.monthly") else if (day != today()) " · " + relDay(day) else ""}", t("c.undo")) {
+                Hub.remove(n); if (rule != null) Hub.setRules(Hub.snap?.s?.rules.orEmpty().filter { it.id != rule.id })
+            }
         }
         buzz.confirm(); close()
     }
 
     Column(Modifier.fillMaxWidth()) {
-        SheetHead(if (x != null) t("tx.edit") else "") { Seg(listOf(false to t("tx.expense"), true to t("tx.income")), income) { income = it; if (sn.s.cats(it).none { c -> c.id == cat }) cat = usual(it) }; Spacer(Modifier.width(2.dp)) }
-        Box(Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures { fm.clearFocus(); calendar = false } }.padding(top = if (shortScreen()) 2.dp else 8.dp, bottom = if (shortScreen()) 6.dp else 12.dp)) { AmountLine(ty, cur, lerp(p.text, p.ok, tint), !noteOn && !calendar) }
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
-            TwoRows(cats.indexOfFirst { it.id == cat }, income) { for (c in cats) key(c.id) { Chip(c.name, c.id == cat, c.icon, p.tint(c.color)) { cat = c.id; buzz.tick() } } }
-            Spacer(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(1.dp).drawBehind { drawRect(p.line) })
-            val td = today()
-            val short = shortScreen() // date and payment share one row there, so the note field still fits
-            ChipRow {
-                Chip(t("tx.today"), day == td && !calendar) { day = td; calendar = false; buzz.tick() }
-                Chip(t("tx.yesterday"), day == td - 1 && !calendar) { day = td - 1; calendar = false; buzz.tick() }
-                Chip(if (day == td || day == td - 1) t("tx.pick") else fmtDay(day), calendar || day < td - 1 || day > td, "calendar") { fm.clearFocus(); calendar = !calendar; buzz.tick() }
-                if (short) { Spacer(Modifier.padding(horizontal = 2.dp).size(1.dp, 38.dp).bg(p.line2, 0.dp)); for (m in METHODS) Chip(methodName(m), m == method) { method = m; buzz.tick() } }
-            }
-            if (!short) ChipRow { for (m in METHODS) Chip(methodName(m), m == method) { method = m; buzz.tick() } }
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                Field(note, { note = it }, t("tx.note_ph"), Modifier.fillMaxWidth().semantics { contentDescription = t("tx.note") }, "edit", onFocus = { noteOn = it; if (it) calendar = false })
-            }
-            // what you wrote before comes back with its category and payment method
-            val old = remember(sn.txns, income) { sn.txns.asSequence().filter { it.note.isNotEmpty() && it.income == income }.distinctBy { it.note.lowercase() to it.category }.take(400).map { Hint(it.note, it.category, it.method, it.amount) }.toList() }
-            val q = note.trim().lowercase()
-            val hits = remember(q, old, cat) { old.filter { h -> if (q.isEmpty()) h.cat == cat else h.note.lowercase().let { q in it && q != it } }.take(8) }
-            AnimatedVisibility(noteOn && hits.isNotEmpty(), enter = expandVertically(spring(.9f, 500f)) + fadeIn(), exit = shrinkVertically(spring(1f, 600f)) + fadeOut(tween(90))) {
-                ChipRow { for (h in hits) { val c = sn.s.cat(h.cat); Chip(h.note, false, c.icon, p.tint(c.color)) { note = h.note; cat = h.cat; if (h.method.isNotEmpty()) method = h.method; if (ty.expr.isEmpty()) ty.expr = trimNum(h.amount); buzz.tick(); fm.clearFocus() } } }
-            }
-            Spacer(Modifier.height(2.dp))
+        SheetHead(if (x != null) t("tx.edit") else "") {
+            val kinds = listOf(0 to t("tx.expense"), 1 to t("tx.income")) + if (x == null) listOf(2 to t("nav.lending")) else emptyList()
+            Seg(kinds, mode, if (x == null) Modifier.weight(1f, fill = false) else Modifier) { m -> mode = m; pad = 0; fm.clearFocus(); if (m < 2 && sn.s.cats(m == 1).none { c -> c.id == cat }) cat = usual(m == 1) }
+            Spacer(Modifier.width(2.dp))
         }
-        Box(Modifier.yieldToKeyboard().padding(horizontal = 16.dp).padding(top = 6.dp)) {
-            AnimatedContent(calendar, transitionSpec = { (fadeIn(tween(200, 40)) + scaleIn(spring(.8f, 420f), .94f)) togetherWith (fadeOut(tween(110)) + scaleOut(tween(150), .96f)) }, label = "pad") { cal ->
-                if (cal) Calendar(day) { day = it; calendar = false; buzz.tick() } else Keypad(ty)
+        AmountBox(ty, cur, lerp(p.text, p.ok, tint), !typing && pad == 0) { fm.clearFocus(); pad = 0 }
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            AnimatedContent(lend, transitionSpec = {
+                val d = if (targetState) 1 else -1
+                (slideInHorizontally(spring(.86f, 380f)) { it / 5 * d } + fadeIn(tween(220, 40))) togetherWith (slideOutHorizontally(spring(.95f, 420f)) { -it / 5 * d } + fadeOut(tween(110))) using SizeTransform(clip = false) { _, _ -> spring(.9f, 420f) }
+            }, label = "kind") { lending ->
+                if (lending) LendFields(draft, sn, null, pad, { pad = it }) { typing = it }
+                else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val inc = remember { arrayOf(income) }; if (mode < 2) inc[0] = income // sliding away: keep what was there
+                    val cats = remember(inc[0], sn.s) { sn.s.cats(inc[0]) }
+                    Box(Modifier.rise(1)) { TwoRows(cats.indexOfFirst { it.id == cat }, inc[0]) { for (c in cats) key(c.id) { Chip(c.name, c.id == cat, c.icon, p.tint(c.color)) { cat = c.id; buzz.tick() } } } }
+                    Spacer(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(1.dp).drawBehind { drawRect(p.line) })
+                    val td = today()
+                    val short = shortScreen() // date and payment share one row there, so the note field still fits
+                    Box(Modifier.rise(2)) { ChipRow {
+                        Chip(t("tx.today"), day == td && pad == 0) { day = td; pad = 0; buzz.tick() }
+                        Chip(t("tx.yesterday"), day == td - 1 && pad == 0) { day = td - 1; pad = 0; buzz.tick() }
+                        Chip(if (day == td || day == td - 1) t("tx.pick") else fmtDay(day), pad == 1 || day < td - 1 || day > td, "calendar") { fm.clearFocus(); pad = if (pad == 1) 0 else 1; buzz.tick() }
+                        if (short) { Spacer(Modifier.padding(horizontal = 2.dp).size(1.dp, 38.dp).bg(p.line2, 0.dp)); for (m in METHODS) Chip(methodName(m), m == method) { method = m; buzz.tick() } }
+                        if (x == null) Chip(t("rep.chip"), monthly, "repeat") { monthly = !monthly; buzz.tick() }
+                    } }
+                    if (!short) Box(Modifier.rise(3)) { ChipRow { for (m in METHODS) Chip(methodName(m), m == method) { method = m; buzz.tick() } } }
+                    Column(Modifier.rise(4).padding(horizontal = 16.dp)) {
+                        Field(note, { note = it }, t("tx.note_ph"), Modifier.fillMaxWidth().semantics { contentDescription = t("tx.note") }, "edit", onFocus = { typing = it; if (it) pad = 0 })
+                    }
+                    // what you wrote before comes back with its category and payment method
+                    val old = remember(sn.txns, inc[0]) { sn.txns.asSequence().filter { it.note.isNotEmpty() && it.income == inc[0] }.distinctBy { it.note.lowercase() to it.category }.take(400).map { Hint(it.note, it.category, it.method, it.amount) }.toList() }
+                    val q = note.trim().lowercase()
+                    val hits = remember(q, old, cat) { old.filter { h -> if (q.isEmpty()) h.cat == cat else h.note.lowercase().let { q in it && q != it } }.take(8) }
+                    AnimatedVisibility(typing && hits.isNotEmpty(), enter = expandVertically(spring(.9f, 500f)) + fadeIn(), exit = shrinkVertically(spring(1f, 600f)) + fadeOut(tween(90))) {
+                        ChipRow { for (h in hits) { val c = sn.s.cat(h.cat); Chip(h.note, false, c.icon, p.tint(c.color)) { note = h.note; cat = h.cat; if (h.method.isNotEmpty()) method = h.method; if (ty.expr.isEmpty()) ty.expr = trimNum(h.amount); buzz.tick(); fm.clearFocus() } } }
+                    }
+                }
             }
+            Spacer(Modifier.height(4.dp))
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
+        PadArea(pad, ty, if (lend) (if (pad == 2) draft.due ?: (sn.a.t + 7) else draft.day) else day) { v ->
+            if (!lend) day = v else if (pad == 2) { draft.due = v; draft.dueSet = true; ask() } else draft.day = v
+            pad = 0; buzz.tick()
+        }
+        Row(Modifier.rise(6).fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
             if (x != null) {
                 ArmedIcon { Hub.remove(x); Hub.toast = ToastMsg(t("tx.deleted"), t("c.undo")) { Hub.add(x) }; close() }
                 Box(Modifier.semantics { contentDescription = t("x.repeat") }.tap(deep = true) { Hub.repeatToday(x); buzz.confirm(); close() }.bg(p.card2, 14.dp).size(52.dp), Alignment.Center) { Icon("repeat", p.text, 19.dp) }
@@ -319,7 +354,7 @@ fun EntrySheet(pg: Page.Entry) {
 
 /** Delete as an icon; the first tap widens it into a question, the second does it. */
 @Composable
-private fun ArmedIcon(onClick: () -> Unit) {
+fun ArmedIcon(onClick: () -> Unit) {
     var armed by remember { mutableStateOf(false) }
     val buzz = rememberBuzz(); val p = pal
     LaunchedEffect(armed) { if (armed) { delay(3000); armed = false } }
@@ -332,7 +367,7 @@ private fun ArmedIcon(onClick: () -> Unit) {
 
 // ── calendar, the same size as the keypad it replaces ─────────
 @Composable
-private fun Calendar(sel: Int, onPick: (Int) -> Unit) {
+fun Calendar(sel: Int, future: Boolean = false, onPick: (Int) -> Unit) {
     val p = pal; val buzz = rememberBuzz(); val lab = rememberLabels()
     var month by remember { mutableIntStateOf(monthOf(sel)) }
     val step: (Int) -> Unit = { month += it; buzz.tick() }
@@ -357,7 +392,7 @@ private fun Calendar(sel: Int, onPick: (Int) -> Unit) {
                     for (i in 0 until n) {
                         val c = Offset(((off + i) % 7 + .5f) * w, ((off + i) / 7 + .5f) * h); val on = f + i == sel
                         if (on) drawCircle(p.text, r, c) else if (f + i == td) drawCircle(p.accent, 2.dp.toPx(), Offset(c.x, c.y + r - 1.dp.toPx()))
-                        val g = lab("${i + 1}", if (on) Ty.smM else Ty.sm); drawText(g, if (on) p.bg else if (f + i > td) p.dim else p.text, Offset(c.x - g.size.width / 2f, c.y - g.size.height / 2f))
+                        val g = lab("${i + 1}", if (on) Ty.smM else Ty.sm); drawText(g, if (on) p.bg else if (if (future) f + i < td else f + i > td) p.dim else p.text, Offset(c.x - g.size.width / 2f, c.y - g.size.height / 2f))
                     }
                 })
         }

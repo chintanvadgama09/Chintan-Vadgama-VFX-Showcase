@@ -1,0 +1,79 @@
+{
+  "name": "beam-pc",
+  "productName": "Beam",
+  "version": "1.0.0",
+  "description": "Share your screen with friends, with reactions and chat only you can see",
+  "main": "src/main.js",
+  "private": true,
+  "author": "Chintan Vadgama",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "scripts": {
+    "web": "node scripts/sync-web.js",
+    "start": "node scripts/sync-web.js && electron .",
+    "helper": "rustc --edition 2021 -C opt-level=3 -C lto -C panic=abort -C strip=symbols -C target-feature=+crt-static -o build/beam-input.exe helper/main.rs",
+    "dist": "node scripts/sync-web.js && electron-builder --win nsis --publish never"
+  },
+  "build": {
+    "appId": "in.chintanart.beam",
+    "productName": "Beam",
+    "copyright": "Chintan Vadgama",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "web/**/*",
+      "build/beam-input.exe",
+      "package.json",
+      "!src/ui/fonts/Inter-*.ttf",
+      "!**/private/**"
+    ],
+    "asarUnpack": [
+      "build/beam-input.exe"
+    ],
+    "electronLanguages": [
+      "en-US"
+    ],
+    "protocols": [
+      {
+        "name": "Beam",
+        "schemes": [
+          "beamapp"
+        ]
+      }
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": true
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Beam-Setup-${version}.exe",
+      "createDesktopShortcut": true,
+      "shortcutName": "Beam",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

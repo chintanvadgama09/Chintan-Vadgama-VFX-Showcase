@@ -741,6 +741,41 @@ kbd { font: 500 .6875rem/1 var(--m); padding: 4px 6px; background: var(--card-3)
   .card.rate { display: flex; } .card.rate .kvs { width: 100%; } .card.rate > * { align-self: stretch; } .card.rate > .dial { align-self: center; }
   .tiles { grid-template-columns: 1fr 1fr; }
 }
+/* ── lending ──────────────────────────────────────────────── */
+.ok { color: var(--ok) !important; } .bad { color: var(--danger) !important; } .dim { color: var(--dim); }
+.lend-head { justify-content: space-between; flex-wrap: wrap; gap: 12px; } .lend-head p { margin-top: 2px; }
+.lend-sums { grid-template-columns: 1fr 1fr; margin-bottom: var(--gap); } .lend-sums .ct { display: flex; align-items: center; gap: 7px; } .lend-sums .ct .i { width: 15px; height: 15px; }
+.sums .lend-bar { grid-column: 1 / -1; display: flex; gap: 3px; height: 6px; padding: 0; margin: 0 var(--pad) 16px; flex-direction: row; border: 0 !important; } .toolbar[hidden] { display: none; }
+.lend-bar i { flex: 1 1 0; min-width: 4px; border-radius: 4px; background: var(--ok); transition: flex-grow .7s var(--spring), background-color .3s; }
+.lend-bar i + i { background: var(--danger); } .lend-bar.off i { background: var(--card-3); }
+.face { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--card-3); font-weight: 500; } .face.lg { width: 48px; height: 48px; font-size: 1.125rem; }
+.people { overflow: hidden; } .people li + li { border-top: 1px solid var(--line); }
+.people button { width: 100%; display: flex; align-items: center; gap: 14px; padding: 13px var(--pad); text-align: left; transition: background-color .15s; } .people button:hover { background: var(--card-2); } .people button:focus-visible { outline-offset: -3px; }
+.people button > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.people small, .who-l small { display: block; margin-top: 1px; font-size: .8125rem; font-weight: 400; color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
+.people small.late, .chip.late { color: var(--danger); } .people small .i { width: 13px; height: 13px; margin-right: 5px; vertical-align: -2px; display: inline-block; }
+.people b { text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; } .people b > .i { margin-left: auto; width: 18px; height: 18px; }
+.fold { display: flex; align-items: center; gap: 8px; margin: 14px 0 8px; padding: 8px 6px; color: var(--muted); font-size: .875rem; } .fold .i { width: 16px; height: 16px; transition: transform .3s var(--spring); transform: rotate(-90deg); } .fold.on .i { transform: none; }
+.lend-none { padding: 24px 6px; }
+.who-f { display: flex; gap: 8px; margin-bottom: 10px; } .who-f .btn { height: 40px; }
+.field.shake { animation: shake .35s; }
+.check { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: .875rem; color: var(--muted); cursor: pointer; } .check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.split-e { display: flex; align-items: center; gap: 8px; min-height: 26px; } .split-e b { font-weight: 500; font-size: 1.0625rem; animation: rise .3s var(--ease-out); } .split-e .i { width: 17px; height: 17px; color: var(--accent); }
+.tx-side > .none { margin-top: 10px; }
+[data-who-page] { display: block; padding: 20px 24px 24px; }
+.who-h { display: flex; align-items: center; gap: 14px; } .who-h > div { flex: 1; min-width: 0; } .who-h h2 { font-size: 1.125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who-b { display: grid; justify-items: center; gap: 6px; padding: 24px 0 20px; } .who-b > b { font-size: 2.75rem; font-weight: 500; line-height: 1.1; letter-spacing: -.03em; animation: rise .4s var(--ease-out); } .who-b .chip { margin-top: 6px; }
+[data-dues] { justify-content: center; } [data-who-page] > [data-dues] { margin-bottom: 16px; } [data-dues][hidden] { display: none; } .tx-side [data-dues] { justify-content: flex-start; }
+.who-a .btn { flex: 1 1 auto; height: 42px; }
+.who-l { margin-top: 14px; max-height: 42vh; overflow: auto; } .who-l li + li { border-top: 1px solid var(--line); }
+.who-l button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 11px 4px; text-align: left; border-radius: 8px; } .who-l button:hover { background: var(--card-2); } .who-l button > span:nth-child(2) { flex: 1; min-width: 0; } .who-l b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.who-e { display: grid; gap: 12px; } .who-e h2 { font-size: 1.125rem; margin-bottom: 4px; } .who-e .btn-row { justify-content: space-between; margin-top: 6px; }
+.party { position: fixed; inset: 0; z-index: 90; pointer-events: none; overflow: hidden; } .party i { position: absolute; bottom: 24%; border-radius: 2px; }
+.to-bud { display: none; }
+.coffee { flex-direction: row; align-items: center; gap: 16px; } .coffee > span { flex: 1; display: grid; gap: 2px; } .coffee b { font-weight: 500; } .coffee small { font-size: .8125rem; color: var(--muted); } .coffee > .i { color: var(--accent); }
+.coffee svg { flex: none; } .coffee .cup { fill: var(--card-3); } .coffee .fil { fill: var(--accent); } .coffee .hd { fill: none; stroke: var(--accent); stroke-width: 3.4; } .coffee .st { fill: none; stroke: var(--muted); stroke-width: 2.2; stroke-linecap: round; opacity: 0; animation: steam 2.6s ease-in-out infinite; } .coffee .st:nth-child(2) { animation-delay: .5s; } .coffee .st:nth-child(3) { animation-delay: 1s; }
+@keyframes steam { 0% { opacity: 0; transform: translateY(5px); } 45% { opacity: .85; } 100% { opacity: 0; transform: translateY(-9px); } }
+
 @media (max-width: 1020px) { .topbar .sync span, .tb-meta { display: none; } }
 
 /* ── phone ────────────────────────────────────────────────── */
@@ -765,6 +800,9 @@ kbd { font: 500 .6875rem/1 var(--m); padding: 4px 6px; background: var(--card-3)
 
   .hello { padding: 8px 4px 18px; } .hello h1 { font-size: 1.625rem; } .hello .btn-row { display: none; }
   .page-head { padding: 6px 2px 14px; } .page-head h1 { font-size: 1.375rem; }
+  .lend-head .btn-row { width: 100%; } .lend-head .btn { flex: 1; height: 42px; }
+  [data-who-page] { padding: 10px 16px 16px; } .people button { gap: 12px; }
+  .to-bud { display: inline-flex; margin-left: auto; }
   .kpi { min-height: 126px; }
   .fig { font-size: 1.5rem; } .fig.lg { font-size: 2rem; }
   .kpi .ct { font-size: .8125rem; } .kpi .note { font-size: .75rem; }

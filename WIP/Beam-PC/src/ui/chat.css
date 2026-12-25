@@ -1,0 +1,13 @@
+html, body { background: transparent !important; height: 100%; margin: 0; overflow: hidden; }
+.qc { position: fixed; inset: 8px; display: flex; flex-direction: column; border-radius: 18px; background: rgba(15, 15, 18, .96); border: 1px solid rgba(255, 255, 255, .12); overflow: hidden; box-shadow: 0 4px 14px rgba(0, 0, 0, .35); transition: opacity .12s, transform .16s var(--out); }
+.qc.away { opacity: 0; transform: translateY(12px) scale(.985); }
+.qc.rest { opacity: .72; }
+.qc header { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px 16px; -webkit-app-region: drag; font-size: 14px; }
+.qc header i { flex: 1; }
+.qc header span { color: var(--muted); font-size: 12px; }
+.qc header button { -webkit-app-region: no-drag; }
+.qc header button.on { background: var(--text); color: var(--bg); }
+#qcChat { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+#qcStrip { padding: 0 10px 10px; }
+#qcCards { padding: 0 10px; position: static; }
+#qcCards > * { position: static; margin: 0 0 8px; width: auto; max-width: none; }

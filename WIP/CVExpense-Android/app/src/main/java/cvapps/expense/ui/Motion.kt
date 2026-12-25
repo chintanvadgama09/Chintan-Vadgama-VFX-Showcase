@@ -5,6 +5,8 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -12,18 +14,32 @@ import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.platform.LocalView
@@ -101,23 +117,85 @@ val LocalReveals = staticCompositionLocalOf { Reveals() }
 @Composable
 fun Modifier.reveal(key: Any, i: Int = 0): Modifier {
     val r = LocalReveals.current
-    if (key in r.done) return this
     val active = LocalActive.current.value
-    val a = remember { Animatable(0f) }
-    LaunchedEffect(active) {
-        if (!active) return@LaunchedEffect
-        delay(min(i, 7) * 42L)
-        r.done += key
-        a.animateTo(1f, tween(560, easing = EaseOut))
+    val a = remember { Animatable(if (key in r.done) 1f else 0f) }
+    LaunchedEffect(active) { if (active && a.value < 1f) { delay(min(i, 6) * 42L); a.animateTo(1f, spring(.82f, 190f, .001f)); r.done += key } }
+    return entrance { a.value }
+}
+private fun Modifier.entrance(v: () -> Float) = graphicsLayer {
+    val q = v()
+    alpha = min(1f, q * 1.5f).coerceAtLeast(0f)
+    translationY = (1f - q) * 34.dp.toPx()
+    val s = .95f + .05f * q
+    scaleX = s; scaleY = s
+    compositingStrategy = CompositingStrategy.ModulateAlpha
+}
+
+/**
+ * A card that waits until it scrolls into view, then makes its entrance. Everything inside (charts, counters, bars)
+ * waits with it, because [LocalActive] stays false until then: nothing plays where nobody is looking.
+ */
+@Composable
+fun Seen(key: Any, i: Int = 0, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val r = LocalReveals.current; val active = LocalActive.current
+    var seen by remember { mutableStateOf(key in r.done) }
+    val a = remember { Animatable(if (seen) 1f else 0f) }
+    val born = remember { android.os.SystemClock.uptimeMillis() }
+    LaunchedEffect(seen, active.value) {
+        if (!seen || !active.value || a.value >= 1f) return@LaunchedEffect
+        if (android.os.SystemClock.uptimeMillis() - born < 500) delay(min(i, 6) * 42L) // the first screenful comes in one after another
+        a.animateTo(1f, spring(.8f, 190f, .001f)); r.done += key
     }
+    val on = remember { derivedStateOf { active.value && seen } }
+    Box(modifier.then(if (seen) Modifier else Modifier.onGloballyPositioned { c -> if (active.value && c.isAttached && c.positionInRoot().y < c.findRootCoordinates().size.height * .93f) seen = true }).entrance { a.value }) {
+        CompositionLocalProvider(LocalActive provides on, content = content)
+    }
+}
+
+/** How far the sheet around this content has opened, 0–1. */
+val LocalRise = staticCompositionLocalOf<() -> Float> { { 1f } }
+/** Rows of a sheet arrive one after another, tied to the sheet itself: drag it back and they go back too. */
+@Composable
+fun Modifier.rise(i: Int): Modifier {
+    val p = LocalRise.current
     return graphicsLayer {
-        val v = a.value
-        alpha = min(1f, v * 1.5f)
-        translationY = (1f - v) * 30.dp.toPx()
-        val s = .96f + .04f * v
-        scaleX = s; scaleY = s
+        val x = ((p() - .3f - i * .045f) / .42f).coerceIn(0f, 1f); val q = 1f - (1f - x) * (1f - x) * (1f - x)
+        translationY = (1f - q) * 30.dp.toPx(); alpha = q
         compositingStrategy = CompositingStrategy.ModulateAlpha
     }
+}
+
+/** A short sideways shake each time [n] goes up. */
+@Composable
+fun rememberShake(n: Int): Animatable<Float, *> {
+    val a = remember { Animatable(0f) }
+    LaunchedEffect(n) { if (n > 0) { a.snapTo(0f); a.animateTo(0f, keyframes { durationMillis = 330; -11f at 45; 10f at 105; -7f at 165; 5f at 225; -2f at 280 }) } }
+    return a
+}
+
+/** Confetti for a debt that is finally gone. Every piece follows its own thrown arc, worked out from one clock. */
+@Composable
+fun PartyHost() {
+    val n = Hub.party; val first = remember { n }
+    if (n == first) return
+    val p = pal; val clock = remember { Animatable(1f) }
+    val bits = remember(n) { val r = java.util.Random(n * 31L); List(72) { FloatArray(7) { r.nextFloat() } } }
+    LaunchedEffect(n) { delay(160); clock.snapTo(0f); clock.animateTo(1f, tween(2100, easing = LinearEasing)) }
+    val cols = listOf(p.accent, p.ok, p.text, p.warnF, p.accentTip)
+    Spacer(Modifier.fillMaxSize().drawBehind {
+        val s = clock.value; if (s >= 1f) return@drawBehind
+        val t = s * 2.1f; val g = 1150.dp.toPx()
+        bits.forEachIndexed { i, b ->
+            val side = if (i % 2 == 0) -1f else 1f // two fountains, one from each lower corner
+            val x0 = if (side < 0) size.width * .08f else size.width * .92f; val y0 = size.height * .74f
+            val x = x0 - side * (70 + 330 * b[0]).dp.toPx() * t * (1f - .22f * t); val y = y0 - (560 + 520 * b[1]).dp.toPx() * t + g * t * t / 2
+            val w = (5 + 6 * b[2]).dp.toPx(); val h = w * (.5f + .9f * b[3]); val spin = (b[4] - .5f) * 1400f * t
+            rotate(spin, Offset(x, y)) {
+                val flat = kotlin.math.abs(kotlin.math.cos(t * (5 + 6 * b[5]))) // tumbling
+                drawRoundRect(cols[i % cols.size], Offset(x - w / 2, y - h * flat / 2), Size(w, h * flat), CornerRadius(2.dp.toPx()), alpha = ((1f - s) * 3.2f).coerceAtMost(1f))
+            }
+        }
+    })
 }
 
 /** 0 → 1 once, when the screen is first shown. Charts grow with it. */

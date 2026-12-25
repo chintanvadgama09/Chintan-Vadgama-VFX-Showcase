@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>Beam</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" href="home.css">
+</head>
+<body>
+  <main class="hm">
+    <header><span class="brand-mark"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span><b>Beam</b></header>
+    <section class="hm-card watch">
+      <h2>Watch</h2>
+      <div id="rooms"></div>
+      <button type="button" class="btn btn-primary btn-lg btn-block" id="paste"><svg viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="17" rx="2.5"/><path d="M9.5 4a2.5 2.5 0 0 1 5 0v1h-5z"/></svg><span>Paste invite link</span></button>
+      <div class="hm-type" id="type" hidden><input class="cr-input" id="link" placeholder="Invite link" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" enterkeyhint="go"><button type="button" class="btn btn-primary" id="go">Open</button></div>
+      <p class="hint" id="note">Someone's sharing? Copy the link they sent you, then paste it here.</p>
+    </section>
+    <a class="hm-card share" href="/index.html">
+      <span class="hm-ph"><i></i></span>
+      <span><h2>Share this phone</h2><small>One app or the whole screen, with sound</small></span>
+      <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+    </a>
+    <button type="button" class="hm-row" id="links" hidden><span><b>Open Beam links in this app</b><small>Tap “Add link”, then tick chintanart.in</small></span><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+  </main>
+  <script src="info.js"></script>
+  <script src="phone.js"></script>
+  <script src="home.js"></script>
+</body>
+</html>

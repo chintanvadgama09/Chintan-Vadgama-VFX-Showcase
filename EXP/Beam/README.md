@@ -1,11 +1,12 @@
-# Beam: private screen sharing with one link
+# Beam: private screen sharing and voice chat with one link
 
 Share your PC screen, a window or a browser tab with someone on their phone. The video goes **directly peer-to-peer** (WebRTC); no server ever sees it.
 
 ## Put it on GitHub Pages (2 minutes)
 
 1. Create a new repo on GitHub, e.g. `beam`.
-2. Upload **everything in this folder** (`index.html`, `style.css`, `app.js`, `social.js`, the `vendor/` folder, `.nojekyll`) to the repo root.
+2. Upload **everything in this folder except `private/`** to the repo root: `index.html`, `style.css`, all the `.js` files, the `vendor/` and `worklets/` folders, and `.nojekyll`.
+   `private/` holds your relay login. Git already skips it (see `.gitignore`), but the GitHub website doesn't, so never drag it in there.
 3. Repo → **Settings → Pages** → Source: *Deploy from a branch* → Branch: `main` / `(root)` → Save.
 4. After about a minute it's live at `https://<your-username>.github.io/beam/`.
 
@@ -20,9 +21,63 @@ It's pure static files with no build step. If you use your custom domain, put it
    - Sharing a *window* can't capture audio (browser limitation). Share the tab or the whole screen instead.
 3. Pick a profile. You can change profiles, resolution, fps and bitrate **live while streaming**.
 
-**On her phone:** open the link and tap **Join stream**. That's it. Turn the phone sideways or tap fullscreen. Double-tap to switch between fit and fill.
+**On her phone:** open the link and tap **Join stream**. That's it. Turn the phone sideways or tap fullscreen. Pinch to switch between fit and fill.
 
 The link is **permanent** (stored in your browser), so she can bookmark it. If she opens it before you're online, it waits and connects automatically when you open Beam.
+
+After you update Beam, everyone should refresh the page once. If someone still has the old one open, Beam says so.
+
+## Apps
+
+There's also an app for Windows and one for Android. They use the same links and rooms as this page.
+
+- **Windows:** your viewers' reactions and messages appear over your screen, and only you see them. Hold **Alt + right mouse button** for a reaction wheel, and press **Alt + C** for chat.
+- **Android:** watch in a small window over other apps, or share the phone's own screen and sound.
+
+The page and the apps have to be the same version, so publish this folder when you update the apps.
+
+## Voice chat
+
+Everyone in the room can talk, even before you start sharing. Everyone joins muted.
+
+- **Tap** the mic to switch it on or off, or **hold** it to talk and let go to mute. On the PC, **M** switches it and holding **T** talks.
+- Green rings show who's talking. The movie gets quieter while someone talks and comes back afterwards (you can turn that off).
+- On the PC, **tap a face** to mute that person for everyone.
+- Your PC mixes the voices, so each phone sends and receives just one voice stream.
+
+**Noise removal** runs on each person's own device. Pick a mode in the Voice card (PC) or in Settings (phone):
+
+| Mode | What it does | Extra delay |
+|------|--------------|------------:|
+| Off | Nothing. For music or a studio mic | none |
+| Standard | Your browser's own noise removal | none |
+| **Strong** (default) | AI (RNNoise) for steady noise like fans and hum | about 20 ms |
+| Max | Bigger AI (GTCRN) that also removes typing and clicks. Uses more battery | about 30 ms |
+
+**Test my mic** records 4 seconds and plays it back before and after. Nobody else hears the test. **More voice settings** has a noise gate, echo cancellation, the microphone choice and volumes.
+
+If viewers hear themselves echo, share a **tab** instead of the whole screen: whole-screen sound can include the voices playing on your PC.
+
+## Watch party
+
+- **Draw and point:** ✏️ on the PC, or ✨ → **Draw** on the phone. Everyone sees it in the same spot on the picture. The laser follows your finger or mouse. Drawings fade by themselves.
+- **Poll:** ask a question with 2 to 4 answers. Votes update live, and the result goes in the chat.
+- **Ready check:** when everyone has tapped **I'm ready**, a 3 · 2 · 1 starts by itself.
+- **3 · 2 · 1:** a countdown on every screen. It also plays when you start sharing (you can turn that off).
+- **Ambient light:** the picture's colours glow around it, and fill the black bars on phones.
+- **Cinema layout** (PC): the picture fills the page.
+- **Ask to pause** (phone, in ✨): you get a message with a Pause button.
+- **Snapshot** saves a still. **Clip** saves up to the last 30 seconds as a video. The first tap starts keeping them, and each tap after that saves one. Both stay on the device that took them. Voices aren't recorded. If the picture changes size (weak network), the clip starts again from there, so it can be shorter. Streaming services with copy protection show up black, as they do when you share them.
+
+## Delay
+
+Beam shows the estimated **total delay** on the phone and in your Viewers panel. In the phone's Settings:
+
+- **Auto** (default): no added buffer. It adds a little when the network makes the picture stutter, and takes it away again.
+- **Instant**: never adds any.
+- **Smooth**: always holds 400 ms, for shaky connections.
+
+For the least delay: 5 GHz Wi-Fi or a cable on the PC, H.264, and a profile your upload can handle.
 
 ## Chat & reactions
 
@@ -43,10 +98,10 @@ The link is **permanent** (stored in your browser), so she can bookmark it. If s
 
 ## Hidden test mode
 
-Tap the **Beam logo 7 times** quickly (on the PC page). On a phone, tap the logo on the join screen 7 times, or the **Stream info** title in ⚙. A countdown toast appears after the 4th tap.
+Tap the **Beam logo 7 times** quickly (on the PC page). On a phone, tap the logo on the join screen 7 times, or the **Settings** title in ⚙. A countdown toast appears after the 4th tap.
 
 - **PC:** a 🧪 Test button appears in the top bar (hide it again from inside the panel). You can share a **test pattern**, a **portrait pattern**, a **random Blender open movie** (streamed from Wikimedia Commons) or **any video file** to your real viewers without picking a screen. You can also add **pretend viewers** who chat and react (everyone sees them), fire a **reaction storm**, or open a viewer tab or the solo test player.
-- **Phone / solo player (`?lab=1`):** plays a test video on the device itself with pretend friends chatting and reacting, so you can try fullscreen, rotation, chat and reactions with no PC at all. Nothing is sent anywhere. Use **Exit test mode** in the 🧪 menu to leave.
+- **Phone / solo player (`?lab=1`):** plays a test video on the device itself with pretend friends chatting and reacting, so you can try fullscreen, rotation, chat, reactions, voices, drawing, polls and ready checks with no PC at all. Nothing is sent anywhere. Use **Exit test mode** in the 🧪 menu to leave.
 
 ## Profiles
 
@@ -67,14 +122,15 @@ Tips:
 
 Most home and mobile networks connect directly. Carrier-grade NAT (common on Jio/Airtel mobile data, JioFi and AirFiber), phone hotspots and office Wi-Fi often block that. When it happens, the phone shows **"Can't reach … directly"** and your PC shows a warning toast. Then WebRTC needs a **TURN relay**:
 
-1. Make a free account at metered.ca (Open Relay: 20 GB/month free).
-2. Copy your credentials API URL (looks like `https://<app>.metered.live/api/v1/turn/credentials?apiKey=…`).
-3. In Beam → **Connection & advanced** → paste it → **Apply connection settings**.
+**The quick way:** open `private/Set up TURN relay.html` on your PC and click the link, once, in the browser you host from. It carries the same relay login as Couch. Beam saves it in that browser, removes it from the address bar and tests it. The login is never uploaded and never part of the invite link.
 
-Only your PC needs this; she doesn't need to do anything. The viewer's info panel shows **Connection: Direct** or **Relay**.
+**Or enter one yourself** under **Connection & advanced**: either a relay address with its username and password, or a credentials API URL (e.g. from metered.ca, which looks like `https://<app>.metered.live/api/v1/turn/credentials?apiKey=…`). Then press **Apply connection settings**. **Test** tells you whether the relay really answers.
+
+Only your PC needs this; she doesn't need to do anything. A relay adds delay, so Beam only uses it when there's no direct path. The viewer's Settings show **Connection: Direct** or **Relay**.
 
 ## How it works
 
 - **Signaling** (the initial handshake) uses the free public PeerJS server. You can point it at your own server under *Connection & advanced*.
-- **Media** flows directly PC → phone over encrypted WebRTC (DTLS-SRTP).
-- Libraries are bundled in `vendor/` (PeerJS 1.5.5, qrcode-generator), so no CDN is needed.
+- **Media** flows directly between the PC and each phone over encrypted WebRTC (DTLS-SRTP). One connection per viewer carries the picture, the sound and the voices. It's ready before you press Start, so sharing begins right away, and changing the source or codec doesn't reconnect anyone.
+- **Files:** `app.js` (host and viewer), `link.js` (the connection), `voice.js` and `worklets/` (voice chat), `party.js` (drawing, polls, countdown, light), `clips.js` (snapshots and clips), `social.js` (chat and reactions).
+- Libraries are bundled in `vendor/` (PeerJS 1.5.5, qrcode-generator, @sapphi-red/web-noise-suppressor 0.4.2 with RNNoise and GTCRN), so no CDN is needed.

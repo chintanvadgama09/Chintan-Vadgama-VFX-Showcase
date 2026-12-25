@@ -22,9 +22,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import cvapps.expense.ui.AuthScreen
 import cvapps.expense.ui.ExpenseTheme
+import cvapps.expense.ui.LockScreen
 import cvapps.expense.ui.Shell
 import cvapps.expense.ui.WipeHost
 import cvapps.expense.ui.isDark
@@ -34,6 +36,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        Hub.boot()
         splash.setKeepOnScreenCondition { Hub.phase == Phase.Boot }
         splash.setOnExitAnimationListener { s ->
             s.iconView.animate().scaleX(1.35f).scaleY(1.35f).alpha(0f).setDuration(220).start()
@@ -49,14 +52,17 @@ class MainActivity : ComponentActivity() {
                 SideEffect {
                     val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                     enableEdgeToEdge(style, style)
+                    Lock.shield(this@MainActivity, Hub.lock)
                 }
                 Box(Modifier.fillMaxSize().drawBehind { drawRect(p.bg) }) {
-                    AnimatedContent(Hub.phase, transitionSpec = {
+                    val hidden = Hub.locked && Hub.phase == Phase.App
+                    AnimatedContent(Hub.phase, if (hidden) Modifier.clearAndSetSemantics {} else Modifier, transitionSpec = {
                         (fadeIn(tween(320, 60)) + scaleIn(spring(.9f, 260f), .96f)) togetherWith (fadeOut(tween(180)) + scaleOut(tween(240), 1.04f))
                     }, label = "phase") { phase ->
                         when (phase) { Phase.App -> Shell(); Phase.Auth -> AuthScreen(); Phase.Boot -> {} }
                     }
                     WipeHost()
+                    if (Hub.locked && Hub.phase == Phase.App) LockScreen(this@MainActivity)
                 }
             }
         }
@@ -72,8 +78,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun shortcut(i: Intent?) {
-        Hub.pendingShortcut = when (i?.action) { "cvapps.expense.ADD_EXPENSE" -> "expense"; "cvapps.expense.ADD_INCOME" -> "income"; "cvapps.expense.LEDGER" -> "ledger"; else -> return }
+        Hub.pendingShortcut = when (i?.action) { "cvapps.expense.ADD_EXPENSE" -> "expense"; "cvapps.expense.ADD_INCOME" -> "income"; "cvapps.expense.ADD_LEND" -> "lend"
+            "cvapps.expense.LEDGER" -> "ledger"; "cvapps.expense.LENDING" -> "lending"; else -> return }
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); shortcut(intent) }
+    override fun onStart() { super.onStart(); Hub.back() }
     override fun onResume() { super.onResume(); Hub.resumed() }
+    override fun onStop() { super.onStop(); Hub.left() }
+    @Deprecated("Only for the phone's own unlock screen before Android 11")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == Lock.REQ) Lock.result(resultCode)
+    }
 }

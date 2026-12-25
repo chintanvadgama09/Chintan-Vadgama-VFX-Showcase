@@ -6,6 +6,7 @@ import { CURRENCIES, PALETTE, catList, sortTx, catById, methodName, today } from
 import { isConfigured } from "../config.js";
 import { newLocalId } from "../store.js";
 import { ACCENTS, SIZES, DENSITIES, getAccent, applyAccent, getScale, applyScale, getDensity, applyDensity } from "../appearance.js";
+import { mergePeople } from "../lend.js";
 import { t, LANGS, getLang } from "../i18n.js";
 
 export function exportCSV() {
@@ -15,7 +16,21 @@ export function exportCSV() {
   download(`expenses-${today()}.csv`, ["date,type,category,amount,method,note", ...rows].join("\n"), "text/csv");
 }
 export function exportJSON() {
-  download(`expense-backup-${today()}.json`, JSON.stringify({ app: "cv-expense", v: 1, exportedAt: new Date().toISOString(), settings: app.state.settings, txns: app.state.txns }, null, 1), "application/json");
+  download(`expense-backup-${today()}.json`, JSON.stringify({ app: "cv-expense", v: 1, exportedAt: new Date().toISOString(), settings: app.state.settings, txns: app.state.txns, people: app.state.people }, null, 1), "application/json");
+}
+
+/** Brings over budgets, limits, repeats and categories from a backup or another place. Only fills what is still empty here: nothing already set is replaced. */
+export function fillSettings(from) {
+  const now = app.state.settings, old = from || {}, fill = {};
+  for (const k of ["customCats", "recurring"]) {
+    const ids = new Set((now[k] || []).map((c) => c.id)), add = (Array.isArray(old[k]) ? old[k] : []).filter((c) => c && c.id && !ids.has(c.id));
+    if (add.length) fill[k] = [...(now[k] || []), ...add];
+  }
+  const limits = Object.entries(old.catBudgets || {}).filter(([k, v]) => +v > 0 && !(+(now.catBudgets || {})[k] > 0));
+  if (limits.length) fill.catBudgets = { ...now.catBudgets, ...Object.fromEntries(limits.map(([k, v]) => [k, +v])) };
+  for (const k of ["monthlyBudget", "maxLimit"]) if (!(+now[k] > 0) && +old[k] > 0) fill[k] = +old[k];
+  if (!app.state.txns.length && !app.state.people.length && CURRENCIES.some(([c]) => c === old.currency)) fill.currency = old.currency;
+  if (Object.keys(fill).length) app.store.saveSettings(fill);
 }
 
 export function mount(el) {
@@ -40,7 +55,7 @@ export function mount(el) {
         <header class="ch"><h2 class="ct">${t("s.prefs")}</h2></header>
         ${row(t("s.lang"), t("s.synced"), `<div data-x="lang" class="seg-lang"></div>`)}
         ${row(t("s.currency"), t("s.cur_sub"), `<select class="select" data-x="cur">${CURRENCIES.map(([c, , n]) => `<option value="${c}">${c} — ${n}</option>`).join("")}</select>`)}
-        ${row(t("s.shortcuts"), t("s.kbd_sub"), `<span class="kbd-list"><span><kbd>N</kbd> ${t("s.k_exp")}</span><span><kbd>I</kbd> ${t("s.k_inc")}</span><span><kbd>Ctrl K</kbd> ${t("s.k_cmd")}</span><span><kbd>/</kbd> ${t("s.k_search")}</span><span><kbd>1–5</kbd> ${t("s.k_pages")}</span></span>`)}
+        ${row(t("s.shortcuts"), t("s.kbd_sub"), `<span class="kbd-list"><span><kbd>N</kbd> ${t("s.k_exp")}</span><span><kbd>I</kbd> ${t("s.k_inc")}</span><span><kbd>L</kbd> ${t("ln.add")}</span><span><kbd>Ctrl K</kbd> ${t("s.k_cmd")}</span><span><kbd>/</kbd> ${t("s.k_search")}</span><span><kbd>1–6</kbd> ${t("s.k_pages")}</span></span>`)}
       </article>
       </div><div class="set-col">
       <article class="card set-cats reveal" style="--i:2">
@@ -61,6 +76,10 @@ export function mount(el) {
         ${row(t("s.sample"), t("s.sample_sub"), `<button type="button" class="btn" data-x="sample">${t("s.load")}</button>`)}
         ${row(t("s.wipe"), t("s.wipe_sub"), `<button type="button" class="btn danger" data-x="wipe">${icon("trash")}<span>${t("s.wipe_btn")}</span></button>`)}
       </article>
+      <a class="card coffee reveal" style="--i:6" href="https://buymeacoffee.com/chintanvadgama" target="_blank" rel="noopener">
+        <svg viewBox="0 0 58 66" width="58" height="66" aria-hidden="true"><path class="st" d="M10 24q4-3 0-6t0-6"/><path class="st" d="M20 24q4-3 0-6t0-6"/><path class="st" d="M30 24q4-3 0-6t0-6"/><path class="hd" d="M38 36h3a8 8 0 0 1 0 16h-3"/><rect class="cup" y="28" width="38" height="32" rx="9"/><clipPath id="cupc"><rect y="28" width="38" height="32" rx="9"/></clipPath><rect class="fil" y="33" width="38" height="27" clip-path="url(#cupc)"/></svg>
+        <span><b>${t("cof.t")}</b><small>${t("cof.b")}</small></span>${icon("arrow")}
+      </a>
     </div></section>`;
 
   const { x } = refs(el);
@@ -125,13 +144,10 @@ export function mount(el) {
       const have = new Set(app.state.txns.map((k) => k.id));
       const list = (d.txns || []).filter((k) => k && k.id && !have.has(k.id) && (k.type === "expense" || k.type === "income") && +k.amount > 0 && /^\d{4}-\d{2}-\d{2}$/.test(k.date))
         .map((k) => ({ id: String(k.id), type: k.type, amount: +k.amount, category: String(k.category || "other"), date: k.date, method: k.method || "", note: String(k.note || "").slice(0, 80), createdAt: +k.createdAt || Date.now() }));
-      if (d.settings && d.settings.customCats) {
-        const ids = new Set((app.state.settings.customCats || []).map((c) => c.id));
-        const add = d.settings.customCats.filter((c) => c && c.id && !ids.has(c.id));
-        if (add.length) app.store.saveSettings({ customCats: [...(app.state.settings.customCats || []), ...add] });
-      }
+      fillSettings(d.settings);
       if (list.length) await app.store.bulkAdd(list);
-      toast(list.length ? t("s.imported", { n: list.length }) : t("s.nothing"));
+      const n = list.length + mergePeople(d.people, app.state.people);
+      toast(n ? t("s.imported", { n }) : t("s.nothing"));
     } catch (err) {
       toast(t("s.bad"), { kind: "err" });
     }

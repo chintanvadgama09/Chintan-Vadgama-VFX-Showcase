@@ -16,7 +16,7 @@ class Rating(val score: Double, val level: Int, val proj: Double, val b: Double,
 class Agg(
     val t: Int, val m: Int, val dayN: Int, val dim: Int, val daysLeft: Int,
     val monthOut: Double, val monthIn: Double, val prevOutToDate: Double, val prevInToDate: Double, val todayOut: Double,
-    val budget: Double, val allowance: Double, val cats: List<CatSum>, val biggest: Txn?, val rating: Rating?,
+    val budget: Double, val allowance: Double, val cats: List<CatSum>, val biggest: Txn?, val rating: Rating?, val weekOut: Double,
 ) {
     val pm get() = m - 1
     val net get() = monthIn - monthOut
@@ -25,6 +25,7 @@ class Agg(
 fun compute(txns: List<Txn>, s: Settings): Agg {
     val t = today(); val m = monthOf(t); val pm = m - 1; val dayN = dateOf(t).dayOfMonth
     var monthOut = 0.0; var monthIn = 0.0; var prevOut = 0.0; var prevIn = 0.0; var todayOut = 0.0; var last30 = 0.0; var before = 0.0
+    var weekOut = 0.0; val monday = t - (dow(t) + 6) % 7
     val cat = HashMap<String, Double>(); val catN = HashMap<String, Int>()
     var biggest: Txn? = null
     for (x in txns) {
@@ -38,14 +39,20 @@ fun compute(txns: List<Txn>, s: Settings): Agg {
         } else if (x.mi == pm && x.dom <= dayN) { if (x.income) prevIn += a else prevOut += a }
         if (x.income) continue
         if (x.day == t) todayOut += a
+        if (x.day in monday..t) weekOut += a
         if (x.day in (t - 29)..t) last30 += a
     }
     val budget = s.monthlyBudget; val dim = daysIn(m); val daysLeft = dim - dayN + 1
     val allowance = if (budget > 0) max(0.0, (budget - before) / daysLeft) else last30 / 30
     val cats = cat.map { (id, v) -> CatSum(id, v, catN[id] ?: 0) }.sortedByDescending { it.v }
     return Agg(t, m, dayN, dim, daysLeft, monthOut, monthIn, prevOut, prevIn, todayOut, budget, allowance, cats, biggest,
-        rating(txns, s, t, monthOut, daysLeft))
+        rating(txns, s, t, monthOut, daysLeft), weekOut)
 }
+
+/** Things you log again and again (same note, category and amount), offered as one-tap entries. */
+fun habits(txns: List<Txn>, today: Int): List<Txn> = txns.asSequence().takeWhile { it.day > today - 60 }
+    .filter { !it.income && it.day <= today && !it.id.startsWith("r_") }.groupBy { Triple(it.note.trim().lowercase(), it.category, it.amount) }.values
+    .filter { it.size >= 3 }.sortedByDescending { it.size }.take(6).map { it.first() }
 
 /**
  * Spend rating, 0–5, higher is better. Projects month-end spend from the recent daily pace (one-off big days

@@ -10,6 +10,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -25,6 +27,13 @@ object Ico {
         "insights" to "M5 20v-6M11 20V6M17 20v-9M3 20h18",
         "budgets" to "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8zM12 12h.01",
         "settings" to "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",
+        "lend" to "M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4",
+        "contact" to "M6 3h13v18H6zM12.5 7.5a2.3 2.3 0 1 0 0 4.600 2.300 2.300 0 1 0 0-4.600zM8.800 17.500c.400-2 1.900-3 3.700-3s3.300 1 3.700 3M4 8h2M4 12h2M4 16h2",
+        "bell" to "M6 16v-5a6 6 0 0 1 12 0v5l1.500 2h-15L6 16zM10 21h4",
+        "lock" to "M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3M12 15v2",
+        "chat" to "M4 5h16v11H9.500L5 20v-4H4zM8 9h8M8 12h5",
+        "split" to "M12 21v-8M12 13L5 6M12 13l7-7M5 11V6h5M14 6h5v5",
+        "share" to "M12 15V3M8 7l4-4 4 4M6 11H5v10h14V11h-1",
         "plus" to "M12 5v14M5 12h14",
         "panel" to "M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM9.5 4v16",
         "up" to "M12 19V5M6 11l6-6 6 6",
@@ -83,6 +92,13 @@ object Ico {
     )
     private val cache = HashMap<String, Path>()
     fun path(n: String): Path = cache.getOrPut(n) { PathParser().parsePathString(D[n] ?: D.getValue("dots")).toPath() }
+    private val lines = HashMap<String, List<android.graphics.PathMeasure>>()
+    /** Each stroke of the icon on its own, so it can be drawn part way. */
+    fun strokes(n: String): List<android.graphics.PathMeasure> = lines.getOrPut(n) {
+        val m = android.graphics.PathMeasure(path(n).asAndroidPath(), false); val out = ArrayList<android.graphics.PathMeasure>()
+        do { val one = android.graphics.Path(); if (m.length > 0f && m.getSegment(0f, m.length, one, true)) out += android.graphics.PathMeasure(one, false) } while (m.nextContour())
+        out
+    }
     private val DOTTY = setOf("dots", "ledger")
     fun weight(n: String, w: Float) = if (n in DOTTY) w * 1.5f else w
 
@@ -94,6 +110,14 @@ object Ico {
 fun DrawScope.icon(name: String, color: Color, px: Float, at: Offset = Offset.Zero, weight: Float = 1.7f, alpha: Float = 1f) {
     withTransform({ translate(at.x, at.y); scale(px / 24f, px / 24f, Offset.Zero) }) {
         drawPath(Ico.path(name), color, alpha, Stroke(Ico.weight(name, weight), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+/** The icon as if a pen were drawing it; [q] is how much is done. */
+fun DrawScope.iconDrawn(name: String, color: Color, px: Float, at: Offset, weight: Float, q: Float) {
+    if (q >= 1f) { icon(name, color, px, at, weight); return }
+    withTransform({ translate(at.x, at.y); scale(px / 24f, px / 24f, Offset.Zero) }) {
+        for (m in Ico.strokes(name)) { val part = android.graphics.Path(); m.getSegment(0f, m.length * q, part, true); drawPath(part.asComposePath(), color, style = Stroke(Ico.weight(name, weight), cap = StrokeCap.Round, join = StrokeJoin.Round)) }
     }
 }
 

@@ -1,5 +1,11 @@
 package cvapps.expense.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.graphics.drawscope.clipRect
+import cvapps.expense.Lock
 import android.graphics.Color as AColor
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -85,13 +91,68 @@ private fun SetRow(title: String, sub: String? = null, stacked: Boolean = false,
 }
 
 @Composable
-private fun Toggle(on: Boolean, label: String, onFlip: (Boolean) -> Unit) {
+fun Toggle(on: Boolean, label: String, onFlip: (Boolean) -> Unit) {
     val p = pal; val a by animateFloatAsState(if (on) 1f else 0f, spring(.7f, 600f), label = "sw")
     Spacer(Modifier.semantics { contentDescription = label; selected = on }.tap(role = androidx.compose.ui.semantics.Role.Switch) { onFlip(!on) }.size(50.dp, 30.dp).drawBehind {
         rr(lerp(p.card3, p.accent, a.coerceIn(0f, 1f)), size.height / 2)
         val d = 22.dp.toPx(); val w = d + 6.dp.toPx() * (1 - abs(a * 2 - 1)).coerceAtLeast(0f) // stretches on the way across
         rr(lerp(p.muted, p.accentInk, a.coerceIn(0f, 1f)), d / 2, Offset(4.dp.toPx() + (size.width - w - 8.dp.toPx()) * a, (size.height - d) / 2), Size(w, d))
     })
+}
+
+/** A card that stays closed until you need it. */
+@Composable
+private fun Fold(title: String, sub: String, content: @Composable () -> Unit) {
+    val p = pal; var open by remember { mutableStateOf(false) }; val a by animateFloatAsState(if (open) 1f else 0f, snappy(), label = "fold")
+    Column(Modifier.fillMaxWidth().card(p)) {
+        Row(Modifier.tap { open = !open }.fillMaxWidth().padding(horizontal = dims.pad, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) { Tx(title, Ty.body); Tx(sub, Ty.xs, p.dim, maxLines = 1) }
+            Icon("chevD", p.dim, 18.dp, Modifier.graphicsLayer { rotationZ = 180f * a })
+        }
+        AnimatedVisibility(open, enter = expandVertically(spring(.88f, 360f)) + fadeIn(tween(240, 60)), exit = shrinkVertically(spring(1f, 480f)) + fadeOut(tween(120))) { Column(Modifier.padding(horizontal = dims.pad).padding(bottom = dims.pad)) { content() } }
+    }
+}
+
+private const val COFFEE = "https://buymeacoffee.com/chintanvadgama"
+
+@Composable
+private fun Coffee() {
+    val p = pal; val ctx = androidx.compose.ui.platform.LocalContext.current; val active = LocalActive.current.value
+    val steam = remember { Animatable(0f) }; val fill = rememberEnter(ms = 1100, wait = 200)
+    LaunchedEffect(active) { if (active) repeat(6) { steam.snapTo(0f); steam.animateTo(1f, tween(2400, easing = androidx.compose.animation.core.LinearEasing)) } }
+    val go = { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(COFFEE))) }.onFailure { Hub.toast = ToastMsg(COFFEE) }; Unit }
+    Row(Modifier.tap(onClick = go).fillMaxWidth().card(p).padding(dims.pad), verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.size(58.dp, 66.dp).drawBehind {
+            val u = size.width / 58f; val top = 28 * u; val h = 32 * u; val w = 38 * u; val r = CornerRadius(9 * u)
+            val col = p.accent
+            drawArc(col, -80f, 160f, false, Offset(w - 7 * u, top + 6 * u), Size(17 * u, 17 * u), style = Stroke(3.4f * u))
+            drawRoundRect(p.card3, Offset(0f, top), Size(w, h), r)
+            val lvl = h * (.16f + .84f * (1f - fill.value));
+            clipRect(0f, top + lvl, w, top + h) { drawRoundRect(col, Offset(0f, top), Size(w, h), r) }
+            for (i in 0..2) { // three threads of steam, one after another
+                val q = (steam.value + i * .33f) % 1f; val a = kotlin.math.sin(q * Math.PI).toFloat() * (if (steam.value >= 1f || steam.value == 0f) 0f else 1f); val x = (9 + i * 10) * u; val y = top - 4 * u - q * 15 * u
+                val s = androidx.compose.ui.graphics.Path().apply { moveTo(x, y); quadraticTo(x + 4 * u, y - 3 * u, x, y - 6 * u); quadraticTo(x - 4 * u, y - 9 * u, x, y - 12 * u) }
+                drawPath(s, p.muted, a * .8f, Stroke(2.2f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+            }
+        })
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) { Tx(t("cof.t"), Ty.h3, maxLines = 2); Tx(t("cof.b"), Ty.sm, p.muted, Modifier.padding(top = 2.dp)) }
+        Spacer(Modifier.width(8.dp)); Icon("arrow", p.accent, 19.dp, weight = 2.2f)
+    }
+}
+
+@Composable
+private fun Monthly(sn: Snap) = Card {
+    val p = pal
+    Tx(t("rep.title"), Ty.body, p.muted, Modifier.padding(bottom = 4.dp))
+    for (r in sn.s.rules.sortedBy { it.nextDay }) key(r.id) {
+        val c = sn.s.cat(r.category); val name = r.note.ifEmpty { c.name }
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            CatIcon(c, 36.dp); Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) { Tx(name, Ty.bodyM, maxLines = 1); Tx("${if (r.income) "+" else ""}${money(r.amount, sn.cur)} · ${t("rep.next", "d" to fmtDay(r.nextDay))}", Ty.xs, p.dim, maxLines = 1) }
+            IconBtn("x", t("s.remove", "n" to name), iconSize = 17.dp) { Hub.setRules(sn.s.rules.filter { it.id != r.id }); Hub.toast = ToastMsg(t("rep.stopped", "n" to name), t("c.undo")) { Hub.setRules(Hub.snap?.s?.rules.orEmpty() + r) } }
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -130,8 +191,6 @@ fun SettingsPage() {
                     }
                 }
                 SetRow(t("s.text"), stacked = true) { Seg(listOf(.95f to "S", 1.1f to "M", 1.22f to "L", 1.36f to "XL"), Hub.scale, Modifier.fillMaxWidth(), true) { v -> Wipe.run(view, null) { Hub.chooseScale(v) } } }
-                SetRow(t("s.spacing")) { Seg(listOf(false to t("s.airy"), true to t("s.compact")), Hub.compact) { Hub.chooseCompact(it) } }
-                SetRow(t("x.haptics"), t("x.haptics_s")) { Toggle(Hub.haptics, t("x.haptics")) { Hub.chooseHaptics(it); if (it) buzz.confirm() } }
             }
 
             if (stage > 2) Card {
@@ -146,17 +205,32 @@ fun SettingsPage() {
                 }
             }
 
-            if (stage > 3) Categories(sn)
+            if (stage > 2) Card {
+                val ask = rememberNotifyAsk { ok -> if (ok) Hub.chooseBell(21) }
+                SetRow(t("bell.t"), t("bell.s")) { Toggle(Hub.bellHour >= 0, t("bell.t")) { if (it) ask() else Hub.chooseBell(-1) } }
+                AnimatedVisibility(Hub.bellHour >= 0, enter = expandVertically(spring(.88f, 380f)) + fadeIn(), exit = shrinkVertically(spring(1f, 500f)) + fadeOut(tween(100))) {
+                    Seg(listOf(19, 20, 21, 22).map { it to "${it - 12} PM" }, Hub.bellHour, Modifier.padding(top = 4.dp, bottom = 10.dp).fillMaxWidth(), true) { Hub.chooseBell(it) }
+                }
+                SetRow(t("lock.t"), t("lock.s")) { Toggle(Hub.lock, t("lock.t")) { on ->
+                    val host = act ?: return@Toggle
+                    if (!on) Lock.ask(host) { Hub.chooseLock(false) } else if (!Lock.possible(host)) Hub.toast = ToastMsg(t("lock.none"), error = true) else Lock.ask(host) { Hub.chooseLock(true); buzz.confirm() }
+                } }
+                SetRow(t("x.haptics"), t("x.haptics_s")) { Toggle(Hub.haptics, t("x.haptics")) { Hub.chooseHaptics(it); if (it) buzz.confirm() } }
+                SetRow(t("s.spacing")) { Seg(listOf(false to t("s.airy"), true to t("s.compact")), Hub.compact) { Hub.chooseCompact(it) } }
+            }
 
-            if (stage > 4) Card {
-                Tx(t("s.data"), Ty.body, p.muted, Modifier.padding(bottom = 4.dp))
+            if (stage > 3 && sn.s.rules.isNotEmpty()) Monthly(sn)
+            if (stage > 3) Fold(t("s.cats"), if (sn.s.customCats.isEmpty()) t("s.cats_sub") else sn.s.customCats.joinToString { it.name }) { Categories(sn) }
+
+            if (stage > 4) Fold(t("s.data"), t("s.data_sub")) {
                 SetRow(t("s.csv"), t("s.csv_sub")) { Btn("CSV", "download") { runCatching { csv.launch("expenses-${str(today())}.csv") } } }
                 SetRow(t("s.backup"), t("s.backup_sub")) { Btn(t("s.backup_btn"), "download") { runCatching { json.launch("expense-backup-${str(today())}.json") } } }
                 SetRow(t("s.restore"), t("s.restore_sub")) { Btn(t("s.import"), "upload") { runCatching { open.launch(arrayOf("application/json", "text/*", "application/octet-stream")) } } }
                 SetRow(t("s.sample"), t("s.sample_sub")) { Btn(t("s.load")) { Hub.loadSample() } }
                 if (sn.txns.isNotEmpty()) { Spacer(Modifier.height(6.dp)); ArmedBtn("${t("s.wipe")} · ${t("s.n_entries", "n" to sn.txns.size)}", t("s.wipe_confirm"), modifier = Modifier.fillMaxWidth()) { Hub.wipe() } }
             }
-            Tx("Expense 1.0.1", Ty.mono, p.dim, Modifier.fillMaxWidth().padding(vertical = 10.dp), align = TextAlign.Center)
+            if (stage > 4) Seen("s.coffee") { Coffee() }
+            Tx("Expense ${remember { runCatching { Hub.ctx.packageManager.getPackageInfo(Hub.ctx.packageName, 0).versionName }.getOrNull() ?: "" }}", Ty.mono, p.dim, Modifier.fillMaxWidth().padding(vertical = 10.dp), align = TextAlign.Center)
             Spacer(Modifier.navigationBarsPadding()); BottomGap(16.dp)
         }
     }
@@ -199,11 +273,10 @@ private fun Swatch(c: Color, on: Boolean, label: String, modifier: Modifier = Mo
 // ── custom categories ─────────────────────────────────────────
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Categories(sn: Snap) = Card {
+private fun Categories(sn: Snap) = Column {
     val p = pal; val buzz = rememberBuzz(); val fm = LocalFocusManager.current
     var name by remember { mutableStateOf("") }; var income by remember { mutableStateOf(false) }
     var ic by remember { mutableStateOf(Ico.NAMES[0]) }; var col by remember { mutableIntStateOf(0) }
-    Tx(t("s.cats"), Ty.body, p.muted, Modifier.padding(bottom = 8.dp))
     val cc = sn.s.customCats
     if (cc.isEmpty()) Tx(t("s.no_custom", "n" to sn.s.cats(false).size), Ty.sm, p.dim, Modifier.padding(bottom = 8.dp))
     for (c in cc) key(c.id) {
@@ -336,7 +409,9 @@ fun SearchSheet() {
     val cmds = remember(Lang.idx, dark) {
         listOf(
             Cmd(t("pal.add_exp"), "up") { Nav.open(Page.Entry(null, false)) }, Cmd(t("pal.add_inc"), "down") { Nav.open(Page.Entry(null, true)) },
+            Cmd(t("ln.add"), "lend") { Nav.open(Page.Entry(null, lend = true)) }, Cmd(t("ln.split"), "split") { Nav.open(Page.Split) },
         ) + Tab.entries.map { tab -> Cmd(tab.label, tab.icon) { if (Nav.tab != tab) Nav.go(tab) } } + listOf(
+            Cmd(t("in.budget"), "budgets") { Nav.openPart(1) },
             Cmd(t("nav.settings"), "settings") { Nav.open(Page.Settings) },
             Cmd(t("pal.theme"), if (dark) "sun" else "moon") { Wipe.run(view, null) { Hub.chooseTheme(if (dark) "light" else "dark") } },
         )
@@ -344,18 +419,20 @@ fun SearchSheet() {
     val ql = q.trim().lowercase()
     val shown = cmds.filter { ql.isEmpty() || it.text.lowercase().contains(ql) }
     val hits = remember(ql, sn.txns) { if (ql.length < 2) emptyList() else sn.txns.asSequence().filter { it.note.lowercase().contains(ql) || sn.s.cat(it.category).name.lowercase().contains(ql) || trimNum(it.amount).startsWith(ql) }.take(30).toList() }
+    val who = remember(ql, sn.lend) { if (ql.isEmpty()) emptyList() else sn.lend.people.filter { it.name.lowercase().contains(ql) || it.phone.contains(ql) }.take(6) }
     Column(Modifier.fillMaxWidth().height(620.dp)) {
         Spacer(Modifier.fillMaxWidth().height(14.dp).drawBehind { val w = 34.dp.toPx(); rr(p.line2, 9f, Offset((size.width - w) / 2, 7.dp.toPx()), Size(w, 4.dp.toPx())) })
         Field(q, { q = it }, t("x.ph"), Modifier.padding(horizontal = 14.dp, vertical = 6.dp).fillMaxWidth(), "search", focus = fr, trailing = { IconBtn("x", t("c.close"), size = 38.dp, iconSize = 17.dp) { if (q.isEmpty()) close() else q = "" } })
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp)) {
+            items(who, { "p" + it.id }) { x -> Box(Modifier.animateItem()) { PersonRow(x, sn) } }
             items(shown, { it.text }) { c ->
                 Row(Modifier.animateItem().tap { close(); c.run() }.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.bg(p.card2, 11.dp).size(38.dp), Alignment.Center) { Icon(c.icon, p.text, 18.dp) }
                     Tx(c.text, Ty.body, modifier = Modifier.weight(1f).padding(start = 12.dp), maxLines = 1); Icon("chevR", p.dim, 16.dp)
                 }
             }
-            items(hits, { it.id }) { x -> val a = rememberAnchor(); EntryRow(x, sn, "${relDay(x.day)} · ${sn.s.cat(x.category).name}", Modifier.animateItem().anchor(a).tap { Nav.open(Page.Entry(x), a.rect, 14.dp) }) }
-            if (shown.isEmpty() && hits.isEmpty()) item { None(t("pal.none"), Modifier.padding(horizontal = 18.dp)) }
+            items(hits, { it.id }) { x -> val a = rememberAnchor(); EntryRow(x, sn, subOf(x, sn), Modifier.animateItem().anchor(a).tap { Nav.open(Page.Entry(x), a.rect, 14.dp) }) }
+            if (shown.isEmpty() && hits.isEmpty() && who.isEmpty()) item { None(t("pal.none"), Modifier.padding(horizontal = 18.dp)) }
         }
         BottomGap(0.dp)
     }
@@ -409,4 +486,17 @@ private fun Wave(c: Color) {
     val a = remember { Animatable(0f) }
     LaunchedEffect(Unit) { while (true) { a.snapTo(0f); a.animateTo(1f, tween(900, easing = androidx.compose.animation.core.LinearEasing)) } }
     Spacer(Modifier.size(44.dp, 24.dp).drawBehind { for (i in 0..2) { val k = kotlin.math.sin((a.value - i * .16f) * 2 * Math.PI.toFloat()).coerceAtLeast(0f); drawCircle(c, 3.5.dp.toPx(), Offset(size.width / 2 + (i - 1) * 14.dp.toPx(), size.height / 2 - k * 5.dp.toPx())) } })
+}
+
+// ── app lock ──────────────────────────────────────────────────
+@Composable
+fun LockScreen(act: android.app.Activity) {
+    val p = pal; val ask = { Lock.ask(act) { Hub.unlock() } }
+    androidx.activity.compose.BackHandler { act.moveTaskToBack(true) }
+    LaunchedEffect(Unit) { delay(280); ask() }
+    Column(Modifier.fillMaxSize().drawBehind { drawRect(p.bg) }.pointerInput(Unit) { detectTapGestures { } }.statusBarsPadding().navigationBarsPadding(), Arrangement.Center, Alignment.CenterHorizontally) {
+        Mark(64.dp, busy = true)
+        Tx(t("lock.on"), Ty.h2, modifier = Modifier.padding(top = 22.dp, bottom = 24.dp))
+        Btn(t("lock.open"), "lock", Look.Solid, h = 52.dp) { ask() }
+    }
 }

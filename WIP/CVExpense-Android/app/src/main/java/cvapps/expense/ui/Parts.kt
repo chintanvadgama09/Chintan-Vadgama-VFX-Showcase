@@ -239,13 +239,13 @@ fun <T> Seg(options: List<Pair<T, String>>, value: T, modifier: Modifier = Modif
 @Composable
 fun Field(
     value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, icon: String? = null, max: Int = 80,
-    focus: FocusRequester? = null, fill: Color = pal.card2, onFocus: (Boolean) -> Unit = {}, trailing: (@Composable () -> Unit)? = null, onDone: (() -> Unit)? = null,
+    focus: FocusRequester? = null, fill: Color = pal.card2, onFocus: (Boolean) -> Unit = {}, phone: Boolean = false, trailing: (@Composable () -> Unit)? = null, onDone: (() -> Unit)? = null,
 ) {
     val p = pal
     val fm = LocalFocusManager.current
     BasicTextField(value, { if (it.length <= max) onChange(it) }, modifier.then(if (focus != null) Modifier.focusRequester(focus) else Modifier).onFocusChanged { onFocus(it.isFocused) },
         textStyle = Ty.body.copy(color = p.text), singleLine = true, cursorBrush = SolidColor(p.accent),
-        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+        keyboardOptions = if (phone) KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done) else KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions { fm.clearFocus(); onDone?.invoke() },
         decorationBox = { inner ->
             Row(Modifier.bg(fill, 13.dp).height(46.dp).padding(start = if (icon != null) 13.dp else 15.dp, end = if (trailing != null) 4.dp else 13.dp), verticalAlignment = Alignment.CenterVertically) {

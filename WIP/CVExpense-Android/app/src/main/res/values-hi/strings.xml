@@ -2,5 +2,9 @@
 <resources>
     <string name="sc_expense">ख़र्च जोड़ें</string>
     <string name="sc_income">आय जोड़ें</string>
-    <string name="sc_ledger">लेन-देन</string>
+    <string name="sc_ledger">एंट्री</string>
+    <string name="sc_lend">उधार जोड़ें</string>
+    <string name="widget_name">इस महीने</string>
+    <string name="widget_about">इस महीने कितना बाक़ी है, और एंट्री जोड़ने का बटन</string>
+    <string name="widget_left">इस महीने बाक़ी</string>
 </resources>

@@ -38,27 +38,15 @@ import cvapps.expense.data.*
 import kotlin.math.abs
 import kotlin.math.max
 
-@Composable
-fun BudgetsTab() {
-    val sn = rememberSnap(); val a = sn.a
-    val stage = rememberStage(6)
-    TabPage(Tab.Budgets, longMonth(a.m)) {
-        Column(Modifier.padding(start = 4.dp, top = 6.dp, bottom = 8.dp).reveal("b.h")) {
-            Tx(longMonth(a.m), Ty.h1, maxLines = 1)
-            Tx(if (a.daysLeft == 1) t("b.day_left") else t("b.days_left", "n" to a.daysLeft), Ty.body, pal.muted)
-        }
-        Hero(sn)
-        if (stage > 2) RatingCard(sn)
-        if (stage > 3) Limits(sn)
-    }
-}
-
 // ── month budget ──────────────────────────────────────────────
+/** The sheet that sets the monthly budget, with last month and the average as starting points. */
+fun budgetPage(sn: Snap) = Page.Limit(t("b.monthly"), t("x.month", "v" to money(sn.a.monthOut, sn.cur, dec = 0)), sn.a.budget, spendHints(sn, null)) { Hub.save("monthlyBudget" to it) }
+
 @Composable
-private fun Hero(sn: Snap) {
+fun BudgetCard(sn: Snap) {
     val p = pal; val a = sn.a; val c = sn.cur; val b = a.budget; val mx = sn.s.maxLimit
     val left = b - a.monthOut; val used = if (b > 0) a.monthOut / b else 0.0
-    Card(Modifier.reveal("b.hero", 1)) {
+    Card {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             Tx(if (b > 0) t(if (left >= 0) "d.remaining" else "app.bud_over") else t("b.none"), Ty.body, p.muted)
             if (b > 0) Tx(t("a.pct_b", "p" to Math.round(used * 100)), Ty.sm, p.dim)
@@ -70,9 +58,8 @@ private fun Hero(sn: Snap) {
             Kv(t("b.proj"), a.rating?.let { money(it.proj, c, dec = 0) } ?: if (a.dayN >= 2) money(a.monthOut / a.dayN * a.dim, c, dec = 0) else "—"); Kv(t("b.days"), "${a.daysLeft}")
         }
         Spacer(Modifier.height(18.dp))
-        val hints = remember(sn.txns, a.m) { spendHints(sn, null) }
         Grid(2, 8.dp) {
-            LimitBox(t("b.monthly"), b, c) { r -> Nav.open(Page.Limit(t("b.monthly"), t("x.month", "v" to money(a.monthOut, c, dec = 0)), b, hints) { Hub.save("monthlyBudget" to it) }, r, 13.dp, p.card2) }
+            LimitBox(t("b.monthly"), b, c) { r -> Nav.open(budgetPage(sn), r, 13.dp, p.card2) }
             LimitBox(t("r.max"), mx, c, t("b.optional")) { r -> Nav.open(Page.Limit(t("r.max"), t("b.max_sub"), mx, if (b > 0) listOf("${t("r.budget")} + 10%" to b * 1.1, "${t("r.budget")} + 25%" to b * 1.25) else emptyList()) { Hub.save("maxLimit" to it) }, r, 13.dp, p.card2) }
         }
         AnimatedVisibility(b > 0 && mx > 0 && mx <= b, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) { Tx(t("b.max_hint"), Ty.sm, p.warn, Modifier.padding(top = 10.dp)) }
@@ -100,7 +87,7 @@ private fun LimitBox(label: String, v: Double, c: String, hint: String = "", onO
 
 /** Budget as a row of cells: solid is spent, hatched is left, and the flag marks where an even pace would put you today. */
 @Composable
-private fun Meter(used: Float, on: Boolean, day: Int, dim: Int) {
+fun Meter(used: Float, on: Boolean, day: Int, dim: Int) {
     val p = pal; val lab = rememberLabels()
     val hatch = rememberHatch(p.grey.copy(alpha = .5f), 3.4.dp, 1.dp)
     val active = LocalActive.current.value
@@ -129,11 +116,11 @@ private fun Meter(used: Float, on: Boolean, day: Int, dim: Int) {
 
 // ── rating ────────────────────────────────────────────────────
 @Composable
-private fun RatingCard(sn: Snap) {
+fun RatingCard(sn: Snap) {
     val p = pal; val c = sn.cur; val r = sn.a.rating
     var how by remember { mutableStateOf(false) }
     val turn by animateFloatAsState(if (how) 1f else 0f, snappy(), label = "how")
-    Card(Modifier.reveal("b.rate", 3)) {
+    Card {
         CardHead(t("r.title"), t("r.sub"))
         Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) { RateDial(r, 188.dp, r?.label ?: "") }
         if (r == null) Tx(t("r.empty"), Ty.body, p.dim, Modifier.padding(bottom = 10.dp)) else {
@@ -152,12 +139,12 @@ private fun RatingCard(sn: Snap) {
 
 // ── category limits ───────────────────────────────────────────
 @Composable
-private fun Limits(sn: Snap) {
+fun Limits(sn: Snap) {
     val p = pal; val a = sn.a; val c = sn.cur; val cb = sn.s.catBudgets
     val by = remember(a) { a.cats.associate { it.id to it.v } }
     val cats = remember(sn) { sn.s.cats(false).sortedByDescending { max(by[it.id] ?: 0.0, if ((cb[it.id] ?: 0.0) > 0) .01 else 0.0) } }
     val alloc = cb.values.sum()
-    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 16.dp, bottom = 2.dp).reveal("b.sec", 5), Arrangement.SpaceBetween, Alignment.Bottom) {
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 16.dp, bottom = 2.dp), Arrangement.SpaceBetween, Alignment.Bottom) {
         Tx(t("b.cats_t"), Ty.h3); Tx(if (alloc > 0) (if (a.budget > 0) t("b.alloc_of", "a" to money(alloc, c, true), "b" to money(a.budget, c, true)) else t("b.alloc", "a" to money(alloc, c, true))) else t("b.set_limits"), Ty.xs, p.dim, maxLines = 1)
     }
     Grid(2, dims.gap) {
@@ -165,7 +152,7 @@ private fun Limits(sn: Snap) {
             val s = by[k.id] ?: 0.0; val b = cb[k.id] ?: 0.0; val q = if (b > 0) s / b else 0.0
             val anchor = rememberAnchor()
             val state = if (b > 0 && q > 1) p.danger else if (b > 0 && q > .85) p.warn else p.dim
-            Column(Modifier.reveal("b.c$i", 5 + i / 2).anchor(anchor).tap(t("b.cat_b", "c" to k.name)) {
+            Column(Modifier.reveal("b.c$i", i / 2).anchor(anchor).tap(t("b.cat_b", "c" to k.name)) {
                 Nav.open(Page.Limit(k.name, t("x.month", "v" to money(s, c, dec = 0)), b, spendHints(sn, k.id)) { Hub.setBudget(k.id, it) }, anchor.rect, CardR)
             }.card(p).padding(14.dp)) {
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { CatIcon(k, 36.dp); if (b > 0) Tx("${Math.round(q * 100)}%", Ty.sm, state) else Icon("plus", p.dim, 16.dp) }

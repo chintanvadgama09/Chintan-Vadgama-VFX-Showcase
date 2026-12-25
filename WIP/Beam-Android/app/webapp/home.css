@@ -1,0 +1,32 @@
+.hm { min-height: 100%; max-width: 560px; margin: 0 auto; padding: 10px 16px 24px; display: flex; flex-direction: column; gap: 12px; }
+.hm header { display: flex; align-items: center; gap: 10px; padding: 8px 4px 10px; font-size: 21px; letter-spacing: -.02em; }
+.hm h2 { font-size: 19px; }
+.hm-card.watch h2 { margin-bottom: 13px; }
+#paste svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.hm-card { display: block; padding: 18px; border-radius: 24px; background: var(--surface); border: 1px solid var(--border); color: var(--text); text-decoration: none; animation: hmIn .42s var(--out) backwards; }
+.hm-card.share { display: flex; align-items: center; gap: 15px; animation-delay: .06s; transition: background .15s, transform .15s; }
+.hm-card.share:active { background: var(--surface-2); transform: scale(.985); }
+.hm-card.share > span:nth-child(2) { flex: 1; }
+.hm-card small, .hm-row small { display: block; margin-top: 3px; font-size: 13px; color: var(--text-2); }
+.hm-card.share > svg, .hm-row > svg { color: var(--muted); }
+.hm .hint { margin: 11px 2px 0; }
+.hm .hint.bad { color: var(--red); }
+.hm-ph { position: relative; width: 38px; height: 62px; border-radius: 10px; border: 2px solid var(--text-2); flex: none; }
+.hm-ph i { position: absolute; inset: 0; margin: auto; width: 18px; height: 18px; border-radius: 50%; background: var(--red); animation: hmLive 2.2s ease-in-out infinite; }
+#rooms { display: grid; gap: 8px; margin: 0 0 12px; }
+.rm { display: flex; align-items: center; border-radius: 16px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
+.rm a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 12px; color: var(--text); text-decoration: none; }
+.rm a:active { background: var(--surface-3); }
+.rm i { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--c); color: #0b0b0d; display: grid; place-items: center; font: 800 16px/1 var(--font); }
+.rm span { min-width: 0; }
+.rm b { display: block; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rm small { margin: 1px 0 0; }
+.rm button { width: 46px; align-self: stretch; border: 0; background: none; color: var(--muted); display: grid; place-items: center; }
+.hm-type { display: flex; gap: 8px; margin-top: 10px; }
+.hm-type input { flex: 1; min-width: 0; }
+.hm-type .btn { height: auto; }
+.hm-row { display: flex; align-items: center; gap: 12px; padding: 15px 18px; border-radius: 20px; border: 1px dashed var(--border-2); background: none; color: var(--text); text-align: left; animation: hmIn .42s .12s var(--out) backwards; }
+.hm-row span { flex: 1; }
+@keyframes hmIn { from { opacity: 0; transform: translateY(14px); } }
+@keyframes hmLive { 50% { box-shadow: 0 0 0 8px rgba(255, 90, 106, 0); } 0% { box-shadow: 0 0 0 0 rgba(255, 90, 106, .5); } }
+@media (prefers-reduced-motion: reduce) { .hm-card, .hm-row, .hm-ph i { animation: none; } }

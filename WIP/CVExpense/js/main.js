@@ -11,8 +11,10 @@ import { openPalette } from "./palette.js";
 import * as Dashboard from "./views/dashboard.js";
 import * as Ledger from "./views/ledger.js";
 import * as Analytics from "./views/analytics.js";
+import * as Lending from "./views/lending.js";
 import * as Budgets from "./views/budgets.js";
 import * as Settings from "./views/settings.js";
+import { cleanPerson, mergePeople, openLoan } from "./lend.js";
 import { initAppearance, applyAccent } from "./appearance.js";
 
 initAppearance();
@@ -21,11 +23,12 @@ applyStatic();
 const ROUTES = {
   "": { v: Dashboard, i: "overview", get t() { return t("nav.overview"); } },
   ledger: { v: Ledger, i: "ledger", get t() { return t("nav.ledger"); } },
+  lending: { v: Lending, i: "lend", get t() { return t("nav.lending"); } },
   insights: { v: Analytics, i: "insights", get t() { return t("nav.insights"); } },
   budgets: { v: Budgets, i: "budgets", get t() { return t("nav.budgets"); } },
   settings: { v: Settings, i: "settings", get t() { return t("nav.settings"); } },
 };
-const ORDER = ["", "ledger", "insights", "budgets", "settings"];
+const ORDER = ["", "ledger", "lending", "insights", "budgets", "settings"];
 const LS = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
 
 let current = null, currentKey = null, unsub = null, shown = false, offeredImport = false;
@@ -104,6 +107,7 @@ function startSession(store, user) {
   app.state.mode = store.kind;
   unsub = store.subscribe((snap) => {
     app.state.txns = snap.txns;
+    app.state.people = (snap.people || []).map(cleanPerson).filter(Boolean);
     app.state.settings = { ...DEFAULT_SETTINGS, ...snap.settings };
     app.state.status = snap.status;
     if (snap.settings.accent) applyAccent(snap.settings.accent);
@@ -113,7 +117,7 @@ function startSession(store, user) {
     if (langChanged && shown) return app.relang();
     renderChrome();
     if (!shown) { shown = true; showApp(); route(); openPendingAdd(); }
-    else current?.update?.();
+    else { current?.update?.(); dispatchEvent(new Event("cvx:people")); }
     if (store.kind === "cloud" && !offeredImport) offerImport();
   });
 }
@@ -121,10 +125,11 @@ function startSession(store, user) {
 function offerImport() {
   offeredImport = true;
   const local = readLocal();
-  if (!local.txns.length) return;
-  toast(t("toast.found", { n: local.txns.length }), {
+  const n = local.txns.length + local.people.length;
+  if (!n) return;
+  toast(t("toast.found", { n }), {
     action: t("toast.move"), duration: 12000,
-    onAction: async () => { await app.store.bulkAdd(local.txns); clearLocal(); toast(t("toast.moved", { n: local.txns.length })); },
+    onAction: async () => { Settings.fillSettings(local.settings); await app.store.bulkAdd(local.txns); mergePeople(local.people, app.state.people); clearLocal(); toast(t("toast.moved", { n })); },
   });
 }
 
@@ -179,12 +184,12 @@ function doneBoot() { const b = $("#boot"); if (!b) return; b.id = ""; b.classLi
 // Nav markup depends on the language, so it can be rebuilt; the click handler is bound once.
 function buildNav() {
   const link = (k) => `<a href="#/${k}" class="nav-a" data-route="${k}" data-side="right" data-label="${esc(ROUTES[k].t)}" aria-label="${esc(ROUTES[k].t)}">${icon(ROUTES[k].i)}<span>${esc(ROUTES[k].t)}</span><kbd>${ORDER.indexOf(k) + 1}</kbd></a>`;
-  $("#side-nav").innerHTML = `<span class="nav-ind" aria-hidden="true"></span>` + ORDER.slice(0, 4).map(link).join("");
+  $("#side-nav").innerHTML = `<span class="nav-ind" aria-hidden="true"></span>` + ORDER.slice(0, 5).map(link).join("");
   $("#side-foot").innerHTML = link("settings");
   $(".side-search").innerHTML = `${icon("search")}<span>${esc(t("app.search"))}</span><kbd>Ctrl K</kbd>`;
   $(".side-tog").innerHTML = icon("panel");
   $(".tb-search").innerHTML = icon("search");
-  $("#tabbar").innerHTML = ["", "ledger", "+", "insights", "budgets"].map((k) => k === "+"
+  $("#tabbar").innerHTML = ["", "ledger", "+", "lending", "insights"].map((k) => k === "+"
     ? `<button type="button" class="tab-add" data-action="add" aria-label="${esc(t("app.add_entry"))}">${icon("plus")}</button>`
     : `<a href="#/${k}" class="tab" data-route="${k}">${icon(ROUTES[k].i)}<span>${esc(ROUTES[k].t)}</span></a>`).join("");
   $$(".logo-dots").forEach((n) => (n.innerHTML = dots9()));
@@ -195,7 +200,7 @@ function bindActions() {
     const a = e.target.closest("[data-action]");
     if (!a) return;
     const act = a.dataset.action;
-    if (act === "add") app.openTxn(null, { type: a.dataset.type || "expense" });
+    if (act === "add") currentKey === "lending" && !a.dataset.type ? app.openLoan() : app.openTxn(null, { type: a.dataset.type || "expense" });
     if (act === "palette") openPalette();
     if (act === "side") { LS.set("cvx:side", $("#app").classList.contains("slim") ? "open" : "slim"); applySide(); }
     if (act === "theme") { const r = a.getBoundingClientRect(); app.setTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light", [r.left + r.width / 2, r.top + r.height / 2]); }
@@ -283,6 +288,7 @@ window.addEventListener("hashchange", route);
 
 // ── actions exposed to views ──────────────────────────────────
 app.openTxn = (t, preset) => { if (!document.querySelector(".sheet-wrap")) openTxn(t, preset); };
+app.openLoan = (o) => { if (!document.querySelector(".sheet-wrap")) openLoan(o); };
 app.loadSample = async () => {
   const { txns, budget } = sampleData(app.state.settings.currency);
   await app.store.bulkAdd(txns);
@@ -321,7 +327,8 @@ document.addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
   if (k === "n") { e.preventDefault(); app.openTxn(null, { type: "expense" }); }
   else if (k === "i") { e.preventDefault(); app.openTxn(null, { type: "income" }); }
-  else if (/^[1-5]$/.test(k)) app.go(ORDER[+k - 1]);
+  else if (k === "l") { e.preventDefault(); app.openLoan(); }
+  else if (/^[1-6]$/.test(k)) app.go(ORDER[+k - 1]);
 });
 
 // ── service worker (offline + installable PWA) ────────────────

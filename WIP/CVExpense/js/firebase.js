@@ -41,10 +41,12 @@ const clean = ({ id, ...o }) => JSON.parse(JSON.stringify(o));
 export function cloudStore(uid) {
   const col = F.collection(db, "users", uid, "transactions");
   const sref = F.doc(db, "users", uid, "meta", "settings");
-  let txns = [], settings = {}, gotT = false, gotS = false, pending = false, fromCache = true, error = null;
+  const mcol = F.collection(db, "users", uid, "meta");
+  const pref = (id) => F.doc(mcol, "person_" + id);
+  let people = [], txns = [], settings = {}, gotT = false, gotS = false, pending = false, fromCache = true, error = null;
   const subs = new Set();
   const status = () => (error ? "error" : pending ? "pending" : fromCache && !navigator.onLine ? "offline" : !navigator.onLine ? "offline" : "synced");
-  const emit = () => { if (!gotT || !gotS) return; const s = { txns, settings, status: status() }; subs.forEach((f) => f(s)); };
+  const emit = () => { if (!gotT || !gotS) return; const s = { txns, settings, people, status: status() }; subs.forEach((f) => f(s)); };
   const onErr = (e) => { error = e; gotT = gotS = true; fail(e); emit(); };
 
   const u1 = F.onSnapshot(col, { includeMetadataChanges: true }, (s) => {
@@ -52,6 +54,9 @@ export function cloudStore(uid) {
     pending = s.metadata.hasPendingWrites; fromCache = s.metadata.fromCache; gotT = true; emit();
   }, onErr);
   const u2 = F.onSnapshot(sref, (s) => { settings = s.exists() ? s.data() : {}; gotS = true; emit(); }, onErr);
+  // lending lives next to the settings, one document per person; if it can't load, the rest still works
+  const u3 = F.onSnapshot(F.query(mcol, F.where("kind", "==", "person")), (s) => { people = s.docs.map((d) => ({ ...d.data(), id: d.id.replace(/^person_/, "") })); emit(); }, fail);
+  const gone = (e) => { if (e.code !== "not-found") fail(e); }; // changed here, deleted on another device
   window.addEventListener("online", emit);
   window.addEventListener("offline", emit);
 
@@ -72,6 +77,12 @@ export function cloudStore(uid) {
       }
     },
     saveSettings(patch) { F.setDoc(sref, JSON.parse(JSON.stringify(patch)), { merge: true }).catch(fail); },
+    // lending: single-field writes, so two devices can add to the same person at once
+    putPerson(p) { F.setDoc(pref(p.id), clean(p)).catch(fail); },
+    patchPerson(id, patch) { F.updateDoc(pref(id), clean(patch)).catch(gone); },
+    dropPerson(id) { F.deleteDoc(pref(id)).catch(fail); },
+    putLoan(id, lid, e) { F.updateDoc(pref(id), new F.FieldPath("entries", lid), clean(e)).catch(gone); },
+    dropLoan(id, lid) { F.updateDoc(pref(id), new F.FieldPath("entries", lid), F.deleteField()).catch(gone); },
     async clearAll() {
       for (const part of chunks(txns.map((t) => t.id), 400)) {
         const b = F.writeBatch(db);
@@ -79,6 +90,6 @@ export function cloudStore(uid) {
         b.commit().catch(fail);
       }
     },
-    destroy() { u1(); u2(); subs.clear(); window.removeEventListener("online", emit); window.removeEventListener("offline", emit); },
+    destroy() { u1(); u2(); u3(); subs.clear(); window.removeEventListener("online", emit); window.removeEventListener("offline", emit); },
   };
 }

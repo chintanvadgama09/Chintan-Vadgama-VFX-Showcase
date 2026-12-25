@@ -21,6 +21,7 @@ export function mount(el) {
       <button type="button" class="icon-btn edge" data-m="-1" aria-label="${t("l.prev")}">${icon("chevL")}</button>
       <button type="button" class="icon-btn edge" data-m="1" aria-label="${t("l.next")}">${icon("chevR")}</button>
       <h1 data-x="mlabel"></h1>
+      <a class="btn to-bud" href="#/budgets">${icon("budgets")}${t("nav.budgets")}</a>
     </header>
     <section class="grid">
       ${stat(1, t("a.spent"), "out", cu)}

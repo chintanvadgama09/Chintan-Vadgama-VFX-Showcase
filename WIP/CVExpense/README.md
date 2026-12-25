@@ -17,9 +17,11 @@ js/data.js            categories, money/date formatting, stats, insights, sample
 js/ui.js              odometer, trend chips, tooltips, sheets, toasts
 js/charts.js          bar chart, pace line chart, rating dial, sparklines
 js/appearance.js      accent colour, text size, spacing, light/dark
-js/txn-sheet.js       add/edit entry with calculator keypad
+js/txn-sheet.js       add/edit entry
+js/pad.js             the amount with its calculator keypad
+js/lend.js            lending: balances, add/settle/split sheets, person sheet
 js/palette.js         Ctrl/⌘ K command palette
-js/views/*.js         Overview, Ledger, Analytics, Budgets, Settings
+js/views/*.js         Overview, Ledger, Lending, Analytics, Budgets, Settings
 firestore.rules       security rules (each user can only touch their own data)
 firebase.json         Firebase Hosting + rules config
 sw.js, manifest.webmanifest, icon.svg   offline + installable app
@@ -99,16 +101,18 @@ For store listings, also export PNG icons (192 and 512 px) from `icon.svg`.
 
 | | |
 |---|---|
-| `N` / `I` | new expense / income |
+| `N` / `I` / `L` | new expense / income / lending |
 | `Ctrl K` | command palette: actions, navigation, search entries |
 | `/` | search the ledger |
-| `1`–`5` | switch pages |
+| `1`–`6` | switch pages |
 | Keypad | supports maths, e.g. `1200-350` |
 | Phone | swipe a ledger row left to delete; drag a sheet down to close |
 
 Every delete shows an **Undo** toast.
 
 **Language** — English (default), हिन्दी, ગુજરાતી. Switch in Settings → Preferences or from `Ctrl K`; it syncs to your account.
+
+**Lending** — who owes you and whom you owe, with due dates, settle up and split a bill. It never touches your spending, budget or rating. The Android app shows the same people.
 
 **Spend rating (0–5)** — set a monthly budget (and optionally a max limit) on the Budgets page. The rating projects your month-end spend from your recent daily pace (one-off big days are smoothed out):
 up to 60% of budget = 5 · up to the budget slides to 3 · budget → max limit falls to 1 · past the max heads to 0.
@@ -119,5 +123,8 @@ Already over budget caps it at 2.5; already past the max is a flat 0. A tighter 
 ```
 users/{uid}/transactions/{id}  { type: "expense"|"income", amount, category, date: "YYYY-MM-DD",
                                  method, note, createdAt, updatedAt? }
-users/{uid}/meta/settings      { currency, monthlyBudget, maxLimit, lang, accent, catBudgets: {catId: amount}, customCats: [...] }
+users/{uid}/meta/settings      { currency, monthlyBudget, maxLimit, lang, accent, catBudgets: {catId: amount}, customCats: [...],
+                                 recurring: [...] }   // monthly repeats, added by the Android app
+users/{uid}/meta/person_{id}   { kind: "person", name, phone, due, createdAt,
+                                 entries: { id: { dir: "gave"|"got", amount, date, note, createdAt } } }
 ```

@@ -1,11 +1,11 @@
 // Service worker: network-first for the app's own files (always fresh when online,
 // still opens offline), cache-first for versioned CDN assets (fonts, Firebase SDK).
-const CACHE = "cvx-v5";
+const CACHE = "cvx-v6";
 const SHELL = [
   "./", "./index.html", "./css/app.css", "./manifest.webmanifest", "./icon.svg", "./icons/icon-192.png", "./icons/icon-512.png",
   "./js/main.js", "./js/ctx.js", "./js/config.js", "./js/data.js", "./js/icons.js", "./js/ui.js", "./js/charts.js",
-  "./js/store.js", "./js/firebase.js", "./js/txn-sheet.js", "./js/palette.js", "./js/appearance.js", "./js/i18n.js",
-  "./js/views/dashboard.js", "./js/views/ledger.js", "./js/views/analytics.js", "./js/views/budgets.js", "./js/views/settings.js",
+  "./js/store.js", "./js/firebase.js", "./js/txn-sheet.js", "./js/pad.js", "./js/lend.js", "./js/palette.js", "./js/appearance.js", "./js/i18n.js",
+  "./js/views/dashboard.js", "./js/views/ledger.js", "./js/views/lending.js", "./js/views/analytics.js", "./js/views/budgets.js", "./js/views/settings.js",
 ];
 
 self.addEventListener("install", (e) => {

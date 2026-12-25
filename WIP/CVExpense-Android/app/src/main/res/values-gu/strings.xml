@@ -2,5 +2,9 @@
 <resources>
     <string name="sc_expense">ખર્ચ ઉમેરો</string>
     <string name="sc_income">આવક ઉમેરો</string>
-    <string name="sc_ledger">વ્યવહારો</string>
+    <string name="sc_ledger">એન્ટ્રી</string>
+    <string name="sc_lend">ઉધાર ઉમેરો</string>
+    <string name="widget_name">આ મહિને</string>
+    <string name="widget_about">આ મહિને કેટલું બાકી છે, અને એન્ટ્રી ઉમેરવાનું બટન</string>
+    <string name="widget_left">આ મહિને બાકી</string>
 </resources>

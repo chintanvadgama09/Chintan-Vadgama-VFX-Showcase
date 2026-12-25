@@ -1,6 +1,8 @@
 /* ==========================================================================
    Beam · peer-to-peer screen sharing (host on PC, viewer on phone)
-   Signaling: PeerJS (free public server by default). Media: WebRTC P2P.
+   Signaling: PeerJS (free public server by default). Media: WebRTC P2P,
+   one link per viewer (link.js). Voice: voice.js. Drawing, polls, countdown and
+   ambient light: party.js. Snapshots and clips: clips.js.
    ========================================================================== */
 'use strict';
 (function () {
@@ -13,7 +15,11 @@
   // ?lab → solo test player (hidden test mode, nothing is sent anywhere)
   const LAB = params.has('lab');
   const MODE = room || LAB ? 'viewer' : 'host';
-  const SOC = window.BeamSocial;
+  const SOC = window.BeamSocial, LINK = window.BeamLink, VOICE = window.BeamVoice, PARTY = window.BeamParty, CLIPS = window.BeamClips;
+  const VERSION = 2; // both sides must speak the same link protocol
+  // Set by the Beam apps for Windows and Android before this file loads. Null on the website.
+  const NATIVE = window.BeamNative || null;
+  const tell = (ev, d) => { if (NATIVE && NATIVE.on) { try { NATIVE.on(ev, d); } catch (e) { console.warn('[beam] app', e); } } };
   const NET_ERRORS = ['network', 'server-error', 'socket-error', 'socket-closed'];
 
   const DEFAULT_ICE = [
@@ -37,7 +43,7 @@
   const PROFILE_KEYS = ['resolution', 'fps', 'videoBitrate', 'codec', 'degradation', 'audioBitrate'];
 
   const DEFAULTS = Object.assign({
-    profile: 'high', contentHint: 'motion', audio: true, stereo: true, mic: false,
+    profile: 'high', contentHint: 'motion', audio: true, stereo: true, duck: true, countIn: true, ambient: true, clips: false,
     hostName: '', turnApi: '', turnUrl: '', turnUser: '', turnPass: '', forceRelay: false, signal: ''
   }, pick(PROFILES[1], PROFILE_KEYS));
 
@@ -55,11 +61,18 @@
     return Array.from(b, x => a[x % a.length]).join('');
   }
 
-  function toast(msg, kind = '', ms = 3200) {
+  function toast(msg, kind = '', ms = 3200, action) {
     const box = $('#toasts');
     const t = document.createElement('div');
     t.className = 'toast ' + kind;
     t.textContent = msg;
+    if (action) {
+      const b = document.createElement('button');
+      b.className = 'btn btn-primary btn-sm';
+      b.textContent = action.label;
+      b.addEventListener('click', () => { t.remove(); action.fn(); });
+      t.appendChild(b);
+    }
     box.appendChild(t);
     while (box.children.length > 3) box.firstChild.remove();
     setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 260); }, ms);
@@ -116,8 +129,8 @@
   }
 
   // ------------------------------------------------------------- SDP tuning
-  function sdpSection(L, kind) {
-    const s = L.findIndex(l => l.startsWith('m=' + kind));
+  function sdpSection(L, kind, nth = 0) {
+    const s = L.findIndex(l => l.startsWith('m=' + kind) && nth-- === 0);
     if (s < 0) return null;
     let e = L.findIndex((l, i) => i > s && l.startsWith('m='));
     if (e < 0) e = L.length;
@@ -168,10 +181,11 @@
     return L.join('\r\n');
   }
 
-  // Full-band Opus: high bitrate ceiling (real cap set via setParameters), stereo, FEC.
-  function tuneOpus(sdp, stereo) {
+  // The link always carries audio in this order
+  const MOVIE = 0, TALK = 1;
+  function tuneOpus(sdp, nth, edit, ptime) {
     const L = sdp.split('\r\n');
-    const sec = sdpSection(L, 'audio');
+    const sec = sdpSection(L, 'audio', nth);
     if (!sec) return sdp;
     const [s, e] = sec;
     let pt = null, rtpIdx = -1;
@@ -183,22 +197,27 @@
     const prefix = 'a=fmtp:' + pt + ' ';
     let fIdx = -1;
     for (let i = s + 1; i < e; i++) if (L[i].startsWith(prefix)) { fIdx = i; break; }
-    const kv = [];
-    if (fIdx >= 0) {
-      L[fIdx].slice(prefix.length).split(';').forEach(p => {
-        const [k, v] = p.split('=');
-        if (k && k.trim()) kv.push([k.trim(), v === undefined ? null : v.trim()]);
-      });
-    }
-    const set = (k, v) => { const i = kv.findIndex(x => x[0] === k); if (i >= 0) kv[i][1] = v; else kv.push([k, v]); };
-    const del = k => { const i = kv.findIndex(x => x[0] === k); if (i >= 0) kv.splice(i, 1); };
-    set('useinbandfec', '1');
-    set('maxaveragebitrate', '510000');
-    if (stereo) { set('stereo', '1'); set('sprop-stereo', '1'); } else { del('stereo'); del('sprop-stereo'); }
-    const line = prefix + kv.map(([k, v]) => (v === null ? k : k + '=' + v)).join(';');
+    const kv = new Map();
+    if (fIdx >= 0) L[fIdx].slice(prefix.length).split(';').forEach(p => { const [k, v] = p.split('='); if (k && k.trim()) kv.set(k.trim(), v === undefined ? null : v.trim()); });
+    edit(kv);
+    const line = prefix + Array.from(kv, ([k, v]) => (v === null ? k : k + '=' + v)).join(';');
     if (fIdx >= 0) L[fIdx] = line; else L.splice(rtpIdx + 1, 0, line);
+    if (ptime) {
+      const at = L.findIndex((l, i) => i > s && i < e && l.startsWith('a=ptime:'));
+      if (at >= 0) L[at] = 'a=ptime:' + ptime; else L.splice(rtpIdx + 1, 0, 'a=ptime:' + ptime);
+    }
     return L.join('\r\n');
   }
+  // Movie sound: full-band, high ceiling (the real cap is set via setParameters), stereo, error correction
+  const movieOpus = stereo => kv => {
+    kv.set('useinbandfec', '1'); kv.set('maxaveragebitrate', '510000');
+    if (stereo) { kv.set('stereo', '1'); kv.set('sprop-stereo', '1'); } else { kv.delete('stereo'); kv.delete('sprop-stereo'); }
+  };
+  // Voices: mono, near-silent on the wire when nobody talks, and half-size packets for less delay
+  const voiceOpus = kv => {
+    kv.set('useinbandfec', '1'); kv.set('usedtx', '1'); kv.set('minptime', '10'); kv.set('maxaveragebitrate', '64000');
+    kv.delete('stereo'); kv.delete('sprop-stereo');
+  };
 
   // Start the encoder near the target instead of ramping up from ~300 kbps.
   function startBitrate(sdp, kbps) {
@@ -230,7 +249,8 @@
   function mungeSdp(sdp, o) {
     try {
       let s = preferCodec(sdp, o.codec);
-      s = tuneOpus(s, o.stereo !== false);
+      s = tuneOpus(s, MOVIE, movieOpus(o.stereo !== false));
+      s = tuneOpus(s, TALK, voiceOpus, 10);
       s = startBitrate(s, o.sb);
       return s;
     } catch (err) {
@@ -240,7 +260,14 @@
   }
 
   // ------------------------------------------------------------------ stats
-  async function readStats(pc, dir, prev) {
+  // Average of a running total over the last interval, in ms per item
+  function perItem(o, prev, key, total, count) {
+    o[key + 'T'] = total; o[key + 'N'] = count;
+    if (total == null || count == null || !prev || prev[key + 'N'] == null) return null;
+    const n = count - prev[key + 'N'];
+    return n > 0 ? Math.max(0, (total - prev[key + 'T']) / n * 1000) : null;
+  }
+  async function readStats(pc, dir, prev, mids) {
     const r = await pc.getStats();
     const rtpType = dir === 'out' ? 'outbound-rtp' : 'inbound-rtp';
     let v = null, a = null, pair = null, transport = null;
@@ -248,7 +275,7 @@
       if (s.type === rtpType) {
         const kind = s.kind || s.mediaType;
         if (kind === 'video') { if (!v || (s.bytesSent || s.bytesReceived || 0) > (v.bytesSent || v.bytesReceived || 0)) v = s; }
-        else if (kind === 'audio') a = s;
+        else if (kind === 'audio' && (!mids || s.mid == null || s.mid === mids.audio)) a = s;
       } else if (s.type === 'transport' && s.selectedCandidatePairId) transport = s;
       else if (s.type === 'candidate-pair' && (s.selected || (s.nominated && s.state === 'succeeded'))) {
         if (!pair || (s.bytesReceived + s.bytesSent) > (pair.bytesReceived + pair.bytesSent)) pair = s;
@@ -267,19 +294,31 @@
       const c = v.codecId && r.get(v.codecId);
       o.codec = c && c.mimeType ? c.mimeType.split('/')[1] : null;
       o.qlr = v.qualityLimitationReason;
+      if (dir === 'out') {
+        const enc = perItem(o, prev, 'enc', v.totalEncodeTime, v.framesEncoded), pace = perItem(o, prev, 'pace', v.totalPacketSendDelay, v.packetsSent);
+        o.sendMs = enc == null ? (prev ? prev.sendMs : null) : enc + (pace || 0);
+      }
       if (dir === 'in') {
         o.lost = v.packetsLost || 0; o.recv = v.packetsReceived || 0;
         const dl = prev && prev.lost != null ? o.lost - prev.lost : 0;
         const dr = prev && prev.recv != null ? o.recv - prev.recv : 0;
         o.loss = dl + dr > 0 ? Math.max(0, dl) / (dl + dr) * 100 : 0;
         o.jitter = v.jitter != null ? Math.round(v.jitter * 1000) : null;
-        o.dropped = v.framesDropped || 0;
+        o.nackN = v.nackCount || 0;
+        o.nacks = prev && prev.nackN != null ? Math.max(0, o.nackN - prev.nackN) : 0;
+        o.freezeN = v.freezeCount || 0;
+        o.freezes = prev && prev.freezeN != null ? Math.max(0, o.freezeN - prev.freezeN) : 0;
+        // From the first packet of a frame to a decoded picture: waiting, repairs and decoding
+        const all = perItem(o, prev, 'proc', v.totalProcessingDelay, v.framesDecoded);
+        const jb = perItem(o, prev, 'jb', v.jitterBufferDelay, v.jitterBufferEmittedCount), dec = perItem(o, prev, 'dec', v.totalDecodeTime, v.framesDecoded);
+        o.playMs = all != null ? all : jb != null ? jb + (dec || 0) : null;
       }
     }
     if (a) {
       const bytes = dir === 'out' ? a.bytesSent : a.bytesReceived;
       o.aBytes = bytes;
       o.akbps = prev && prev.aBytes != null && dt > 0 ? Math.max(0, (bytes - prev.aBytes) * 8 / dt) : null;
+      if (dir === 'in') o.soundMs = perItem(o, prev, 'ajb', a.jitterBufferDelay, a.jitterBufferEmittedCount);
     }
     if (pair) {
       o.rtt = pair.currentRoundTripTime != null ? Math.round(pair.currentRoundTripTime * 1000) : null;
@@ -297,6 +336,35 @@
     return i === 'completed' ? 'connected' : i === 'checking' ? 'connecting' : i;
   }
 
+  // ---------------------------------------------------- snapshots and clips
+  async function snap(video, ink, shelf, stage) {
+    const blob = await CLIPS.snapshot(video, ink && ink.stamp);
+    if (!blob) { toast('Nothing on screen yet', '', 1600); return; }
+    CLIPS.flash(stage);
+    shelf.show(blob, 'jpg');
+  }
+  // First tap starts keeping the last 30 seconds, every tap after that saves them
+  function clipButton(btn, clips, shelf, stage, onStart) {
+    if (!clips.supported) { btn.remove(); return; }
+    setInterval(() => { btn.style.setProperty('--f', clips.on ? (clips.seconds / 30).toFixed(2) : 0); btn.classList.toggle('armed', clips.on); }, 500);
+    btn.addEventListener('click', async e => {
+      e.stopPropagation();
+      if (!clips.on) {
+        clips.set(true); onStart();
+        toast('Clips are on. Tap again any time to save the last 30 seconds. Voices aren\'t recorded.', 'ok', 4600);
+        return;
+      }
+      if (clips.seconds < 2) { toast('Give it a couple of seconds first', '', 1600); return; }
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try {
+        const blob = await clips.save();
+        if (blob) { CLIPS.flash(stage); shelf.show(blob, /mp4/.test(blob.type) ? 'mp4' : 'webm'); if (clips.short) toast('The picture changed size a moment ago, so this clip is shorter', '', 3600); } else toast('That clip didn\'t work. Try again in a moment.', 'warn');
+      } catch (err) { console.warn('[beam] clip', err); toast('That clip didn\'t work. Try again in a moment.', 'warn'); }
+      btn.disabled = false;
+    });
+  }
+
   // ==========================================================================
   //  HOST (PC)
   // ==========================================================================
@@ -305,7 +373,6 @@
     document.body.classList.add('mode-host');
 
     const S = Object.assign({}, DEFAULTS, store.get('beam.settings', {}));
-    S.mic = false; // never auto-start the mic without a click
     if (params.get('srv')) S.signal = params.get('srv');
     const save = () => store.set('beam.settings', S);
 
@@ -316,9 +383,9 @@
       peer: null, retryTimer: null, retryN: 0, idRetries: 0, everOpen: false,
       viewers: new Map(), seq: 0,
       display: null, video: null, sysAudio: null,
-      ctx: null, dest: null, mixTrack: null, sysGain: null, micGain: null, sysSrc: null, mic: null, micSrc: null,
+      ctx: null, dest: null, mixTrack: null, sysGain: null, sysSrc: null, talking: false,
       paused: false, previewOn: true, lastScale: 1, turnIce: [], statsTimer: null, recallTimer: null, titleTimer: null,
-      chat: [], pip: null, leaving: new Map()
+      chat: [], pip: null, leaving: new Map(), poll: null, ready: null
     };
     const wire = SOC.Wire();
 
@@ -329,11 +396,12 @@
       togglePrev: $('#togglePreviewBtn'), link: $('#shareLink'), copy: $('#copyBtn'), wa: $('#waBtn'),
       share: $('#nativeShareBtn'), qrBtn: $('#qrBtn'), qr: $('#qrBox'), newLink: $('#newLinkBtn'),
       profiles: $('#profiles'), customTag: $('#customTag'), list: $('#viewerList'), empty2: $('#viewerEmpty'),
-      count: $('#viewerCount'), reneg: $('#renegHint'), reactLayer: $('#hostReactions')
+      count: $('#viewerCount'), reactLayer: $('#hostReactions'), stage: $('#previewWrap'), mic: $('#hostMic'),
+      draw: $('#hostDraw'), snap: $('#hostSnap'), clip: $('#hostClip'), theatre: $('#hostTheatre')
     };
 
     // ---------- capability checks
-    const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+    const canShare = !!(NATIVE && NATIVE.capture) || !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
     if (!canShare) {
       el.empty.querySelector('h2').textContent = 'Open Beam on your computer';
       el.empty.querySelector('p').textContent = 'Screen sharing needs a desktop browser (Chrome, Edge or Firefox). To watch, open the invite link instead.';
@@ -416,8 +484,10 @@
           updateGains();
           if (v && st.display && !st.sysAudio) toast('This source has no audio. Click “Change source” and tick “Share audio”.', 'warn', 6000);
           break;
-        case 'mic': setMic(v); break;
-        case 'hostName': renderLink(); broadcast({ type: 'hello', name: S.hostName, live: !!st.video, paused: st.paused }); break;
+        case 'duck': updateGains(); break;
+        case 'ambient': ambient.set(v); break;
+        case 'clips': clips.set(v); break;
+        case 'hostName': renderLink(); broadcast(hello()); sendPeople(); break;
       }
       if (k === 'signal') renderLink();
       if (NET_KEYS.includes(k)) $('#applyNetBtn').classList.add('btn-primary');
@@ -450,12 +520,12 @@
 
     // ---------- ICE / TURN
     function validIce(urls) { return urls.filter(u => /^(stun|turns?):/i.test(u)); }
-    function iceServers() {
+    function iceServers(quiet) {
       const list = DEFAULT_ICE.slice();
       const urls = validIce((S.turnUrl || '').split(',').map(s => s.trim()).filter(Boolean));
       if (urls.length) {
         const needsCreds = urls.some(u => /^turns?:/i.test(u));
-        if (needsCreds && !(S.turnUser && S.turnPass)) toast('TURN needs a username and password, so it was skipped.', 'warn', 5000);
+        if (needsCreds && !(S.turnUser && S.turnPass)) { if (!quiet) toast('TURN needs a username and password, so it was skipped.', 'warn', 5000); }
         else list.push(needsCreds ? { urls, username: S.turnUser, credential: S.turnPass } : { urls });
       }
       return list.concat(st.turnIce);
@@ -477,6 +547,53 @@
       }
     }
 
+    const isTurn = s => [].concat(s.urls).some(u => /^turns?:/i.test(u));
+    const hasRelay = () => iceServers(true).some(isTurn);
+    const relayEl = $('#relayState');
+    function relayState(kind, text) { relayEl.className = 'relay-state ' + kind; relayEl.querySelector('span').textContent = text; $('#relayTest').hidden = !hasRelay(); }
+    // Really reserves an address on the relay, so "working" means it works
+    function testRelay() {
+      const servers = iceServers(true).filter(isTurn);
+      if (!servers.length) { relayState('', 'No relay set up'); return Promise.resolve(false); }
+      relayState('warn', 'Testing the relay…');
+      const t0 = performance.now();
+      return new Promise(res => {
+        const pc = new RTCPeerConnection({ iceServers: servers, iceTransportPolicy: 'relay' });
+        const done = ok => {
+          clearTimeout(t); pc.onicecandidate = null; pc.close();
+          relayState(ok ? 'ok' : 'bad', ok ? `Relay working · answered in ${Math.round(performance.now() - t0)} ms` : 'Relay didn\'t answer. Check the details, and turn off any VPN.');
+          res(ok);
+        };
+        const t = setTimeout(() => done(false), 9000);
+        pc.onicecandidate = e => { if (e.candidate && / typ relay /.test(e.candidate.candidate)) done(true); };
+        pc.createDataChannel('t');
+        pc.createOffer().then(o => pc.setLocalDescription(o)).catch(() => done(false));
+      });
+    }
+    // Private setup link: …/#turn=<base64>. Everything after # stays in the browser, and it's
+    // wiped from the address bar straight away. The login is kept in this browser only.
+    function importTurn() {
+      const m = /[#&]turn=([A-Za-z0-9_-]{8,4000})/.exec(location.hash);
+      if (!m) return false;
+      history.replaceState(null, '', location.pathname + location.search);
+      let d = null;
+      try { d = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))); } catch (e) { /* handled below */ }
+      const urls = d && typeof d.u === 'string' ? validIce(d.u.split(',').map(x => x.trim())) : [];
+      if (!urls.length || !d.n || !d.p) { toast('That relay setup link is incomplete. Create it again.', 'bad', 6000); return false; }
+      const next = { turnUrl: urls.join(', '), turnUser: String(d.n), turnPass: String(d.p) };
+      if (S.turnUrl && S.turnUser && (S.turnUrl !== next.turnUrl || S.turnUser !== next.turnUser) &&
+        !confirm('Replace the relay saved in this browser?\n\nOnly continue if you made this link yourself.')) return false;
+      Object.assign(S, next);
+      save(); syncControls();
+      $('details.adv').open = true;
+      return true;
+    }
+    function relaySaved() {
+      testRelay().then(ok => toast(ok ? '🛰️ Relay saved and working' : 'Relay saved, but it didn\'t answer the test', ok ? 'ok' : 'warn', 5000));
+    }
+    $('#relayTest').addEventListener('click', testRelay);
+    window.addEventListener('hashchange', () => { if (importTurn()) { relaySaved(); restartNet(); } });
+
     // ---------- signaling peer
     function setSignal(kind, text) { setPill(el.pill, kind, text); }
 
@@ -486,7 +603,7 @@
       setSignal('warn', 'Connecting…');
       let p;
       try {
-        p = new Peer(ROOM_PREFIX + roomId, peerOpts(S.signal, iceServers(), S.forceRelay));
+        p = new Peer(ROOM_PREFIX + roomId, peerOpts(S.signal, iceServers(true), S.forceRelay));
       } catch (e) {
         setSignal('bad', 'Setup error');
         toast('Could not start: ' + e.message, 'bad', 6000);
@@ -553,6 +670,8 @@
     function send(v, msg) { if (v.conn && v.conn.open) wire.send(v.conn, msg); }
     function broadcast(msg, except) { st.viewers.forEach(v => { if (v !== except) send(v, msg); }); }
     function hostName() { return S.hostName || 'Host'; }
+    const media = v => v.screen || v.link; // the link that carries the picture
+    function hello() { return { type: 'hello', v: VERSION, name: S.hostName || '', live: !!st.video, paused: st.paused }; }
 
     // A viewer reached us through signaling but the P2P link never opened:
     // almost always NAT / CGNAT / firewall, fixable only with a TURN relay.
@@ -560,7 +679,7 @@
       const now = Date.now();
       if (now - (st.lastStallWarn || 0) < 60000) return;
       st.lastStallWarn = now;
-      const hasTurn = st.turnIce.length > 0 || !!(S.turnUrl && S.turnUser && S.turnPass);
+      const hasTurn = hasRelay();
       toast(hasTurn
         ? '⚠ A viewer found your link but could not connect, even with your TURN relay. Double-check the TURN details.'
         : '⚠ A viewer found your link, but your networks block a direct connection. Add a free TURN relay under “Connection & advanced”.', 'bad', 12000);
@@ -569,8 +688,16 @@
       flashTitle('⚠️');
     }
 
+    const tries = new Map();
     function onConn(conn) {
-      const stall = setTimeout(() => { if (!conn.open) warnStalled(); }, 12000);
+      // Only someone's latest attempt counts: an abandoned one never opens, even when they got in a moment later
+      const from = (conn.metadata && conn.metadata.cid) || conn.peer;
+      tries.set(from, conn);
+      const stall = setTimeout(() => {
+        const late = tries.get(from) !== conn;
+        if (!late) tries.delete(from);
+        if (!conn.open && !late && ![...st.viewers.values()].some(x => x.cid === from && x.conn.open)) warnStalled();
+      }, 12000);
       conn.on('close', () => clearTimeout(stall));
       conn.on('open', () => {
         clearTimeout(stall);
@@ -585,14 +712,14 @@
           if (stale) dropViewer(stale, false);
           v = {
             id: conn.peer, cid, n: stale ? stale.n : ++st.seq, device: String(md.device || '').slice(0, 16), name: SOC.cleanName(md.name),
-            conn, call: null, out: null, theirs: null, rxBucket: [], chatBucket: []
+            conn, v2: (md.v | 0) >= VERSION, link: null, screen: null, out: null, theirs: null, mic: false, blocked: false, fixes: 0, rxBucket: [], chatBucket: [], inkBucket: []
           };
           st.viewers.set(conn.peer, v);
           const pendingLeave = st.leaving.get(cid);
           if (pendingLeave) { clearTimeout(pendingLeave); st.leaving.delete(cid); }
           fresh = !stale && !pendingLeave;
         }
-        send(v, { type: 'hello', name: S.hostName || '', live: !!st.video, paused: st.paused });
+        send(v, hello());
         const defs = SOC.Reactions.customs();
         if (defs.length) send(v, { type: 'rdefs', list: defs });
         if (st.chat.length) send(v, { type: 'history', list: st.chat.slice(-60) });
@@ -600,6 +727,7 @@
           toast(`👋 ${label(v)} joined`, 'ok');
           flashTitle('👋');
           sysMsg(`${vname(v)} joined`);
+          tell('join', { name: vname(v) });
         }
         sendRoom();
         renderViewers();
@@ -623,13 +751,28 @@
         case 'join':
           // Repeat the live state: after a quick reload the first hello can get lost
           send(v, { type: 'state', live: !!st.video, paused: st.paused });
-          if (st.video && !callAlive(v.call)) callViewer(v);
+          if (!d.has || !linkAlive(v)) openLink(v);
+          if (st.poll) send(v, { type: 'poll', p: st.poll.view() });
+          if (st.ready) sendReady();
           break;
-        case 'rejoin': if (st.video) callViewer(v); break;
+        case 'rejoin': openLink(v); break;
+        case 'rtc': { const l = d.x ? v.screen : v.link; if (l) l.onMsg(d); break; }
+        case 'mic': if (v.mic !== !!d.on) { v.mic = !!d.on; sendPeople(); } break;
+        case 'ink': inkFrom(v, d); break;
+        case 'vote': if (st.poll && d.id === st.poll.id && st.poll.vote(v.cid, d.i)) sendPoll(); break;
+        case 'ready': if (st.ready && d.id === st.ready.id && st.ready.mark(v.cid)) sendReady(); break;
+        case 'ask':
+          if (!rateOk(v.askBucket || (v.askBucket = []), 1, 8000)) break;
+          sysMsg(`✋ ${vname(v)} asked to pause`);
+          tell('ask', { name: vname(v) });
+          flashTitle('✋');
+          toast(`✋ ${vname(v)} asked to pause`, 'warn', 9000, st.video && !st.paused ? { label: 'Pause', fn: () => { if (!st.paused) togglePause(); } } : null);
+          break;
         case 'react': {
           const def = SOC.Reactions.get(d.e);
           if (!def || !rateOk(v.rxBucket, 10, 1000)) break;
           showRx(def, { name: vname(v) });
+          tell('react', { def, name: vname(v) });
           flashTitle(def.e || '✨');
           broadcast({ type: 'react', e: def.id, name: vname(v), from: v.cid }, v);
           break;
@@ -646,6 +789,7 @@
         }
         case 'typing':
           chat.setTyping(vname(v));
+          tell('typing', { name: vname(v) });
           broadcast({ type: 'typing', name: vname(v), from: v.cid }, v);
           break;
         case 'name': {
@@ -654,6 +798,7 @@
           const old = vname(v);
           v.name = n;
           if (v.el) v.el.querySelector('.viewer-name').textContent = label(v);
+          sendPeople();
           sysMsg(`${old} is now ${n}`);
           break;
         }
@@ -672,14 +817,15 @@
     function dropViewer(v, announce) {
       if (!st.viewers.has(v.id)) return;
       st.viewers.delete(v.id);
-      if (v.call) { try { v.call.close(); } catch (e) { /* noop */ } v.call = null; }
+      closeLink(v);
+      hub.remove(v.id);
       if (v.conn) { try { v.conn.close(); } catch (e) { /* noop */ } }
       if (v.el) v.el.remove();
       if (announce) {
         // Wait a moment: a reload or network blip brings the same phone straight back
         const who = label(v), nm = vname(v);
         clearTimeout(st.leaving.get(v.cid));
-        st.leaving.set(v.cid, setTimeout(() => { st.leaving.delete(v.cid); toast(`${who} left`); sysMsg(`${nm} left`); }, 8000));
+        st.leaving.set(v.cid, setTimeout(() => { st.leaving.delete(v.cid); toast(`${who} left`); sysMsg(`${nm} left`); tell('leave', { name: nm }); }, 8000));
       }
       sendRoom();
       renderViewers();
@@ -691,6 +837,7 @@
       fx.play(def, opt);
     }
     function pushChat(m) {
+      tell('chat', m);
       st.chat.push(m);
       if (st.chat.length > 120) st.chat.splice(0, st.chat.length - 120);
     }
@@ -704,20 +851,23 @@
       const n = st.viewers.size;
       broadcast({ type: 'room', n });
       $('#chatSub').textContent = n ? `· ${n} watching` : '';
+      sendPeople();
     }
     const chat = SOC.ChatView($('#hostChat'), {
       placeholder: 'Message everyone…',
       empty: 'Chat with your viewers here. They can chat and react from their phones.',
-      onSend(text) {
-        const m = { id: SOC.rid(), name: hostName(), host: true, from: 'host', text, ts: Date.now() };
-        pushChat(m);
-        chat.add(m, true);
-        broadcast({ type: 'chat', m });
-      },
+      onSend: say,
       onTyping() { broadcast({ type: 'typing', name: hostName(), from: 'host' }); }
     });
+    function say(text) {
+      const m = { id: SOC.rid(), name: hostName(), host: true, from: 'host', text, ts: Date.now() };
+      pushChat(m);
+      chat.add(m, true);
+      broadcast({ type: 'chat', m });
+    }
     function react(def, btn) {
       showRx(def, { from: btn, self: true });
+      tell('react', { def, name: '', self: true });
       broadcast({ type: 'react', e: def.id, name: hostName(), from: 'host' });
     }
     const creator = SOC.Creator({
@@ -741,6 +891,155 @@
     moreBtn.addEventListener('click', e => { e.stopPropagation(); picker.toggle(moreBtn); });
     chat.slot.appendChild(moreBtn);
 
+    // ---------- voice chat
+    const hub = VOICE.Hub({
+      onLevels: l => { faces.levels(l); tell('levels', l); st.viewers.forEach(v => { if (v.link) v.link.fast({ t: 'lv', l }); }); },
+      onTalking: b => { st.talking = b; updateGains(); },
+      onMic: () => { syncMic(); sendPeople(); },
+      onMicLevel: (clean, raw) => voicePanel.level(clean, raw),
+      say: toast
+    });
+    // You can silence anyone for the whole room: tap their face
+    const faces = VOICE.Faces($('#hostFaces'), {
+      me: 'host',
+      onTap(p) {
+        const v = [...st.viewers.values()].find(x => x.cid === p.id);
+        if (!v) return;
+        v.blocked = !v.blocked;
+        hub.block(v.id, v.blocked);
+        send(v, { type: 'vforce', on: v.blocked });
+        toast(v.blocked ? `${vname(v)} is muted for everyone` : `${vname(v)} can talk again`, '', 2200);
+        sendPeople();
+      }
+    });
+    const voicePanel = VOICE.Panel($('#hostVoice'), {
+      mic: hub.mic, keys: !(NATIVE && NATIVE.kind === 'android'), say: toast,
+      rows: [{ title: 'Lower the movie when people talk', sub: 'Brings the sound back a moment later', get: () => S.duck, set: v => onSetting('duck', v) }],
+      sliders: [{ title: 'Voices volume (only for you)', get: () => hub.volume, set: v => { hub.volume = v; } }]
+    });
+    const micBtns = [el.mic, $('#hostMic2')];
+    micBtns.forEach(b => VOICE.talkButton(b, hub.mic));
+    VOICE.talkKeys(hub.mic, () => true);
+    function syncMic() {
+      const m = hub.mic;
+      micBtns.forEach(b => {
+        b.classList.toggle('live', m.on);
+        b.classList.toggle('starting', m.starting);
+        b.querySelector('svg').innerHTML = m.on ? VOICE.MIC_ON : VOICE.MIC_OFF;
+        b.querySelector('span').textContent = m.starting ? 'Starting…' : m.on ? 'Mic on' : 'Mic off';
+        b.setAttribute('aria-pressed', String(m.on));
+      });
+      voicePanel.sync();
+      tellState();
+    }
+    function tellState() {
+      tell('state', { live: !!st.video, paused: st.paused, viewers: st.viewers.size, mic: hub.mic.on, starting: hub.mic.starting, name: hostName(), shared: st.shared || null });
+    }
+    function people() {
+      const l = [{ id: 'host', n: hostName(), host: true, mic: hub.mic.on, blk: false }];
+      st.viewers.forEach(v => l.push({ id: v.cid, n: vname(v), host: false, mic: v.mic, blk: v.blocked }));
+      return l;
+    }
+    function sendPeople() {
+      const list = people();
+      faces.render(list);
+      tell('people', list);
+      tellState();
+      broadcast({ type: 'people', list });
+      if (st.ready) sendReady();
+    }
+
+    // ---------- drawing on the picture
+    const ink = PARTY.Ink({
+      stage: el.stage, video: el.preview,
+      send: d => shareInk(Object.assign(d, { from: 'host', n: hostName() })),
+      onToggle: on => { el.draw.classList.toggle('active', on); if (on && !st.previewOn) el.togglePrev.click(); }
+    });
+    // Laser dots may get lost on the way, drawn lines may not
+    function shareInk(d, except) {
+      st.viewers.forEach(v => { if (v !== except && !(d.k === 'l' && !d.e && v.link && v.link.fast(Object.assign({ t: 'ink' }, d)))) send(v, d); });
+    }
+    function inkFrom(v, raw) {
+      const d = PARTY.cleanInk(raw);
+      if (!d || !st.video || !rateOk(v.inkBucket, 60, 1000)) return;
+      d.from = v.cid; d.n = vname(v);
+      ink.remote(d, d.n);
+      tell('ink', d);
+      shareInk(d, v);
+    }
+
+    // ---------- countdown, polls, ready checks
+    function party() { const d = SOC.Reactions.get('🎉'); if (d) fx.play(d, { self: true }); }
+    const cards = PARTY.Cards($('#hostCards'), {
+      me: () => 'host', party,
+      onVote: (id, i) => { if (st.poll && st.poll.id === id && st.poll.vote('host', i)) sendPoll(); },
+      onReady() {},
+      onEnd: id => { if (st.poll && st.poll.id === id) endPoll(); else if (st.ready && st.ready.id === id) endReady(); }
+    });
+    function countIn() {
+      broadcast({ type: 'count', n: 3 });
+      tell('count', 3);
+      PARTY.countdown(el.stage, 3);
+    }
+    let pollT = null;
+    function sendPoll() { // votes can arrive in a rush: at most ~7 updates a second
+      if (pollT) return;
+      pollT = setTimeout(() => { pollT = null; if (st.poll) { const p = st.poll.view(); cards.poll(p); tell('poll', p); broadcast({ type: 'poll', p }); } }, 140);
+    }
+    function endPoll() {
+      const p = st.poll;
+      if (!p) return;
+      clearTimeout(p.timer);
+      p.open = false; st.poll = null;
+      const view = p.view();
+      cards.poll(view); tell('poll', view); broadcast({ type: 'poll', p: view });
+      sysMsg('📊 ' + p.result());
+    }
+    function startPoll(q, answers, secs) {
+      if (st.poll) endPoll();
+      const p = st.poll = PARTY.Poll(q, answers, secs);
+      if (secs) p.timer = setTimeout(() => { if (st.poll === p) endPoll(); }, secs * 1000);
+      sendPoll();
+    }
+    function sendReady() {
+      const list = people(), r = st.ready;
+      const view = r.view(list);
+      cards.ready(view); tell('ready', view); broadcast({ type: 'ready', r: view });
+      if (!r.all(list)) return;
+      st.ready = null;
+      sysMsg('✅ Everyone is ready');
+      setTimeout(countIn, 1500);
+    }
+    function endReady() {
+      const r = st.ready;
+      if (!r) return;
+      st.ready = null; r.open = false;
+      const view = r.view(people());
+      cards.ready(view); tell('ready', view); broadcast({ type: 'ready', r: view });
+    }
+    const needViewers = () => { if (st.viewers.size) return true; toast('Nobody is here yet. Send the link first 💌', '', 2400); return false; };
+    $('#pollBtn').addEventListener('click', () => PARTY.pollEditor(startPoll));
+    $('#readyBtn').addEventListener('click', () => { if (st.ready) { endReady(); return; } if (!needViewers()) return; st.ready = PARTY.Ready(); sendReady(); });
+    $('#countBtn').addEventListener('click', countIn);
+
+    // ---------- snapshots, clips, light
+    const shelf = CLIPS.Shelf($('#hostShelf'));
+    const clips = CLIPS.Buffer({
+      stream: () => (st.video && !st.video.native ? new MediaStream([st.video].concat(st.sysAudio ? [st.sysAudio] : [])) : null),
+      size: () => { const s = st.video && st.video.getSettings ? st.video.getSettings() : {}; return `${s.width}x${s.height}`; },
+      onState: () => { $('#setClips').checked = clips.on; }
+    });
+    clipButton(el.clip, clips, shelf, el.stage, () => { S.clips = true; save(); });
+    el.snap.addEventListener('click', () => snap(el.preview, ink, shelf, el.stage));
+    el.draw.addEventListener('click', () => ink.toggle());
+    const ambient = PARTY.Ambient(el.preview, $('#hostAmbient'));
+    el.theatre.addEventListener('click', () => {
+      const on = $('#host').classList.toggle('theatre');
+      el.theatre.classList.toggle('active', on);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+    SOC.Look.panel($('#hostLook'));
+    PARTY.Segs($('#host'));
 
     // Pop the chat out into an always-on-top window (Chrome / Edge), so the
     // host sees chat + reactions while watching in another tab or app.
@@ -786,87 +1085,80 @@
       });
     }
 
-    function callAlive(call) {
-      const pc = call && call.peerConnection;
-      return !!pc && ['new', 'connecting', 'connected', 'disconnected'].includes(pcState(pc));
+    // ---------- one media link per viewer (link.js)
+    const isUp = l => !['failed', 'closed'].includes(pcState(l.pc));
+    function linkAlive(v) { return !!v.link && isUp(v.link) && (!v.screen || isUp(v.screen)); }
+    function linkMeta() { return { codec: S.codec, stereo: S.stereo, sb: Math.round(Math.min(S.videoBitrate * 0.6, 6000)) }; }
+    function closeLink(v) {
+      clearTimeout(v.fixT);
+      [v.link, v.screen].forEach(l => { if (l) l.close(); });
+      v.link = v.screen = null;
+      v.out = null;
     }
-
-    function videoTransceiver(pc) {
-      return pc.getTransceivers().find(t => t.receiver && t.receiver.track && t.receiver.track.kind === 'video');
-    }
-
-    function replaceVideo(call, track) {
-      const pc = call && call.peerConnection;
-      if (!pc || pcState(pc) === 'closed') return;
-      const t = videoTransceiver(pc);
-      if (t && t.sender) t.sender.replaceTrack(track).catch(e => console.warn('[beam] replaceTrack', e));
-    }
-
-    function callViewer(v) {
-      const p = st.peer;
-      if (!st.video || !p || p.destroyed || p.disconnected || !p.open) return; // viewer will ask again
-      if (v.call) { const old = v.call; v.call = null; try { old.close(); } catch (e) { /* noop */ } }
-      const tracks = [st.video];
-      if (st.mixTrack) tracks.push(st.mixTrack);
-      const stream = new MediaStream(tracks);
-      const opts = { codec: S.codec, stereo: S.stereo, sb: Math.round(Math.min(S.videoBitrate * 0.6, 6000)) };
-      let call;
-      try {
-        call = p.call(v.id, stream, { sdpTransform: sdp => mungeSdp(sdp, opts), metadata: opts });
-      } catch (e) { console.warn('[beam] call failed', e); return; }
-      if (!call) return;
-      v.call = call; v.out = null;
-      const pc = call.peerConnection;
-      const onState = () => {
-        if (v.call !== call) return;
-        const s = pcState(pc);
-        if (s === 'connected') applyEncoding(pc);
-        if (s === 'failed') { v.call = null; try { call.close(); } catch (e) { /* noop */ } }
-        renderViewers();
-      };
-      if (pc) {
-        pc.addEventListener('connectionstatechange', onState);
-        pc.addEventListener('iceconnectionstatechange', onState);
+    function openLink(v) {
+      closeLink(v);
+      if (!v.v2 || !st.viewers.has(v.id)) return;
+      const bus = hub.add(v.id);
+      hub.name(v.id, v.cid);
+      const link = v.link = LINK.Host({
+        ice: iceServers(true), relayOnly: S.forceRelay,
+        video: NATIVE && NATIVE.PC ? null : st.video, audio: NATIVE && NATIVE.PC ? null : st.mixTrack, voice: bus,
+        encoding: firstEncoding(),
+        meta: linkMeta, tune: mungeSdp,
+        send: m => send(v, m),
+        onState: () => onLink(v, link),
+        onVoice: track => hub.voice(v.id, track),
+        onFast: m => { if (m.t === 'ink') inkFrom(v, m); }
+      });
+      // A phone's screen is captured and encoded outside this page, so it travels on a link of its own
+      if (NATIVE && NATIVE.PC) {
+        const screen = v.screen = LINK.Host({
+          PC: NATIVE.PC, bare: true, ice: iceServers(true), relayOnly: S.forceRelay,
+          video: st.video, audio: st.sysAudio, encoding: firstEncoding(), meta: linkMeta, tune: mungeSdp,
+          send: m => send(v, Object.assign(m, { x: 1 })), onState: () => onLink(v, screen)
+        });
       }
-      call.on('close', () => { if (v.call === call) { v.call = null; renderViewers(); } });
-      call.on('error', () => { /* state handler covers it */ });
       renderViewers();
+    }
+    function firstEncoding() {
+      return { maxBitrate: S.videoBitrate * 1000, maxFramerate: S.fps, scaleResolutionDownBy: targetScale(), priority: 'high', networkPriority: 'high' };
+    }
+    function onLink(v, link) {
+      if (v.link !== link && v.screen !== link) return;
+      const s = pcState(link.pc);
+      clearTimeout(v.fixT);
+      if (s === 'connected') { v.fixes = 0; applyEncoding(v); }
+      else if (s === 'disconnected') v.fixT = setTimeout(() => mend(v, link), 2500);
+      else if (s === 'failed') mend(v, link);
+      renderViewers();
+    }
+    // Wi-Fi to mobile data, router hiccups: find the same link a new path before starting over
+    function mend(v, link) {
+      if ((v.link !== link && v.screen !== link) || pcState(link.pc) === 'connected' || !(v.conn && v.conn.open)) return;
+      if (++v.fixes <= 2) link.restart();
+      else { v.fixes = 0; openLink(v); }
     }
 
     // ---------- encoder parameters (live, no reconnect)
-    function applyEncoding(pc) {
-      pc._beamQ = (pc._beamQ || Promise.resolve()).then(() => doApplyEncoding(pc)).catch(e => console.warn('[beam] encoding', e));
-      return pc._beamQ;
+    function applyEncoding(v) {
+      [v.link, v.screen].forEach(link => {
+        if (link) link.q = (link.q || Promise.resolve()).then(() => doApplyEncoding(link)).catch(e => console.warn('[beam] encoding', e));
+      });
     }
-    async function doApplyEncoding(pc) {
-      if (pcState(pc) === 'closed') return;
-      for (const t of pc.getTransceivers()) {
-        const kind = t.receiver && t.receiver.track && t.receiver.track.kind;
-        const sender = t.sender;
-        if (!sender || !kind) continue;
-        const build = full => {
+    async function doApplyEncoding(link) {
+      if (pcState(link.pc) === 'closed') return;
+      const set = async (sender, edit) => {
+        for (const full of [true, false]) { // some browsers refuse the priority fields: try again without them
           const p = sender.getParameters();
-          if (!p.encodings || !p.encodings.length) return null;
-          const enc = p.encodings[0];
-          if (kind === 'video') {
-            enc.maxBitrate = S.videoBitrate * 1000;
-            enc.maxFramerate = S.fps;
-            enc.scaleResolutionDownBy = st.lastScale = targetScale();
-            if (full) { enc.priority = 'high'; enc.networkPriority = 'high'; p.degradationPreference = S.degradation; }
-          } else {
-            enc.maxBitrate = S.audioBitrate * 1000;
-            if (full) { enc.priority = 'high'; enc.networkPriority = 'high'; }
-          }
-          return p;
-        };
-        const p1 = build(true);
-        if (!p1) continue;
-        try { await sender.setParameters(p1); }
-        catch (e) {
-          const p2 = build(false);
-          if (p2) { try { await sender.setParameters(p2); } catch (e2) { console.warn('[beam] setParameters', e2.message); } }
+          if (!p.encodings || !p.encodings.length) return;
+          edit(p, p.encodings[0]);
+          if (full) { p.encodings[0].priority = 'high'; p.encodings[0].networkPriority = 'high'; if (sender === link.senders.video) p.degradationPreference = S.degradation; }
+          try { await sender.setParameters(p); return; } catch (e) { if (!full) console.warn('[beam] setParameters', e.message); }
         }
-      }
+      };
+      await set(link.senders.video, (p, enc) => { enc.maxBitrate = S.videoBitrate * 1000; enc.maxFramerate = S.fps; enc.scaleResolutionDownBy = st.lastScale = targetScale(); });
+      await set(link.senders.audio, (p, enc) => { enc.maxBitrate = S.audioBitrate * 1000; });
+      if (link.senders.voice) await set(link.senders.voice, (p, enc) => { enc.maxBitrate = 64000; });
     }
     // Safety net: if the capture comes in larger than the chosen resolution,
     // let the encoder downscale so the setting always holds.
@@ -875,21 +1167,18 @@
       if (!r || !st.video || !st.video.getSettings) return 1;
       const s = st.video.getSettings();
       if (!s.width || !s.height) return 1;
-      const k = Math.max(1, s.width / r[0], s.height / r[1]);
+      // Long side against long side, so an upright phone or a tall window isn't shrunk to a stamp
+      const k = Math.max(1, Math.max(s.width, s.height) / r[0], Math.min(s.width, s.height) / r[1]);
       return Math.round(k * 100) / 100;
     }
     function applyAllEncodings() {
-      st.viewers.forEach(v => { const pc = v.call && v.call.peerConnection; if (pc && pcState(pc) === 'connected') applyEncoding(pc); });
+      st.viewers.forEach(v => { const l = media(v); if (l && pcState(l.pc) === 'connected') applyEncoding(v); });
     }
 
+    // Codec and stereo are renegotiated in place: the stream keeps running
     function scheduleRecall() {
       clearTimeout(st.recallTimer);
-      st.recallTimer = setTimeout(() => {
-        const targets = [...st.viewers.values()].filter(v => v.conn && v.conn.open);
-        if (!st.video || !targets.length) return;
-        toast('Applying codec change…', '', 1800);
-        targets.forEach(v => callViewer(v));
-      }, 600);
+      st.recallTimer = setTimeout(() => { st.viewers.forEach(v => { if (linkAlive(v)) media(v).retune(); }); }, 400);
     }
 
     // ---------- capture
@@ -918,48 +1207,28 @@
       st.dest = st.ctx.createMediaStreamDestination();
       try { st.dest.channelCount = 2; } catch (e) { /* noop */ }
       st.sysGain = st.ctx.createGain();
-      st.micGain = st.ctx.createGain();
+      st.sysGain.gain.value = 0;
       st.sysGain.connect(st.dest);
-      st.micGain.connect(st.dest);
       st.mixTrack = st.dest.stream.getAudioTracks()[0] || null;
       try { if (st.mixTrack) st.mixTrack.contentHint = 'music'; } catch (e) { /* noop */ }
       updateGains();
       st.ctx.resume().catch(() => {});
     }
 
+    // Voices go out on their own track, so all this does is lower the movie while someone talks
     function updateGains() {
-      if (st.sysGain) st.sysGain.gain.value = (S.audio && !st.paused) ? 1 : 0;
-      if (st.micGain) st.micGain.gain.value = (S.mic && !st.paused) ? 1 : 0;
+      if (!st.sysGain) return;
+      const live = S.audio && !st.paused, duck = S.duck && st.talking;
+      if (st.sysAudio && st.sysAudio.native) st.sysAudio.setGain(live ? (duck ? 0.38 : 1) : 0);
+      st.sysGain.gain.setTargetAtTime(live ? (duck ? 0.38 : 1) : 0, st.ctx.currentTime, !live ? 0.01 : duck ? 0.07 : 0.3);
     }
 
     function connectSysAudio(track) {
       if (st.sysSrc) { try { st.sysSrc.disconnect(); } catch (e) { /* noop */ } st.sysSrc = null; }
       st.sysAudio = track || null;
-      if (track && st.ctx) {
+      if (track && st.ctx && !track.native) {
         st.sysSrc = st.ctx.createMediaStreamSource(new MediaStream([track]));
         st.sysSrc.connect(st.sysGain);
-      }
-    }
-
-    async function setMic(on) {
-      if (!on) {
-        if (st.mic) st.mic.getTracks().forEach(t => t.stop());
-        if (st.micSrc) { try { st.micSrc.disconnect(); } catch (e) { /* noop */ } }
-        st.mic = null; st.micSrc = null;
-        updateGains();
-        return;
-      }
-      ensureMixer();
-      try {
-        st.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-        if (!S.mic) { st.mic.getTracks().forEach(t => t.stop()); st.mic = null; return; }
-        st.micSrc = st.ctx.createMediaStreamSource(st.mic);
-        st.micSrc.connect(st.micGain);
-        updateGains();
-        toast('🎙️ Microphone on', 'ok', 1800);
-      } catch (e) {
-        toast('Microphone unavailable: ' + (e.message || e.name), 'bad', 5000);
-        S.mic = false; save(); syncControls();
       }
     }
 
@@ -977,8 +1246,13 @@
       if (!labSrc && !canShare) return;
       ensureMixer(); // inside the click, so audio is allowed to start
       let stream;
+      const pick = !labSrc && NATIVE && NATIVE.pick ? await NATIVE.pick(S) : null; // the app's own source picker
+      if (!labSrc && NATIVE && NATIVE.pick && !pick) return;
       if (labSrc) stream = labSrc.stream;
-      else {
+      else if (NATIVE && NATIVE.capture) {
+        try { stream = await NATIVE.capture(S); } catch (e) { toast('Could not start sharing: ' + (e.message || e), 'bad', 6000); return; }
+        if (!stream) { toast('Sharing cancelled'); return; }
+      } else {
         const audio = S.audio ? {
           echoCancellation: false, noiseSuppression: false, autoGainControl: false,
           channelCount: 2, sampleRate: 48000, suppressLocalAudioPlayback: false,
@@ -1002,25 +1276,45 @@
       const vt = stream.getVideoTracks()[0];
       if (!vt) { stream.getTracks().forEach(t => t.stop()); if (labSrc) labSrc.stop(); toast('No video in the selected source', 'bad'); return; }
 
+      const wasLive = !!st.video;
       stopDisplay();
-      st.display = stream; st.video = vt; st.paused = false; st.labSrc = labSrc;
+      st.display = stream; st.video = vt; st.paused = false; st.labSrc = labSrc; st.shared = pick || stream.shared || null;
       try { vt.contentHint = S.contentHint; } catch (e) { /* noop */ }
       vt.addEventListener('ended', () => { if (st.video === vt) stopShare(true); });
       const at = stream.getAudioTracks()[0];
       connectSysAudio(at);
       updateGains();
-      if (S.audio && !at && !labSrc) toast('No audio is being shared. Use “Change source” and tick “Share tab audio” or “Share system audio”.', 'warn', 7000);
+      if (S.audio && !at && !labSrc && !NATIVE) toast('No audio is being shared. Use “Change source” and tick “Share tab audio” or “Share system audio”.', 'warn', 7000);
 
       setPreview();
       setLiveUi(true);
 
+      if (wasLive) broadcast({ type: 'cut' });
+      else if (S.countIn && st.viewers.size) countIn();
       st.viewers.forEach(v => {
         if (!(v.conn && v.conn.open)) return;
-        if (callAlive(v.call)) { replaceVideo(v.call, vt); const pc = v.call.peerConnection; if (pc && pcState(pc) === 'connected') applyEncoding(pc); }
-        else callViewer(v);
+        // The link is already up: just hand it the picture
+        if (linkAlive(v)) { const l = media(v); l.setAudio(v.screen ? st.sysAudio : st.mixTrack); l.setVideo(vt).then(() => applyEncoding(v)); }
+        else openLink(v);
       });
+      if (!wasLive && !(S.countIn && st.viewers.size)) PARTY.reveal(el.preview); else if (wasLive) PARTY.pulse(el.preview);
+      if (!NATIVE) warnEcho();
+      tellState();
       broadcast({ type: 'state', live: true, paused: false });
+      clips.refresh();
       ensureStatsLoop();
+    }
+
+    // Sharing a whole screen's sound also picks up the voices playing on this PC.
+    // Newer browsers leave this tab's sound out by themselves.
+    function warnEcho() {
+      const s = st.video && st.video.getSettings ? st.video.getSettings() : {};
+      let ok = false;
+      try { ok = !!navigator.mediaDevices.getSupportedConstraints().restrictOwnAudio; } catch (e) { /* noop */ }
+      if (s.displaySurface === 'monitor' && st.sysAudio && !ok && !st.echoWarned && st.viewers.size) {
+        st.echoWarned = true;
+        toast('Tip: share a tab instead of the whole screen if viewers hear themselves echo in voice chat.', 'warn', 8000);
+      }
     }
 
     function stopShare(fromBrowser) {
@@ -1029,7 +1323,10 @@
       st.paused = false;
       updateGains();
       el.preview.srcObject = null;
-      st.viewers.forEach(v => { if (v.call) replaceVideo(v.call, null); });
+      st.shared = null;
+      st.viewers.forEach(v => { const l = media(v); if (l) l.setVideo(null); });
+      tellState();
+      clips.refresh();
       broadcast({ type: 'state', live: false });
       setLiveUi(false);
       if (had) toast(fromBrowser ? 'Sharing stopped' : 'Stopped sharing');
@@ -1045,21 +1342,28 @@
       el.pause.classList.toggle('btn-primary', st.paused);
       el.pause.classList.toggle('btn-ghost', !st.paused);
       broadcast({ type: 'state', live: true, paused: st.paused });
+      tellState();
+      if (!st.paused) PARTY.pulse(el.preview);
     }
 
     function setPreview() {
-      if (st.video && st.previewOn) {
+      const own = !!(st.video && st.video.native);
+      $('#host').classList.toggle('own-screen', own);
+      if (st.video && st.previewOn && !st.asleep && !own) {
         el.preview.srcObject = new MediaStream([st.video]);
         el.preview.play().catch(() => {});
       } else el.preview.srcObject = null;
-      el.hiddenNote.hidden = !(st.video && !st.previewOn);
+      el.hiddenNote.hidden = !(st.video && !own && !st.previewOn);
       el.togglePrev.classList.toggle('active', !st.previewOn);
     }
 
     function setLiveUi(live) {
       el.empty.hidden = live;
-      el.bar.hidden = !live;
       el.live.hidden = !live;
+      $('#host').classList.toggle('is-live', live);
+      [el.change, el.pause, el.stop, el.togglePrev, el.snap, el.clip].forEach(b => { b.hidden = !live; });
+      if (!live) ink.set(false);
+      el.draw.hidden = !live;
       el.chip.hidden = !live;
       el.paused.hidden = true;
       el.pause.querySelector('span').textContent = 'Pause';
@@ -1076,7 +1380,7 @@
 
     // ---------- link + sharing
     function linkUrl() {
-      const u = new URL(location.href);
+      const u = new URL((NATIVE && NATIVE.link) || location.href);
       u.search = ''; u.hash = '';
       u.searchParams.set('w', roomId);
       if (S.hostName) u.searchParams.set('n', S.hostName);
@@ -1132,14 +1436,18 @@
       createPeer();
       toast('New link created. Send it again 💌', 'ok');
     });
-    $('#applyNetBtn').addEventListener('click', async () => {
-      if (st.viewers.size && !confirm('Reconnect with the new connection settings?\n\nViewers will reconnect automatically.')) return;
+    async function restartNet() {
       $('#applyNetBtn').classList.remove('btn-primary');
       await fetchTurn();
       st.everOpen = false; st.idRetries = 0; st.retryN = 0;
       [...st.viewers.values()].forEach(v => dropViewer(v, false));
       renderLink();
       createPeer();
+    }
+    $('#applyNetBtn').addEventListener('click', async () => {
+      if (st.viewers.size && !confirm('Reconnect with the new connection settings?\n\nViewers will reconnect automatically.')) return;
+      await restartNet();
+      testRelay();
     });
 
     // ---------- viewer list + stats
@@ -1160,16 +1468,13 @@
     }
 
     function viewerStatus(v) {
-      if (!st.video) return ['', 'Connected · waiting for you to share'];
-      const pc = v.call && v.call.peerConnection;
-      const s = pc ? pcState(pc) : 'none';
-      if (s === 'connected') {
-        const path = v.out && v.out.path ? ' · ' + v.out.path : '';
-        return ['ok', (st.paused ? 'Paused' : 'Watching') + path];
-      }
+      if (!v.v2) return ['warn', 'Has an old page open. Ask them to refresh'];
+      const s = media(v) ? pcState(media(v).pc) : 'none';
+      const path = v.out && v.out.path ? ' · ' + v.out.path : '';
+      if (s === 'connected') return ['ok', (!st.video ? 'Ready and waiting' : st.paused ? 'Paused' : 'Watching') + path];
       if (s === 'disconnected') return ['warn', 'Unstable · recovering…'];
       if (s === 'failed') return ['bad', 'Connection failed · retrying'];
-      return ['warn', 'Starting stream…'];
+      return ['warn', 'Connecting…'];
     }
 
     function renderViewers() {
@@ -1185,17 +1490,17 @@
         stEl.className = 'viewer-state ' + k;
         stEl.querySelector('span').textContent = text;
         const o = v.out, t = v.theirs;
-        const live = !!(st.video && o && v.call && pcState(v.call.peerConnection) === 'connected');
+        const live = !!(st.video && o && media(v) && pcState(media(v).pc) === 'connected');
         const box = d.querySelector('.vstats');
         box.hidden = !live;
         if (live) {
           const cells = [
-            ['Sending', fmtRate(o.kbps)],
-            ['Encoding', o.w ? `${o.w}×${o.h}` : '–'],
-            ['FPS out', o.fps != null ? o.fps : '–'],
-            ['Her view', t && t.w ? `${shortRes(t.w, t.h)}${t.fps != null ? ' @' + t.fps : ''}` : '–'],
+            ['Delay', t && t.delay ? '~' + t.delay + ' ms' : '–'],
+            ['Ping', o.rtt != null ? o.rtt + ' ms' : '–'],
             ['Loss', t && t.loss != null ? t.loss.toFixed(1) + '%' : '–'],
-            ['Ping', o.rtt != null ? o.rtt + ' ms' : '–']
+            ['Sending', fmtRate(o.kbps)],
+            ['Picture out', o.w ? `${shortRes(o.w, o.h)}${o.fps != null ? ' @' + o.fps : ''}` : '–'],
+            ['On their screen', t && t.w ? `${shortRes(t.w, t.h)}${t.fps != null ? ' @' + t.fps : ''}` : '–']
           ];
           box.innerHTML = cells.map(([a, b]) => `<div class="vstat"><b>${b}</b><span>${a}</span></div>`).join('');
         }
@@ -1203,7 +1508,7 @@
         let warn = '';
         if (live && o.qlr === 'cpu') warn = '⚠ Your PC can\'t keep up encoding. Try a lower profile or H.264.';
         else if (live && o.qlr === 'bandwidth') warn = '⚠ Network is limiting quality. Try Smooth or Speed.';
-        else if (live && t && t.loss > 5) warn = '⚠ Her connection is dropping packets. Try a lower profile.';
+        else if (live && t && t.loss > 5) warn = '⚠ Their connection is dropping packets. Try a lower profile.';
         w.hidden = !warn; w.textContent = warn;
       });
     }
@@ -1229,13 +1534,16 @@
       ticking = true;
       try {
         for (const v of st.viewers.values()) {
-          const pc = v.call && v.call.peerConnection;
-          if (!pc || pcState(pc) === 'closed') { v.out = null; continue; }
-          try { v.out = await readStats(pc, 'out', v.out); } catch (e) { /* closed mid-read */ }
+          const link = v.link, cam = media(v);
+          if (!cam || pcState(cam.pc) === 'closed') { v.out = null; continue; }
+          try { const o = await readStats(cam.pc, 'out', v.out, cam.mids); if (media(v) === cam) v.out = o; } catch (e) { /* closed mid-read */ }
+          // The viewer adds this to its own numbers to work out the total delay
+          if (st.video && v.out && v.out.sendMs != null) link.fast({ t: 'ms', v: Math.round(v.out.sendMs) });
         }
         if (st.video && Math.abs(targetScale() - st.lastScale) > 0.01) applyAllEncodings();
         renderViewers();
         updateChip();
+        if (NATIVE) { const v = [...st.viewers.values()].find(x => x.out && x.out.w); tell('stats', v ? { out: v.out, theirs: v.theirs } : null); }
         if (!st.viewers.size && !st.video) { clearInterval(st.statsTimer); st.statsTimer = null; }
       } finally { ticking = false; }
     }
@@ -1366,8 +1674,35 @@
     }
 
     // ---------- go
+    const imported = importTurn();
     renderLink();
+    sendPeople();
+    syncMic();
+    clips.set(S.clips);
+    ambient.set(S.ambient);
+    setLiveUi(false);
+    relayState('', hasRelay() ? 'Relay saved in this browser' : 'No relay set up');
     fetchTurn().finally(createPeer);
+    if (imported) relaySaved();
+
+    // What the Windows and Android apps may do from their overlays
+    if (NATIVE && NATIVE.host) {
+      const defOf = id => SOC.Reactions.get(id);
+      NATIVE.host({
+        react: id => { const d = defOf(id); if (d) { SOC.Recent.bump(d.id); react(d); } },
+        say: t => { t = SOC.cleanText(t); if (t) say(t); },
+        typing: () => broadcast({ type: 'typing', name: hostName(), from: 'host' }),
+        mic: on => (on == null ? hub.mic.toggle() : hub.mic.set(!!on)),
+        ink: raw => { const d = PARTY.cleanInk(raw); if (d && st.video) shareInk(Object.assign(d, { from: 'host', n: hostName() })); },
+        vote: i => { if (st.poll && st.poll.vote('host', i)) sendPoll(); },
+        start: () => startShare(), stop: () => stopShare(false), pause: on => { if (st.video && (on == null || !!on !== st.paused)) togglePause(); },
+        mute: cid => { const p = [...st.viewers.values()].find(x => x.cid === cid); if (p) faces.tap(cid); },
+        /** Nobody is looking at the window: stop drawing the preview */
+        sleep: on => { if (st.asleep !== !!on) { st.asleep = !!on; setPreview(); ambient.set(!on && S.ambient); } },
+        history: () => st.chat.slice(-60), setting: onSetting, settings: S, sync: () => { syncControls(); renderProfiles(); }, toast, link: linkUrl, state: tellState, resized: applyAllEncodings, people: () => tell('people', people()),
+        get relayReady() { return hasRelay(); }
+      });
+    }
   }
 
   // ==========================================================================
@@ -1387,15 +1722,16 @@
       statsGrid: $('#vStatsGrid'), reactLayer: $('#viewReactions'), stage: $('#stageV'),
       chatBtn: $('#chatBtn'), badge: $('#chatBadge'), dock: $('#chatDock'), dockClose: $('#dockClose'),
       dockSub: $('#dockSub'), me: $('#meBtn'), floats: $('#chatFloats'), nameInput: $('#nameInput'),
-      joinName: $('#joinName'), stateChat: $('#stateChatBtn')
+      joinName: $('#joinName'), stateChat: $('#stateChatBtn'),
+      mic: $('#micBtn'), stateMic: $('#stateMicBtn'), tools: $('#toolsBtn'), toolSheet: $('#toolsSheet')
     };
 
     const st = {
-      peer: null, conn: null, call: null, joined: false, kicked: false,
+      peer: null, conn: null, joined: false, kicked: false,
       retryTimer: null, peerRetryTimer: null, peerRetryN: 0,
       hostLive: null, hostPaused: false, hostName, mediaOk: false, wantMuted: false,
       stats: null, statsTimer: null, statsN: 0, wake: null, discTimer: null, noStreamTimer: null,
-      buffer: store.get('beam.buffer', 'smooth'), idleTimer: null, mode: 'join',
+      buffer: store.get('beam.buffer', 'auto'), extra: 0, calm: 0, lip: 0, calmUntil: 0, sendMs: null, delay: null, revealed: false, counting: false, idleTimer: null, mode: 'join',
       myName: SOC.cleanName(store.get('beam.name', '')), chatOpen: false, unread: 0, watching: 0
     };
     const wire = SOC.Wire();
@@ -1411,8 +1747,12 @@
     el.stateTitle.textContent = who() ? `${who()} invited you to watch` : 'You\'re invited to watch';
     document.title = who() ? `Watch ${who()} · Beam` : 'Watch · Beam';
 
+    function tellState() {
+      tell('state', { joined: st.joined && !st.kicked, mode: st.mode, live: st.mode === 'hidden', connected: !!(st.conn && st.conn.open), mic: talk.mic.on, host: who(), w: el.video.videoWidth, h: el.video.videoHeight });
+    }
     function setState(mode, title, text) {
       st.mode = mode;
+      if (NATIVE) setTimeout(tellState);
       el.player.classList.toggle('blocking', !(mode === 'hidden' || mode === 'paused' || (mode === 'waitingShare' && st.mediaOk)));
       el.player.classList.toggle('in-room', !!(st.lab || (st.conn && st.conn.open)));
       if (mode === 'hidden') { el.state.classList.add('gone'); scheduleIdle(); return; }
@@ -1422,7 +1762,9 @@
       el.stateText.textContent = text || '';
       el.join.hidden = mode !== 'join';
       el.joinName.hidden = mode !== 'join';
-      el.stateChat.hidden = !(['waitingShare', 'paused'].includes(mode) && st.conn && st.conn.open) || st.chatOpen;
+      const lounge = ['waitingShare', 'paused'].includes(mode) && !!(st.conn && st.conn.open);
+      el.stateChat.hidden = !lounge || st.chatOpen;
+      el.stateMic.hidden = !lounge;
       el.retry.hidden = !['waitingHost', 'blocked', 'ended', 'error'].includes(mode);
       el.retry.textContent = mode === 'ended' ? 'Rejoin' : 'Try again now';
       const spin = ['connecting', 'waitingHost', 'waitingShare', 'blocked'].includes(mode);
@@ -1436,9 +1778,10 @@
     // Decide what to show from the current connection facts.
     function refresh() {
       if (st.kicked || !st.joined) return;
+      if (st.hostLive === false || !st.mediaOk) st.revealed = false;
       if (st.lab) {
         setStatus('live', 'TEST');
-        if (st.mediaOk) setState('hidden'); else setState('connecting', 'Loading test video…', '');
+        if (st.mediaOk) { setState('hidden'); if (!st.revealed) { st.revealed = true; PARTY.reveal(el.video); } } else setState('connecting', 'Loading test video…', '');
         return;
       }
       const connOpen = !!(st.conn && st.conn.open);
@@ -1447,7 +1790,10 @@
         setState('paused', 'Paused', `${who() || 'The host'} paused the stream. It'll resume right here.`);
       } else if (st.hostLive && st.mediaOk) {
         setStatus('live', 'LIVE');
+        const resumed = st.mode === 'paused';
         setState('hidden');
+        if (!st.revealed) { st.revealed = true; if (!st.counting) PARTY.reveal(el.video); }
+        else if (resumed) PARTY.pulse(el.video);
       } else if (st.hostLive) {
         setStatus('warn', 'Starting…');
         setState('connecting', 'Starting stream…', 'Almost there.');
@@ -1469,7 +1815,7 @@
       catch (e) { setState('error', 'Something went wrong', e.message); return; }
       st.peer = p;
       p.on('open', () => { if (st.peer !== p) return; st.peerRetryN = 0; connectHost(); });
-      p.on('call', call => onCall(call));
+      p.on('call', call => { try { call.close(); } catch (e) { /* noop */ } });
       p.on('connection', c => { try { c.close(); } catch (e) { /* noop */ } });
       p.on('disconnected', () => { if (st.peer !== p || p.destroyed) return; schedulePeerRetry(p); });
       p.on('error', err => onPeerError(p, err));
@@ -1515,6 +1861,7 @@
     }
 
     function deviceLabel() {
+      if (NATIVE && NATIVE.device) return NATIVE.device;
       const ua = navigator.userAgent;
       if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'iPad';
       if (/iPhone|iPod/.test(ua)) return 'iPhone';
@@ -1531,13 +1878,13 @@
       if (st.conn && st.conn.open) return;
       if (st.conn) { const c = st.conn; st.conn = null; try { c.close(); } catch (e) { /* noop */ } }
       let conn;
-      try { conn = p.connect(ROOM_PREFIX + room, { reliable: true, serialization: 'json', metadata: { device: deviceLabel(), name: st.myName, cid: CID } }); }
+      try { conn = p.connect(ROOM_PREFIX + room, { reliable: true, serialization: 'json', metadata: { v: VERSION, device: deviceLabel(), name: st.myName, cid: CID } }); }
       catch (e) { conn = null; }
       if (!conn) { scheduleConnect(2000); return; }
       st.conn = conn;
       let opened = false;
       if (!st.mediaOk && st.mode === 'connecting' && !st.failN) {
-        setState('connecting', 'Connecting…', `Opening a direct link to ${who() || 'the host'}…`);
+        setState('connecting', 'Connecting…', `Opening a link to ${who() || 'the host'}…`);
       }
       // Signaling reached the host (no peer-unavailable) but the P2P link
       // never opened: NAT / firewall. Say so instead of spinning forever.
@@ -1560,7 +1907,8 @@
         clearTimeout(timeout);
         if (st.conn !== conn) return;
         opened = true; st.failN = 0;
-        tx({ type: 'join' });
+        tx({ type: 'join', has: ['new', 'connecting', 'connected'].includes(pcState(link.pc)) && (!screenLink.pc || ['new', 'connecting', 'connected'].includes(pcState(screenLink.pc))) });
+        if (talk.mic.on) tx({ type: 'mic', on: true });
         const mine = SOC.Reactions.mine();
         if (mine.length) tx({ type: 'rdefs', list: mine });
         refresh();
@@ -1568,6 +1916,7 @@
       });
       conn.on('data', d => {
         if (st.conn !== conn) return;
+        st.heardAt = performance.now();
         const m = wire.recv(conn, d);
         if (m) onMsg(m);
       });
@@ -1587,17 +1936,26 @@
       switch (d.type) {
         case 'hello':
           if (d.name) st.hostName = String(d.name).slice(0, 24);
+          if (!((d.v | 0) >= VERSION)) {
+            st.kicked = true;
+            teardown();
+            setStatus('warn', 'Update needed');
+            setState('error', 'Beam was updated', `Ask ${who() || 'the host'} to refresh Beam on their computer, then tap below.`);
+            break;
+          }
           st.hostLive = !!d.live; st.hostPaused = !!d.paused;
           refresh();
           break;
         case 'state':
+          expectGap();
           st.hostLive = !!d.live; st.hostPaused = !!d.paused;
           if (st.hostLive) armNoStream();
+          if (!!d.live !== !!st.clipLive) { st.clipLive = !!d.live; clips.refresh(); }
           refresh();
           break;
         case 'react': {
           const def = SOC.Reactions.get(d.e);
-          if (def) showRx(def, { name: SOC.cleanName(d.name) });
+          if (def) { showRx(def, { name: SOC.cleanName(d.name) }); tell('react', { def, name: SOC.cleanName(d.name) }); }
           break;
         }
         case 'chat': if (d.m && typeof d.m === 'object') onChat(d.m, false); break;
@@ -1605,6 +1963,21 @@
         case 'typing': if (d.from !== myId()) chat.setTyping(SOC.cleanName(d.name) || 'Someone'); break;
         case 'rdefs': if (Array.isArray(d.list)) d.list.slice(0, 60).forEach(def => SOC.Reactions.add(def, false)); break;
         case 'room': st.watching = Math.max(0, d.n | 0); renderDockSub(); break;
+        case 'rtc': if (d.k === 'offer') expectGap(); (d.x ? screenLink : link).onMsg(d); break;
+        case 'cut': expectGap(); PARTY.pulse(el.video); break;
+        case 'people': if (Array.isArray(d.list)) onPeople(d.list); break;
+        case 'vforce':
+          talk.mic.block(!!d.on);
+          toast(d.on ? `${who() || 'The host'} muted your mic` : 'You can talk again', d.on ? 'warn' : 'ok', 2600);
+          break;
+        case 'ink': { const i = PARTY.cleanInk(d); if (i) { i.from = String(d.from || '').slice(0, 20); ink.remote(i, SOC.cleanName(d.n)); } break; }
+        case 'count':
+          st.counting = true;
+          picker.close();
+          PARTY.countdown(el.stage, d.n, () => { st.counting = false; if (st.hostLive && st.mediaOk) PARTY.reveal(el.video); }).then(() => { st.counting = false; });
+          break;
+        case 'poll': cards.poll(d.p); break;
+        case 'ready': cards.ready(d.r); break;
         case 'kick':
           st.kicked = true;
           teardown();
@@ -1614,57 +1987,73 @@
       }
     }
 
-    function onCall(call) {
-      if (st.kicked) { try { call.close(); } catch (e) { /* noop */ } return; }
-      const old = st.call;
-      st.call = call;
-      if (old) { try { old.close(); } catch (e) { /* noop */ } }
-      const meta = call.metadata || {};
-      try {
-        call.answer(undefined, { sdpTransform: sdp => mungeSdp(sdp, { codec: meta.codec, stereo: meta.stereo !== false, sb: meta.sb }) });
-      } catch (e) { console.warn('[beam] answer', e); }
-      call.on('stream', s => {
-        if (st.call !== call) return;
-        if (st.hostLive == null) st.hostLive = true; // a picture arriving means the host is sharing
-        attach(s);
-      });
-      call.on('close', () => {
-        if (st.call !== call) return;
-        st.call = null; st.mediaOk = false;
-        refresh(); armNoStream();
-      });
-      call.on('error', () => { /* state handler covers it */ });
-      const pc = call.peerConnection;
-      if (pc) {
-        const onState = () => onPcState(call, pc);
-        pc.addEventListener('connectionstatechange', onState);
-        pc.addEventListener('iceconnectionstatechange', onState);
-        pc.addEventListener('track', () => applyBuffer(pc));
+    // ---------- the media link (link.js): the host offers, we answer
+    const link = LINK.Viewer({
+      ice: DEFAULT_ICE, tune: mungeSdp, send: tx,
+      mic: () => talk.mic.track,
+      onTracks(t) {
+        talk.hear(t.voice);
+        if (!screenLink.pc) onPicture(t);
+      },
+      onState: onLinkState,
+      onFast(m) {
+        if (m.t === 'lv' && m.l && typeof m.l === 'object') faces.levels(m.l);
+        else if (m.t === 'ms') st.sendMs = Math.max(0, Math.min(2000, m.v | 0));
+        else if (m.t === 'ink') onMsg(Object.assign(m, { type: 'ink' }));
       }
-      st.stats = null;
+    });
+    // When a phone shares its screen, the picture and its sound come on a second link
+    const screenLink = LINK.Viewer({
+      ice: DEFAULT_ICE, tune: mungeSdp, send: m => tx(Object.assign(m, { x: 1 })), mic: () => null,
+      onTracks: onPicture, onState: onLinkState, onFast() {}
+    });
+    const cam = () => (screenLink.pc ? screenLink : link); // the link that carries the picture
+    function onPicture(t) {
+      st.mediaOk = false; st.stats = null; st.extra = 0; st.lip = 0;
+      expectGap();
+      attach(new MediaStream([t.video, t.audio].filter(Boolean)));
+      applyBuffer();
       ensureStats();
+      clips.refresh();
+      refresh();
+    }
+    function onLinkState() {
+      const s = pcState(cam().pc);
+      clearTimeout(st.discTimer);
+      if (s === 'connected') { applyBuffer(); checkPicture(); if (st.hostLive && st.mediaOk) setStatus('live', 'LIVE'); return; }
+      if (s !== 'disconnected' && s !== 'failed') return;
+      if (st.hostLive) setStatus('warn', 'Unstable');
+      // The host first looks for a new path on the same link. Start over only if that didn't help.
+      st.discTimer = setTimeout(() => { if (pcState(cam().pc) !== 'connected') requestRejoin(); }, 9000);
+    }
+    // Media is flowing once a real frame has arrived (sound alone doesn't count)
+    function checkPicture() {
+      if (st.mediaOk || !el.video.videoWidth || el.video.readyState < 2) return;
+      if (!st.lab && pcState(cam().pc) !== 'connected') return;
+      st.mediaOk = true;
+      refresh();
     }
 
-    function onPcState(call, pc) {
-      if (st.call !== call) return;
-      const s = pcState(pc);
-      if (s === 'connected') {
-        clearTimeout(st.discTimer);
-        applyBuffer(pc);
-        if (el.video.srcObject && !el.video.paused) { st.mediaOk = true; refresh(); }
-      } else if (s === 'disconnected') {
-        setStatus('warn', 'Unstable');
-        clearTimeout(st.discTimer);
-        st.discTimer = setTimeout(() => { if (st.call === call && pcState(pc) !== 'connected') requestRejoin(); }, 5000);
-      } else if (s === 'failed') {
-        requestRejoin();
-      }
+    // Ask for a fresh link. A host that's there answers at once. Silence means they're gone without a goodbye
+    // (app closed, battery empty) and this line is dead, even though it still calls itself open.
+    function askAgain() {
+      const c = st.conn, heard = st.heardAt;
+      if (!c || !c.open) { connectHost(); return; }
+      tx({ type: 'rejoin' });
+      clearTimeout(st.deadTimer);
+      st.deadTimer = setTimeout(() => {
+        if (st.conn !== c || st.heardAt !== heard || st.kicked) return;
+        st.conn = null;
+        try { c.close(); } catch (e) { /* noop */ }
+        setStatus('warn', 'Reconnecting');
+        setState('connecting', 'Reconnecting…', 'Hang tight, getting you back in.');
+        connectHost();
+      }, 4000);
     }
 
     function requestRejoin() {
       st.mediaOk = false;
-      if (st.conn && st.conn.open) { try { st.conn.send({ type: 'rejoin' }); } catch (e) { /* noop */ } }
-      else connectHost();
+      askAgain();
       refresh();
       armNoStream();
     }
@@ -1675,15 +2064,19 @@
       st.noStreamTimer = setTimeout(() => {
         if (st.kicked || !st.joined) return;
         if (st.hostLive && !st.mediaOk && st.conn && st.conn.open) {
-          try { st.conn.send({ type: 'rejoin' }); } catch (e) { /* noop */ }
+          askAgain();
           armNoStream();
         }
       }, 9000);
     }
 
     function teardown() {
-      clearTimeout(st.retryTimer); clearTimeout(st.discTimer); clearTimeout(st.noStreamTimer);
-      if (st.call) { try { st.call.close(); } catch (e) { /* noop */ } st.call = null; }
+      clearTimeout(st.retryTimer); clearTimeout(st.discTimer); clearTimeout(st.noStreamTimer); clearTimeout(st.deadTimer);
+      link.close();
+      screenLink.close();
+      talk.hear(null);
+      faces.render([]);
+      cards.clear();
       if (st.conn) { const c = st.conn; st.conn = null; try { c.close(); } catch (e) { /* noop */ } }
       st.mediaOk = false;
       el.video.srcObject = null;
@@ -1713,11 +2106,7 @@
       }
     }
 
-    el.video.addEventListener('playing', () => {
-      const pc = st.call && st.call.peerConnection;
-      if (pc && pcState(pc) === 'connected') { st.mediaOk = true; refresh(); }
-      else if (!pc) { st.mediaOk = true; refresh(); }
-    });
+    ['playing', 'loadeddata', 'resize', 'timeupdate'].forEach(ev => el.video.addEventListener(ev, checkPicture));
     el.video.addEventListener('webkitendfullscreen', () => setTimeout(play, 50));
     el.video.addEventListener('pause', () => { if (st.mediaOk && document.visibilityState === 'visible') setTimeout(play, 300); });
 
@@ -1760,7 +2149,9 @@
     // Android, desktop and iPad: the whole player (video + chat + reactions)
     // goes fullscreen, and the screen locks to the video's orientation.
     // iPhone has no element fullscreen, so it falls back to the native player.
-    const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+    const appFs = NATIVE && NATIVE.fullscreen; // the phone app does its own fullscreen
+    let appFsOn = false;
+    const fsElement = () => (appFs ? appFsOn : null) || document.fullscreenElement || document.webkitFullscreenElement || null;
     const canFs = !!((el.player.requestFullscreen || el.player.webkitRequestFullscreen) &&
       (document.fullscreenEnabled || document.webkitFullscreenEnabled));
     function lockOrientation() {
@@ -1770,6 +2161,7 @@
       o.lock(w && ht && ht > w * 1.1 ? 'portrait' : 'landscape').catch(() => { /* desktop / not allowed */ });
     }
     async function enterFs() {
+      if (appFs) { appFsOn = true; NATIVE.fullscreen(true, el.video.videoWidth, el.video.videoHeight); onFsChange(); return; }
       if (canFs) {
         try {
           if (el.player.requestFullscreen) await el.player.requestFullscreen({ navigationUI: 'hide' });
@@ -1787,6 +2179,7 @@
       try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) { /* noop */ }
     }
     function exitFs() {
+      if (appFs) { appFsOn = false; NATIVE.fullscreen(false); onFsChange(); return; }
       unlockOrientation();
       const exit = document.exitFullscreen || document.webkitExitFullscreen;
       if (exit && fsElement()) Promise.resolve(exit.call(document)).catch(() => {});
@@ -1801,7 +2194,7 @@
     }
     document.addEventListener('fullscreenchange', onFsChange);
     document.addEventListener('webkitfullscreenchange', onFsChange);
-    el.video.addEventListener('resize', lockOrientation);
+    el.video.addEventListener('resize', () => { if (appFs && appFsOn) NATIVE.fullscreen(true, el.video.videoWidth, el.video.videoHeight); else lockOrientation(); clips.check(); tellState(); });
     el.fs.addEventListener('click', e => { e.stopPropagation(); if (fsElement()) exitFs(); else enterFs(); });
 
     // First time the phone is turned sideways without fullscreen, point at the button
@@ -1837,7 +2230,7 @@
     }));
 
     // Info sheet
-    el.info.addEventListener('click', e => { e.stopPropagation(); el.sheet.hidden = !el.sheet.hidden; el.info.classList.toggle('active', !el.sheet.hidden); showControls(); renderStats(); });
+    el.info.addEventListener('click', e => { e.stopPropagation(); el.sheet.hidden = !el.sheet.hidden; el.info.classList.toggle('active', !el.sheet.hidden); if (!el.sheet.hidden) showTools(false); showControls(); renderStats(); });
     $('#closeSheet').addEventListener('click', e => { e.stopPropagation(); el.sheet.hidden = true; el.info.classList.remove('active'); scheduleIdle(); });
     el.sheet.addEventListener('click', e => e.stopPropagation());
     $('#reconnectBtn').addEventListener('click', () => {
@@ -1851,22 +2244,130 @@
     const bufSeg = $('#bufferSeg');
     if (!canBuffer) bufSeg.closest('.field').hidden = true;
     function syncBuffer() { $$('button', bufSeg).forEach(b => b.classList.toggle('on', b.dataset.v === st.buffer)); }
-    function applyBuffer(pc) {
+    // Auto: no extra buffer to begin with. Adds some when the network makes the picture stutter, and hands it
+    // back once things are calm. A gap without network trouble (a paused film, a new source) doesn't count.
+    function tuneBuffer(o) {
+      if (st.buffer !== 'auto' || !st.mediaOk || o.kbps == null) return;
+      const rough = o.loss > 0 || o.nacks > 0 || o.jitter > 15, was = st.extra;
+      const add = performance.now() < st.calmUntil ? 0 : (o.freezes && rough ? 70 : 0) + (o.loss > 2 ? 30 : 0) + (o.jitter > 35 ? 20 : 0);
+      if (add) { st.extra = Math.min(320, st.extra + add); st.calm = 0; }
+      else if (++st.calm > 4 && st.extra) { st.extra = Math.max(0, st.extra - 15); st.calm = 3; }
+      if (st.extra !== was) applyBuffer();
+    }
+    const expectGap = () => { st.calmUntil = performance.now() + 5000; };
+    // Lip sync: the picture never waits for the sound. If it runs late, the sound is held back to match.
+    // Sound reaches us about 25 ms after it's made, plus its own buffer.
+    function syncLips(o) {
+      if (!st.mediaOk || o.playMs == null || !o.kbps) return;
+      const late = (st.sendMs == null ? 12 : st.sendMs) + o.playMs - 25;
+      const want = late < 60 ? 0 : Math.min(600, late), step = want - st.lip;
+      if (Math.abs(step) < 25 && want) return;
+      const was = st.lip;
+      st.lip = Math.round(Math.max(0, st.lip + Math.max(-60, Math.min(90, step))));
+      if (st.lip !== was) applyBuffer();
+    }
+    function applyBuffer() {
+      const pc = cam().pc, mids = cam().mids;
       if (!canBuffer || !pc) return;
-      const ms = st.buffer === 'smooth' ? 400 : null;
-      pc.getReceivers().forEach(r => {
+      // Movie only: voices always play as soon as they can
+      const ms = st.buffer === 'smooth' ? 400 : st.buffer === 'auto' ? st.extra : 0;
+      pc.getTransceivers().forEach(t => {
+        if (t.mid == null || t.mid === mids.voice) return;
+        const r = t.receiver, hold = t.mid === mids.audio ? Math.max(ms, st.lip) : ms;
         try {
-          if ('jitterBufferTarget' in r) r.jitterBufferTarget = ms;
-          else if ('playoutDelayHint' in r) r.playoutDelayHint = ms == null ? null : ms / 1000;
+          if ('jitterBufferTarget' in r) r.jitterBufferTarget = hold;
+          else if ('playoutDelayHint' in r) r.playoutDelayHint = hold / 1000;
         } catch (e) { /* noop */ }
       });
     }
     $$('button', bufSeg).forEach(b => b.addEventListener('click', () => {
-      st.buffer = b.dataset.v; store.set('beam.buffer', st.buffer); syncBuffer();
-      applyBuffer(st.call && st.call.peerConnection);
+      st.buffer = b.dataset.v; st.extra = 0; store.set('beam.buffer', st.buffer); syncBuffer();
+      applyBuffer();
     }));
     syncBuffer();
 
+    // ---------- voice chat
+    const talk = VOICE.Talk({
+      setTrack: t => link.setMic(t),
+      onMic: syncMic,
+      onLevel: (live, raw, clean) => voicePanel.level(clean || 0, raw || 0),
+      say: toast
+    });
+    const faces = VOICE.Faces($('#vFaces'), { me: CID, quiet: true });
+    if (talk.volumeWorks) el.video.volume = Math.max(0, Math.min(1, Number(store.get('beam.movieVol', 1))));
+    const voicePanel = VOICE.Panel($('#vVoice'), {
+      mic: talk.mic, say: toast,
+      sliders: talk.volumeWorks ? [
+        { title: 'Movie volume', get: () => el.video.volume, set: v => { el.video.volume = v; store.set('beam.movieVol', v); } },
+        { title: 'Voices volume', get: () => talk.volume, set: v => { talk.volume = v; } }
+      ] : []
+    });
+    [el.mic, el.stateMic].forEach(b => VOICE.talkButton(b, talk.mic));
+    VOICE.talkKeys(talk.mic, () => st.joined && !st.kicked);
+    let micSent = false;
+    el.stateMic.querySelector('svg').innerHTML = VOICE.MIC_OFF;
+    function syncMic() {
+      const m = talk.mic;
+      [el.mic, el.stateMic].forEach(b => {
+        b.classList.toggle('live', m.on);
+        b.classList.toggle('starting', m.starting);
+        b.classList.toggle('blocked', m.blocked);
+        b.querySelector('svg').innerHTML = m.on ? VOICE.MIC_ON : VOICE.MIC_OFF;
+        b.setAttribute('aria-pressed', String(m.on));
+      });
+      el.stateMic.querySelector('span').textContent = m.blocked ? 'Muted by host' : m.starting ? 'Starting…' : m.on ? 'Mic on' : 'Mic off';
+      tellState();
+      if (m.on !== micSent) { micSent = m.on; tx({ type: 'mic', on: m.on }); showControls(); }
+      voicePanel.sync();
+    }
+    function onPeople(list) {
+      list = list.slice(0, 40).filter(p => p && typeof p === 'object').map(p => ({ id: String(p.id || '').slice(0, 40), n: SOC.cleanName(p.n), mic: !!p.mic, blk: !!p.blk }));
+      faces.render(list);
+      const me = list.find(p => p.id === CID);
+      if (me) talk.mic.block(me.blk);
+    }
+
+    // ---------- drawing, polls, light, snapshots, clips
+    const ink = PARTY.Ink({
+      stage: el.stage, video: el.video,
+      send: d => { if (!(d.k === 'l' && !d.e && link.fast(Object.assign({ t: 'ink' }, d)))) tx(d); },
+      onToggle: on => { el.player.classList.toggle('drawing', on); showControls(); }
+    });
+    const cards = PARTY.Cards($('#vCards'), {
+      me: () => CID,
+      party() { const d = SOC.Reactions.get('🎉'); if (d) fx.play(d, { self: true }); },
+      onVote: (id, i) => { if (st.lab) demo.vote(i); else tx({ type: 'vote', id, i }); },
+      onReady: id => { if (st.lab) demo.ready(); else tx({ type: 'ready', id }); }
+    });
+    const ambient = PARTY.Ambient(el.video, $('#vAmbient'));
+    const shelf = CLIPS.Shelf($('#vShelf'));
+    const clips = CLIPS.Buffer({
+      stream: () => (st.hostLive && el.video.srcObject && el.video.srcObject.getVideoTracks().length ? el.video.srcObject : null),
+      size: () => `${el.video.videoWidth}x${el.video.videoHeight}`,
+      onState: () => { $('#vClips').checked = clips.on; }
+    });
+    function showTools(open) {
+      el.toolSheet.hidden = !open;
+      el.tools.classList.toggle('active', open);
+      if (open) { el.sheet.hidden = true; el.info.classList.remove('active'); }
+      showControls();
+    }
+    el.tools.addEventListener('click', e => { e.stopPropagation(); showTools(el.toolSheet.hidden); });
+    el.toolSheet.addEventListener('click', e => e.stopPropagation());
+    const tool = (id, fn) => $(id).addEventListener('click', () => { showTools(false); fn(); });
+    tool('#vDraw', () => { if (!st.mediaOk) { toast('Wait for the picture first', '', 1600); return; } if (st.chatOpen && !fsElement()) setChat(false); ink.set(true); });
+    tool('#vSnap', () => snap(el.video, ink, shelf, el.stage));
+    tool('#vAsk', () => { if (st.lab || tx({ type: 'ask' })) toast(`✋ Asked ${who() || 'the host'} to pause`, 'ok', 2200); });
+    clipButton($('#vClip'), clips, shelf, el.stage, () => {});
+    $('#vClip') && $('#vClip').addEventListener('click', () => showTools(false));
+    if (!clips.supported) $('#vClips').closest('.toggle-row').hidden = true;
+    $('#vClips').addEventListener('change', e => clips.set(e.target.checked));
+    const ambT = $('#vAmbientT');
+    ambT.checked = store.get('beam.ambient', true);
+    ambT.addEventListener('change', () => { store.set('beam.ambient', ambT.checked); ambient.set(ambT.checked); });
+    ambient.set(ambT.checked);
+    SOC.Look.panel($('#vLook'));
+    PARTY.Segs($('#viewer'));
 
     // ---------- reactions
     const fx = SOC.FX(() => el.reactLayer);
@@ -1943,6 +2444,7 @@
       const mine = !!(m.from && m.from === myId());
       const msg = { id: String(m.id || '').slice(0, 16), name: SOC.cleanName(m.name), from: m.from, host: !!m.host, sys: !!m.sys, text, ts: Number(m.ts) || Date.now() };
       if (!chat.add(msg, mine) || mine || history || msg.sys) return;
+      tell('chat', msg);
       if (!st.chatOpen) {
         st.unread++;
         renderBadge();
@@ -2022,7 +2524,7 @@
     function scheduleIdle() {
       clearTimeout(st.idleTimer);
       st.idleTimer = setTimeout(() => {
-        const sheetsClosed = el.sheet.hidden && (!labSheet || labSheet.hidden);
+        const sheetsClosed = el.sheet.hidden && el.toolSheet.hidden && !ink.on && (!labSheet || labSheet.hidden);
         if (st.mode === 'hidden' && sheetsClosed && st.mediaOk && !picker.isOpen && !rail.busy &&
             !el.player.classList.contains('typing')) el.player.classList.add('idle');
         else if (st.mode === 'hidden') scheduleIdle();
@@ -2032,6 +2534,7 @@
     let lastTap = 0, tapTimer = null, streakUntil = 0;
     el.stage.addEventListener('click', e => {
       if (e.target.closest('button, input, .sheet, .v-controls, .rx-picker')) return;
+      if (!el.toolSheet.hidden) { showTools(false); return; }
       if (!el.state.classList.contains('gone') || pts.size) return;
       const now = Date.now();
       if (now < streakUntil || now - lastTap < 280) {
@@ -2057,18 +2560,22 @@
     function ensureStats() {
       if (st.statsTimer) return;
       st.statsTimer = setInterval(async () => {
-        const pc = st.call && st.call.peerConnection;
+        const pc = cam().pc;
         if (!pc || pcState(pc) === 'closed') { el.chip.hidden = true; return; }
-        try { st.stats = await readStats(pc, 'in', st.stats); } catch (e) { return; }
+        try { st.stats = await readStats(pc, 'in', st.stats, cam().mids); } catch (e) { return; }
         const o = st.stats;
+        tuneBuffer(o);
+        syncLips(o);
+        // Encoding on the PC + the trip here + waiting and decoding + one screen refresh
+        st.delay = o.playMs == null || !o.kbps ? null : Math.round((st.sendMs == null ? 12 : st.sendMs) + (o.rtt || 0) / 2 + o.playMs + 16);
         if (st.mediaOk && o.w) {
           el.chip.hidden = false;
-          el.chip.textContent = `${shortRes(o.w, o.h)}${o.fps != null ? o.fps : ''} · ${fmtRate(o.kbps)}`;
+          el.chip.textContent = `${shortRes(o.w, o.h)}${o.fps != null ? o.fps : ''} · ${fmtRate(o.kbps)}${st.delay != null ? ' · ' + st.delay + ' ms' : ''}`;
         } else el.chip.hidden = true;
         if (!el.sheet.hidden) renderStats();
         if (++st.statsN % 2 === 0 && st.conn && st.conn.open) {
           try {
-            st.conn.send({ type: 'stats', s: { w: o.w || 0, h: o.h || 0, fps: o.fps, kbps: o.kbps != null ? Math.round(o.kbps) : null, loss: o.loss != null ? Math.round(o.loss * 10) / 10 : null, path: o.path || null } });
+            st.conn.send({ type: 'stats', s: { w: o.w || 0, h: o.h || 0, fps: o.fps, kbps: o.kbps != null ? Math.round(o.kbps) : null, loss: o.loss != null ? Math.round(o.loss * 10) / 10 : null, delay: st.delay, path: o.path || null } });
           } catch (e) { /* noop */ }
         }
       }, 1000);
@@ -2076,6 +2583,8 @@
     function renderStats() {
       const o = st.stats || {};
       const rows = [
+        ['Total delay', st.delay != null ? `~${st.delay} ms` : '–'],
+        ['Picture buffer', o.playMs != null ? `${Math.round(o.playMs)} ms` : '–'],
         ['Resolution', o.w ? `${o.w}×${o.h}` : '–'],
         ['Frame rate', o.fps != null ? o.fps + ' fps' : '–'],
         ['Video', fmtRate(o.kbps)],
@@ -2113,13 +2622,13 @@
       if (!p || p.destroyed) { createPeer(); return; }
       if (p.disconnected) { schedulePeerRetry(p, 0); return; }
       if (!(st.conn && st.conn.open)) { connectHost(); return; }
-      const pc = st.call && st.call.peerConnection;
-      if (st.hostLive && (!pc || ['failed', 'closed'].includes(pcState(pc)))) requestRejoin();
+      if (['failed', 'closed'].includes(pcState(cam().pc))) requestRejoin();
+      talk.nudge();
       if (el.video.srcObject && el.video.paused) play();
     }
 
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') { requestWake(); nudge(); }
+      if (document.visibilityState === 'visible') { expectGap(); requestWake(); nudge(); }
     });
     window.addEventListener('online', nudge);
     window.addEventListener('pagehide', () => { if (st.conn && st.conn.open) { try { st.conn.send({ type: 'bye' }); } catch (e) { /* noop */ } } });
@@ -2132,6 +2641,7 @@
       el.nameInput.blur();
       st.joined = true;
       try { el.video.load(); } catch (e) { /* noop: unlocks playback on iOS */ }
+      talk.unlock();
       requestWake();
       setStatus('warn', 'Connecting');
       setState('connecting', 'Connecting…', 'Reaching the stream…');
@@ -2139,7 +2649,7 @@
     });
     el.retry.addEventListener('click', fullReconnect);
 
-    // ---------- hidden test mode (tap the logo / "Stream info" title 7×)
+    // ---------- hidden test mode (tap the logo / "Settings" title in ⚙ 7×)
     const lab = { src: null, bots: null, title: '' };
     let labSheet = null;
     function openLab() {
@@ -2151,6 +2661,38 @@
     const labProgress = n => toast(`${n} more tap${n > 1 ? 's' : ''} for test mode`, '', 700);
     SOC.Test.secretTaps(el.stateIcon, 7, labProgress, openLab);
     SOC.Test.secretTaps($('#infoSheet .sheet-head h3'), 7, labProgress, openLab);
+
+    // The new features, played by pretend friends
+    const demo = {
+      p: null, r: null,
+      poll() {
+        const p = demo.p = PARTY.Poll('Next episode?', ['Yes!', 'Sleep first', 'Snacks, then yes'], 12);
+        const show = () => cards.poll(p.view());
+        show();
+        [900, 1700, 2600, 3300, 4600, 6000].forEach((t, i) => setTimeout(() => { p.vote('bot' + i, [0, 2, 0, 1, 0, 2][i]); show(); }, t));
+        setTimeout(() => { p.open = false; show(); }, 12000);
+      },
+      vote(i) { if (demo.p && demo.p.vote(CID, i)) cards.poll(demo.p.view()); },
+      people: () => [{ id: 'host', n: 'Maya' }, { id: 'b1', n: 'Kabir' }, { id: 'b2', n: 'Zoe' }, { id: CID, n: st.myName }],
+      check() {
+        const r = demo.r = PARTY.Ready();
+        demo.show();
+        [900, 2200].forEach((t, i) => setTimeout(() => { r.mark('b' + (i + 1)); demo.show(); }, t));
+      },
+      show() { const r = demo.r; cards.ready(r.view(demo.people())); if (r.all(demo.people())) setTimeout(() => PARTY.countdown(el.stage, 3, () => PARTY.reveal(el.video)), 1300); },
+      ready() { if (demo.r && demo.r.mark(CID)) demo.show(); },
+      draw() {
+        const id = SOC.rid(8), n = 90;
+        for (let i = 0; i <= n; i++) setTimeout(() => { const a = i / n * Math.PI * 2; ink.remote({ id, from: 'bot', k: 'p', c: '#ff4d6d', e: i === n, p: [Math.round(5000 + 1050 * Math.pow(Math.sin(a), 3) * 1.6), Math.round(4700 - (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) * 190)] }, 'Zoe'); }, i * 14);
+      },
+      voices() {
+        const list = demo.people().map(p => Object.assign(p, { mic: p.id !== CID }));
+        faces.render(list);
+        const ids = ['host', 'b1', 'b2'];
+        let k = 0;
+        const t = setInterval(() => { const l = {}; if (k % 40 < 34) l[ids[Math.floor(k / 40) % 3]] = 3 + Math.round(Math.random() * 6); faces.levels(l); if (++k > 200) { clearInterval(t); faces.levels({}); faces.render([]); } }, 85);
+      }
+    };
 
     function labStart() {
       st.lab = true; st.joined = true; st.hostLive = true; st.hostPaused = false;
@@ -2236,6 +2778,10 @@
         <div class="lab-grid">
           <button class="btn btn-ghost btn-sm" data-act="msg">Send a message</button>
           <button class="btn btn-ghost btn-sm" data-act="storm">Reaction storm</button>
+          <button class="btn btn-ghost btn-sm" data-demo="voices">Voices</button>
+          <button class="btn btn-ghost btn-sm" data-demo="draw">Drawing</button>
+          <button class="btn btn-ghost btn-sm" data-demo="poll">Poll</button>
+          <button class="btn btn-ghost btn-sm" data-demo="check">Ready check</button>
         </div>
         <button class="btn btn-ghost btn-block" data-act="exit">Exit test mode</button>`;
       el.stage.appendChild(labSheet);
@@ -2252,6 +2798,7 @@
       q('[data-bot="chat"]').addEventListener('change', e => lab.bots.setChat(e.target.checked));
       q('[data-bot="rx"]').addEventListener('change', e => lab.bots.setReactions(e.target.checked));
       q('[data-act="msg"]').addEventListener('click', () => { lab.bots.say(); toggleLabSheet(false); });
+      labSheet.querySelectorAll('[data-demo]').forEach(b => b.addEventListener('click', () => { toggleLabSheet(false); demo[b.dataset.demo](); }));
       q('[data-act="storm"]').addEventListener('click', () => { lab.bots.storm(); toggleLabSheet(false); });
       q('[data-act="exit"]').addEventListener('click', () => {
         let back = '';
@@ -2266,12 +2813,28 @@
       setState('join', el.stateTitle.textContent, 'Tap below to join. Turn your phone sideways for the best view.');
       setStatus('', 'Not connected');
     }
+    if (NATIVE && NATIVE.viewer) {
+      NATIVE.viewer({
+        mic: on => (on == null ? talk.mic.toggle() : talk.mic.set(!!on)),
+        mute: on => { st.wantMuted = on == null ? !el.video.muted : !!on; el.video.muted = st.wantMuted; updateMuteUi(); },
+        react: id => { const d = SOC.Reactions.get(id); if (d) react(d); },
+        /** Shrunk into a floating window: only the picture */
+        mini: on => { el.player.classList.toggle('mini', !!on); if (on) { el.sheet.hidden = true; showTools(false); picker.close(); } },
+        exitFs, get fs() { return !!fsElement(); }, setChat, get chatOpen() { return st.chatOpen; },
+        back() { // Android's back gesture, one layer at a time
+          if (picker.isOpen) picker.close(); else if (ink.on) ink.set(false); else if (!el.toolSheet.hidden) showTools(false);
+          else if (!el.sheet.hidden) { el.sheet.hidden = true; el.info.classList.remove('active'); } else if (st.chatOpen) setChat(false); else if (fsElement()) exitFs(); else return false;
+          return true;
+        },
+        nudge, state: tellState, toast
+      });
+    }
   }
 
   // ------------------------------------------------------------------ boot
   function boot() {
     document.body.classList.remove('booting');
-    if (typeof Peer !== 'function') {
+    if (typeof Peer !== 'function' || !(SOC && LINK && VOICE && PARTY && CLIPS)) {
       document.body.innerHTML = '<div class="noscript">Could not load Beam. Check your connection and refresh.</div>';
       return;
     }

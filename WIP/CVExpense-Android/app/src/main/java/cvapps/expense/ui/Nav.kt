@@ -77,6 +77,8 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import cvapps.expense.Hub
 import cvapps.expense.data.Agg
+import cvapps.expense.data.Lend
+import cvapps.expense.data.Loan
 import cvapps.expense.data.Settings
 import cvapps.expense.data.Snap
 import cvapps.expense.data.Txn
@@ -91,7 +93,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 enum class Tab(private val key: String, val icon: String) {
-    Overview("overview", "overview"), Ledger("ledger", "ledger"), Analytics("insights", "insights"), Budgets("budgets", "budgets");
+    Home("overview", "home"), Ledger("ledger", "ledger"), Lending("lending", "lend"), Insights("insights", "insights");
     val label get() = t("nav.$key")
 }
 
@@ -107,7 +109,13 @@ class LedgerView {
 }
 
 sealed interface Page {
-    class Entry(val tx: Txn?, val income: Boolean = false, val day: Int? = null) : Page
+    class Entry(val tx: Txn?, val income: Boolean = false, val day: Int? = null, val lend: Boolean = false, val got: Boolean = false) : Page
+    /** A lending entry for someone you already have; [settle] fills in what is left to pay. */
+    class Owe(val person: String, val gave: Boolean, val loan: Loan? = null, val settle: Double = 0.0) : Page
+    class Who(val id: String) : Page
+    class EditWho(val id: String) : Page
+    class Due(val id: String) : Page
+    data object Split : Page
     class Limit(val title: String, val sub: String, val value: Double, val hints: List<Pair<String, Double>>, val onSave: (Double) -> Unit) : Page
     data object Search : Page
     data object Settings : Page
@@ -119,17 +127,19 @@ sealed interface Page {
 /** Something open on top of the tabs. It grows out of [from] and goes back there when closed. */
 @Stable
 class Overlay(val page: Page, val from: Rect?, val fromR: Dp, val fill: Color?, val icon: String?) {
-    val full = page === Page.Settings
+    val full = page === Page.Settings || page is Page.Who
     val p = Animatable(0f)
     var dy by mutableFloatStateOf(0f)
     var leaving by mutableStateOf(false)
 }
 
 object Nav {
-    var tab by mutableStateOf(Tab.Overview); private set
-    var prev = Tab.Overview; private set
+    var tab by mutableStateOf(Tab.Home); private set
+    var prev = Tab.Home; private set
     val stack = mutableStateListOf<Overlay>()
     val ledger = LedgerView()
+    /** Which part of Insights is showing: 0 month, 1 budget, 2 trends. */
+    var part by mutableIntStateOf(0)
     /** Tapping the current tab again scrolls it to the top. */
     val again = mutableStateMapOf<Tab, Int>()
     val scroll = mutableStateMapOf<Tab, () -> Int>()
@@ -145,12 +155,13 @@ object Nav {
     }
     fun openDay(d: Int) { ledger.clear(); ledger.month = monthOf(d); ledger.day = d; goLedger() }
     fun openMonth(m: Int, cat: String? = null, type: String = "all") { ledger.clear(); ledger.month = m; ledger.cat = cat; ledger.type = type; goLedger() }
+    fun openPart(i: Int) { part = i; if (tab != Tab.Insights) go(Tab.Insights) }
     private fun goLedger() { again[Tab.Ledger] = (again[Tab.Ledger] ?: 0) + 1; if (tab != Tab.Ledger) go(Tab.Ledger) }
-    fun reset() { stack.clear(); prev = Tab.Overview; tab = Tab.Overview; ledger.clear() }
+    fun reset() { stack.clear(); prev = Tab.Home; tab = Tab.Home; part = 0; ledger.clear() }
 }
 
 // ── data for screens ──────────────────────────────────────────
-private val EMPTY by lazy { Settings.from(emptyMap()).let { Snap(emptyList(), it, "local", false, null, compute(emptyList(), it)) } }
+private val EMPTY by lazy { Settings.from(emptyMap()).let { Snap(emptyList(), it, "local", false, null, compute(emptyList(), it), Lend(emptyList(), today())) } }
 
 /** The current data. A tab that is off screen keeps its last copy and catches up when it is shown again. */
 @Composable
@@ -193,7 +204,8 @@ fun OverlayHost(o: Overlay, top: Boolean, content: @Composable () -> Unit) {
         scope.launch { o.p.animateTo(0f, spring(1f, if (o.full) 300f else 360f, .004f)); Nav.stack.remove(o) }
         Unit
     } } }
-    LaunchedEffect(o) { o.p.animateTo(1f, spring(.86f, 290f, .0008f)) }
+    val rise = remember(o) { { o.p.value } }
+    LaunchedEffect(o) { o.p.animateTo(1f, spring(.8f, 270f, .0008f)) }
     PredictiveBackHandler(top && !o.leaving) { events ->
         try { events.collect { o.p.snapTo(1f - .2f * it.progress) }; close() } catch (e: CancellationException) { scope.launch { o.p.animateTo(1f, snappy()) }; throw e }
     }
@@ -225,7 +237,7 @@ fun OverlayHost(o: Overlay, top: Boolean, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Spacer(Modifier.fillMaxSize().drawBehind { drawRect(p.scrim, alpha = o.p.value.coerceIn(0f, 1f)) }.pointerInput(o) { detectTapGestures { close() } })
         val statusTop = WindowInsets.statusBars
-        Layout({ CompositionLocalProvider(LocalClose provides close, content = content) }, Modifier.fillMaxSize()
+        Layout({ CompositionLocalProvider(LocalClose provides close, LocalRise provides rise, content = content) }, Modifier.fillMaxSize()
             .graphicsLayer {
                 val q = o.p.value.coerceIn(0f, 1f)
                 val r0 = if (o.from != null) o.fromR.toPx() else 26.dp.toPx(); val r1 = if (o.full) 0f else 26.dp.toPx()
