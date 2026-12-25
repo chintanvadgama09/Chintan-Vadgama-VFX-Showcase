@@ -74,15 +74,19 @@ class MainActivity : ComponentActivity() {
 
     // ---------------------------------------------------------------- permissions, one question at a time
     private var asked: ((Boolean) -> Unit)? = null
-    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> asked?.also { asked = null }?.invoke(ok) }
-    private val settings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { asked?.also { asked = null }?.invoke(false) }
+    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> answered(ok) }
+    private val settings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { answered(false) }
     private var picked: ((Int, Intent?) -> Unit)? = null
     private val consent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> picked?.also { picked = null }?.invoke(r.resultCode, r.data) }
     private var files: ValueCallback<Array<Uri>>? = null
     private val chooser = registerForActivityResult(ActivityResultContracts.GetContent()) { u -> files?.onReceiveValue(if (u == null) null else arrayOf(u)); files = null }
 
     private fun has(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
-    private fun ask(p: String, then: (Boolean) -> Unit) { if (has(p)) then(true) else { asked?.invoke(false); asked = then; permission.launch(p) } }
+    private val waiting = ArrayDeque<() -> Unit>()
+    /** Runs when no other question is open, or waits until that one is answered */
+    private fun turn(f: () -> Unit) { if (asked != null) waiting.addLast(f) else f() }
+    private fun answered(yes: Boolean) { val f = asked; asked = null; f?.invoke(yes); while (asked == null) (waiting.removeFirstOrNull() ?: break)() }
+    private fun ask(p: String, then: (Boolean) -> Unit) { if (has(p)) then(true) else turn { if (has(p)) then(true) else { asked = then; permission.launch(p) } } }
     private fun micAllowed(then: (Boolean) -> Unit) = ask(Manifest.permission.RECORD_AUDIO) { ok -> if (ok) ShareService.micAllowed(); then(ok) }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -152,9 +156,12 @@ class MainActivity : ComponentActivity() {
             "perms" -> ok(JSONObject().put("overlay", Settings.canDrawOverlays(this)).put("mic", has(Manifest.permission.RECORD_AUDIO)).put("links", linksOn()))
             "ask" -> when (o.optString("what")) {
                 "mic" -> micAllowed { ok(it) }
-                "overlay" -> { asked = { ShareService.overlayAllowed(); ok(Settings.canDrawOverlays(this)) }; open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
-                "links" -> { asked = { ok(linksOn()) }; if (Build.VERSION.SDK_INT >= 31) open(Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:$packageName"))) else ok(true) }
+                "overlay" -> turn { asked = { ShareService.overlayAllowed(); ok(Settings.canDrawOverlays(this)) }; open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
+                "app" -> turn { asked = { ok(true) }; open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
+                "links" -> if (Build.VERSION.SDK_INT < 31) ok(true) else turn { asked = { ok(linksOn()) }; open(Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:$packageName"))) }
             }
+            "output" -> ok(output())
+            "awake" -> bright(o.optBoolean("on"))
             "watch" -> viewer(o)
             "fs" -> fullscreen(o.optBoolean("on"), o.optInt("w", 16), o.optInt("h", 9))
             "copy" -> { getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Beam", o.optString("t"))); ok(true) }
@@ -166,7 +173,16 @@ class MainActivity : ComponentActivity() {
             "home" -> web.loadUrl(HOME)
         }
     }
-    private fun open(i: Intent) { try { settings.launch(i) } catch (_: ActivityNotFoundException) { asked?.also { asked = null }?.invoke(false) } }
+    private fun open(i: Intent) { try { settings.launch(i) } catch (_: ActivityNotFoundException) { answered(false) } }
+    /** Android's own "where should sound come out" panel */
+    private fun output(): Boolean = try {
+        when {
+            Build.VERSION.SDK_INT >= 34 -> android.media.MediaRouter2.getInstance(this).showSystemOutputSwitcher()
+            Build.VERSION.SDK_INT >= 31 -> { sendBroadcast(Intent("com.android.systemui.action.LAUNCH_MEDIA_OUTPUT_DIALOG").setPackage("com.android.systemui").putExtra("package_name", packageName)); true }
+            Build.VERSION.SDK_INT >= 29 -> { startActivity(Intent("com.android.settings.panel.action.MEDIA_OUTPUT").putExtra("com.android.settings.panel.extra.PACKAGE_NAME", packageName)); true }
+            else -> false
+        }
+    } catch (_: Exception) { false }
     private fun linksOn(): Boolean {
         if (Build.VERSION.SDK_INT < 31) return true
         val m = getSystemService(android.content.pm.verify.domain.DomainVerificationManager::class.java)
@@ -178,7 +194,7 @@ class MainActivity : ComponentActivity() {
         val go = {
             val m = getSystemService(MediaProjectionManager::class.java)
             val i = if (Build.VERSION.SDK_INT >= 34) m.createScreenCaptureIntent(if (o.optString("kind") == "screen") MediaProjectionConfig.createConfigForDefaultDisplay() else MediaProjectionConfig.createConfigForUserChoice()) else m.createScreenCaptureIntent()
-            picked = { code, data -> if (code != RESULT_OK || data == null) ok(null) else { web.awake = true; ShareService.share(this, code, data, o) { r, e -> if (r == null) bad(e) else ok(r) } } }
+            picked = { code, data -> if (code != RESULT_OK || data == null) ok(null) else { web.awake = true; ShareService.share(this, code, data, o) { r, e -> if (r == null) bad(e) else { ok(r); if (o.optString("kind") == "app") follow() } } } }
             consent.launch(i)
         }
         val sound = { if (o.optBoolean("audio")) micAllowed { yes -> if (!yes) o.put("audio", false); go() } else go() } // Android files the phone's own sound under "microphone"
@@ -186,16 +202,30 @@ class MainActivity : ComponentActivity() {
     }
 
     // ---------------------------------------------------------------- watching
+    /** You picked an app to share while watching someone. Android opened that app right away, on top of Beam:
+        come to the front for a moment and shrink into the small window, so you see both. */
+    private var shrink = false
+    private fun follow() = root.postDelayed({
+        if (watching && pipOk && ShareService.sharing && hasPip() && !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !isInPictureInPictureMode && Settings.canDrawOverlays(this)) {
+            shrink = true
+            try { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)) } catch (_: Exception) { shrink = false }
+        }
+    }, 900)
+    override fun onPostResume() {
+        super.onPostResume()
+        if (shrink) { shrink = false; if (hasPip()) try { enterPictureInPictureMode(pipParams()) } catch (_: Exception) {} }
+    }
     private fun viewer(o: JSONObject) {
         val was = joined
         joined = o.optBoolean("joined"); watching = o.optBoolean("live"); pipOk = o.optBoolean("pip", true); listenOk = o.optBoolean("listen", true)
         if (o.optInt("w") > 0 && o.optInt("h") > 0) { vw = o.optInt("w"); vh = o.optInt("h") }
         web.awake = joined || ShareService.sharing
-        if (joined) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        bright(joined)
         val keep = joined && listenOk
         if (keep && !was) ShareService.watch(this, true, o.optString("host")) else if (!keep) ShareService.watch(this, false, "")
         if (hasPip()) setPictureInPictureParams(pipParams())
     }
+    private fun bright(on: Boolean) = if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     private fun hasPip() = Build.VERSION.SDK_INT >= 26 && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
     private fun pipParams(): PictureInPictureParams = PictureInPictureParams.Builder().apply {
         val r = (vw.toDouble() / vh).coerceIn(0.42, 2.39)
@@ -209,8 +239,8 @@ class MainActivity : ComponentActivity() {
     private fun pip(i: PictureInPictureModeChangedInfo) {
         tell("pip", JSONObject().put("on", i.isInPictureInPictureMode))
         ViewCompat.requestApplyInsets(root)
-        // Closed with the cross, not opened again: that means you're done watching
-        if (!i.isInPictureInPictureMode && lifecycle.currentState == Lifecycle.State.CREATED) web.loadUrl(HOME)
+        // Closed with the cross, not opened again: that means you're done watching. Unless you're sharing your own screen too
+        if (!i.isInPictureInPictureMode && !ShareService.sharing && lifecycle.currentState == Lifecycle.State.CREATED) web.loadUrl(HOME)
     }
     private fun fullscreen(on: Boolean, w: Int, h: Int) {
         full = on
@@ -247,12 +277,17 @@ class MainActivity : ComponentActivity() {
         Rtc.reset(); ShareService.stop("*")
         if (joined) viewer(JSONObject())
         if (full) fullscreen(false, 0, 0)
+        bright(false)
         web.awake = false
     }
     private inner class Chrome : WebChromeClient() {
         override fun getDefaultVideoPoster(): android.graphics.Bitmap = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888) // not the big grey play sign
         override fun onPermissionRequest(r: PermissionRequest) = runOnUiThread {
-            if (r.origin.host == HOST && r.resources.contentEquals(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))) micAllowed { if (it) r.grant(r.resources) else r.deny() } else r.deny()
+            fun one(p: String) = r.origin.host == HOST && r.resources.contentEquals(arrayOf(p))
+            val then = { yes: Boolean -> if (yes) r.grant(r.resources) else r.deny() }
+            if (one(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) micAllowed(then)
+            else if (one(PermissionRequest.RESOURCE_VIDEO_CAPTURE) && web.url?.startsWith(HOME) == true) ask(Manifest.permission.CAMERA, then) // only to scan a QR code
+            else r.deny()
         }
         override fun onShowFileChooser(v: WebView, cb: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean {
             files?.onReceiveValue(null); files = cb

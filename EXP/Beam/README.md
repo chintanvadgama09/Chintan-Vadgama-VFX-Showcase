@@ -21,18 +21,40 @@ It's pure static files with no build step. If you use your custom domain, put it
    - Sharing a *window* can't capture audio (browser limitation). Share the tab or the whole screen instead.
 3. Pick a profile. You can change profiles, resolution, fps and bitrate **live while streaming**.
 
-**On her phone:** open the link and tap **Join stream**. That's it. Turn the phone sideways or tap fullscreen. Pinch to switch between fit and fill.
+**On her phone:** open the link and tap **Join stream**. That's it. Turn the phone sideways or tap fullscreen. Pinch to zoom.
+
+The PC page has three tabs (keys **1**, **2** and **3**):
+
+- **Share:** your picture, the invite link and its QR code.
+- **Room:** polls, ready check, countdown, all reactions and the people watching, with their live stats.
+- **Settings:** stream quality, mic and speaker, sounds, room and connection.
+
+**Chat and reactions stay at the side** in Share and Room. The bar at the bottom is always there: mic, draw, pause, stop and chat. On a narrow window or a phone, the chat is in the Room tab.
 
 The link is **permanent** (stored in your browser), so she can bookmark it. If she opens it before you're online, it waits and connects automatically when you open Beam.
 
 After you update Beam, everyone should refresh the page once. If someone still has the old one open, Beam says so.
+
+## Several screens at once
+
+Anyone in the room can share while they watch, so two or three people can show their screens at the same time.
+
+- **To share while you watch:** press the screen button at the top right of the video. Press it again to pause, change or stop, or to pick a quality.
+- **To choose whom you see:** small pictures of every shared screen sit next to the video. Everyone picks their own.
+- Each screen goes straight from the person who shares it to the people who watch it. If two people can't reach each other, your PC passes it on.
+- Browsers on phones can't share a screen. The Android app can.
+- Don't want it? Turn off **Others can share too** under **Settings → Room**.
+
+## Zoom
+
+Pinch, use the mouse wheel, or press the magnifier for a slider. Drag to look around. **Fit** and **Fill** are next to the slider. On a keyboard: **+**, **−** and **0** for back to normal. Drawings and reactions stay in the right place.
 
 ## Apps
 
 There's also an app for Windows and one for Android. They use the same links and rooms as this page.
 
 - **Windows:** your viewers' reactions and messages appear over your screen, and only you see them. Hold **Alt + right mouse button** for a reaction wheel, and press **Alt + C** for chat.
-- **Android:** watch in a small window over other apps, or share the phone's own screen and sound.
+- **Android:** scan the QR code to join, watch in a small window over other apps, or share the phone's own screen and sound.
 
 The page and the apps have to be the same version, so publish this folder when you update the apps.
 
@@ -45,7 +67,12 @@ Everyone in the room can talk, even before you start sharing. Everyone joins mut
 - On the PC, **tap a face** to mute that person for everyone.
 - Your PC mixes the voices, so each phone sends and receives just one voice stream.
 
-**Noise removal** runs on each person's own device. Pick a mode in the Voice card (PC) or in Settings (phone):
+**Choose the microphone and the speaker** with the small arrow next to the mic button, or under **Settings → Mic & speaker**. The speaker is for voices, the movie and Beam's own sounds. iPhones and most Android browsers don't let a website choose the speaker.
+
+- **Automatic** uses your computer's default microphone. If that isn't a real microphone (some sound cards use "Stereo Mix", which only records what the PC plays), Beam picks a real one and tells you.
+- If the mic is on but nothing comes in, Beam says so instead of leaving you talking to nobody.
+
+**Noise removal** runs on each person's own device. Pick a mode under **Settings → Mic & speaker** (PC) or in Settings (phone):
 
 | Mode | What it does | Extra delay |
 |------|--------------|------------:|
@@ -54,9 +81,18 @@ Everyone in the room can talk, even before you start sharing. Everyone joins mut
 | **Strong** (default) | AI (RNNoise) for steady noise like fans and hum | about 20 ms |
 | Max | Bigger AI (GTCRN) that also removes typing and clicks. Uses more battery | about 30 ms |
 
-**Test my mic** records 4 seconds and plays it back before and after. Nobody else hears the test. **More voice settings** has a noise gate, echo cancellation, the microphone choice and volumes.
+**Test my mic** records 4 seconds and plays it back before and after. Nobody else hears the test. Below it are a noise gate, echo cancellation and volumes.
 
 If viewers hear themselves echo, share a **tab** instead of the whole screen: whole-screen sound can include the voices playing on your PC.
+
+## Sounds
+
+A soft tone when someone writes, and a small sound for each reaction. Everyone sets their own, on their own device, under **Settings → Sounds** (on a phone: the settings button over the video, then **Sounds**).
+
+- **Message tone** and **Reaction sounds** each have a switch. There are four tones to pick from, and one volume for both.
+- Your own messages are silent. When the chat is open in front of you, the tone is softer.
+- They play through the speaker you chose and never go into the stream. If your browser can't keep them out while you share the whole computer's sound, they stay quiet until you stop, and the page says so.
+- A viewer who mutes Beam mutes these too.
 
 ## Watch party
 
@@ -65,13 +101,13 @@ If viewers hear themselves echo, share a **tab** instead of the whole screen: wh
 - **Ready check:** when everyone has tapped **I'm ready**, a 3 · 2 · 1 starts by itself.
 - **3 · 2 · 1:** a countdown on every screen. It also plays when you start sharing (you can turn that off).
 - **Ambient light:** the picture's colours glow around it, and fill the black bars on phones.
-- **Cinema layout** (PC): the picture fills the page.
+- **More room for the picture** (PC): fold the chat away with the arrow above it. New messages then pop up, and **Chat** at the bottom brings it back.
 - **Ask to pause** (phone, in ✨): you get a message with a Pause button.
-- **Snapshot** saves a still. **Clip** saves up to the last 30 seconds as a video. The first tap starts keeping them, and each tap after that saves one. Both stay on the device that took them. Voices aren't recorded. If the picture changes size (weak network), the clip starts again from there, so it can be shorter. Streaming services with copy protection show up black, as they do when you share them.
+- **Snapshot** saves a still picture on the device that took it. Streaming services with copy protection show up black, as they do when you share them.
 
 ## Delay
 
-Beam shows the estimated **total delay** on the phone and in your Viewers panel. In the phone's Settings:
+Beam shows the estimated **total delay** on the phone and in the **Room** tab. In the phone's Settings:
 
 - **Auto** (default): no added buffer. It adds a little when the network makes the picture stutter, and takes it away again.
 - **Instant**: never adds any.
@@ -82,7 +118,7 @@ For the least delay: 5 GHz Wi-Fi or a cable on the PC, H.264, and a profile your
 ## Chat & reactions
 
 - **Chat:** everyone in the room can chat. On the phone, tap 💬. It docks under the video when the phone is upright, and beside it when the phone is sideways. In fullscreen it opens as a small floating window over the picture instead. With the chat closed, new messages pop up over the video (also in fullscreen): tap one to open the chat, swipe it away to dismiss it. Late joiners see the recent history.
-- **Pop-out chat (PC, Chrome/Edge):** click **Pop out** on the Chat card. Chat and reactions then float on top of everything while you watch in another tab or app.
+- **Pop-out chat (PC, Chrome/Edge):** click the small window button above the chat. Chat and reactions then float on top of everything while you watch in another tab or app.
 - **Reactions:** 18 built-in reactions, each with its own animation (silent). Tap the smiley ➕ for the full set. On a phone held sideways, your recent reactions sit in a rail on the right edge.
 - **Custom reactions:** in the reaction picker, tap **＋** and use any emoji, short text (e.g. "LOL") or a picture. It's shared with everyone in the room automatically, and saved in your browser for next time.
 
@@ -94,7 +130,8 @@ For the least delay: 5 GHz Wi-Fi or a cable on the PC, H.264, and a profile your
   - **Tap** a reaction to send it. **Hold** it to keep sending.
   - **Slide** your thumb along the reaction rail: the one under your thumb pops up, and letting go sends it.
   - When the controls are hidden, a small ☺ handle stays in the corner. Tap it to bring the controls back, or press it and slide straight onto a reaction.
-- **Pinch** the video (or use the ⤢ button) to switch between fit and fill.
+- **Pinch** the video to zoom, or tap the magnifier for a slider with **Fit** and **Fill**.
+- **The buttons and stats stay** for 10 seconds after a tap (5 with a mouse). In ⚙ you can choose 5 seconds, 10 seconds, or until you tap.
 
 ## Hidden test mode
 
@@ -115,22 +152,22 @@ Tap the **Beam logo 7 times** quickly (on the PC page). On a phone, tap the logo
 
 Tips:
 - **Content type**: “Video / Movie” keeps motion smooth; “Text / Slides” keeps text crisp.
-- The **Viewers** panel shows live stats: what you send, what she actually sees, loss and ping. It will warn you if your CPU or network is the bottleneck; drop a profile when that happens.
+- The **Room** tab shows live stats for each viewer: what you send, what she actually sees, loss and ping. It will warn you if your CPU or network is the bottleneck; drop a profile when that happens.
 - Your upload speed is the limit. 8 Mbps needs roughly 10+ Mbps of upload.
 
 ## If she can't connect (rare)
 
-Most home and mobile networks connect directly. Carrier-grade NAT (common on Jio/Airtel mobile data, JioFi and AirFiber), phone hotspots and office Wi-Fi often block that. When it happens, the phone shows **"Can't reach … directly"** and your PC shows a warning toast. Then WebRTC needs a **TURN relay**:
+Most home and mobile networks connect directly. Carrier-grade NAT (common on Jio/Airtel mobile data, JioFi and AirFiber), phone hotspots and office Wi-Fi often block that. When it happens, the phone shows **"Can't reach … directly"** and your PC shows a warning. Then WebRTC needs a **TURN relay**:
 
 **The quick way:** open `private/Set up TURN relay.html` on your PC and click the link, once, in the browser you host from. It carries the same relay login as Couch. Beam saves it in that browser, removes it from the address bar and tests it. The login is never uploaded and never part of the invite link.
 
-**Or enter one yourself** under **Connection & advanced**: either a relay address with its username and password, or a credentials API URL (e.g. from metered.ca, which looks like `https://<app>.metered.live/api/v1/turn/credentials?apiKey=…`). Then press **Apply connection settings**. **Test** tells you whether the relay really answers.
+**Or enter one yourself** under **Settings → Connection**: either a relay address with its username and password, or a credentials API URL (e.g. from metered.ca, which looks like `https://<app>.metered.live/api/v1/turn/credentials?apiKey=…`). Then press **Apply connection settings**. **Test** tells you whether the relay really answers.
 
 Only your PC needs this; she doesn't need to do anything. A relay adds delay, so Beam only uses it when there's no direct path. The viewer's Settings show **Connection: Direct** or **Relay**.
 
 ## How it works
 
-- **Signaling** (the initial handshake) uses the free public PeerJS server. You can point it at your own server under *Connection & advanced*.
+- **Signaling** (the initial handshake) uses the free public PeerJS server. You can point it at your own server under **Settings → Connection**.
 - **Media** flows directly between the PC and each phone over encrypted WebRTC (DTLS-SRTP). One connection per viewer carries the picture, the sound and the voices. It's ready before you press Start, so sharing begins right away, and changing the source or codec doesn't reconnect anyone.
-- **Files:** `app.js` (host and viewer), `link.js` (the connection), `voice.js` and `worklets/` (voice chat), `party.js` (drawing, polls, countdown, light), `clips.js` (snapshots and clips), `social.js` (chat and reactions).
+- **Files:** `app.js` (host and viewer), `link.js` (the connection), `voice.js` and `worklets/` (voice chat), `sound.js` (message tones and reaction sounds, worked out in code, no sound files), `party.js` (drawing, polls, countdown, light), `snap.js` (snapshots), `zoom.js` (zooming), `screens.js` (several people sharing), `social.js` (chat and reactions).
 - Libraries are bundled in `vendor/` (PeerJS 1.5.5, qrcode-generator, @sapphi-red/web-noise-suppressor 0.4.2 with RNNoise and GTCRN), so no CDN is needed.

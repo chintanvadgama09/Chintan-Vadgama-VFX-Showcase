@@ -2,7 +2,7 @@
 .app-phone body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
 .app-phone input, .app-phone .chat-list { -webkit-user-select: text; user-select: text; }
 /* No picture of your own screen in here, so nothing that needs one */
-.app-host #popoutBtn, .app-host #togglePreviewBtn, .app-host #hostSnap, .app-host #hostClip, .app-host #hostTheatre, .app-host #hostDraw, .app-host #hostAmbient, .app-host #hostShelf { display: none !important; }
+.app-host #popoutBtn, .app-host #togglePreviewBtn, .app-host .host-app:not(.sees-guest) #hostSnap, .app-host .host-app:not(.sees-guest) #hostDraw, .app-host #hostAmbient, .app-host .host-app:not(.sees-guest) #hostShelf { display: none !important; }
 .modal.sheet-up { align-items: flex-end; padding: 0; }
 .sheet-up .modal-card { width: 100%; max-width: 560px; border-radius: 26px 26px 0 0; padding: 20px 18px 22px; transform: translateY(40px); transition: transform .3s var(--out); }
 .sheet-up.show .modal-card { transform: none; }
@@ -32,13 +32,6 @@
 .bb-pic b { left: 0; top: 0; }
 @keyframes bbOut { 0%, 12% { transform: translate(10px, 29px) scale(0); opacity: 0; } 24%, 82% { transform: translate(var(--x), var(--y)) scale(1); opacity: 1; } 94%, 100% { transform: translate(10px, 29px) scale(0); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .bb-pic b { animation: none; transform: translate(var(--x), var(--y)); } }
-/* On a phone: what you need while sharing first, picture quality last */
-.app-host .host-grid { display: flex; flex-direction: column; gap: 14px; padding: 12px 14px 28px; max-width: 680px; margin: 0 auto; }
-.app-host .col-main, .app-host .col-side { display: contents; }
-.app-host .host-grid .card { order: 2; }
-.app-host .col-main > .card { order: 3; }
-.app-host .topbar { padding-left: 16px; padding-right: 12px; }
-.app-host .topbar-right { gap: 8px; }
-.app-host .preview { aspect-ratio: auto; min-height: 268px; }
-.app-host .toggle-row:has(input[data-key="ambient"]), .app-host .toggle-row:has(#setClips) { display: none; }
+.app-host .toggle-row:has(input[data-key="ambient"]) { display: none; }
 .relay-paste { margin-top: 8px; }
+.bb #hostLook { margin-top: 16px; }

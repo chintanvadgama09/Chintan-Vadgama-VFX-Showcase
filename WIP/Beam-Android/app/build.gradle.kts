@@ -37,7 +37,7 @@ abstract class SyncWeb : DefaultTask() {
 }
 
 val webFiles = listOf(
-    "index.html", "style.css", "social.js", "link.js", "voice.js", "party.js", "clips.js", "app.js", "worklets/beam-audio.js",
+    "index.html", "style.css", "social.js", "link.js", "voice.js", "sound.js", "party.js", "snap.js", "zoom.js", "screens.js", "app.js", "worklets/beam-audio.js",
     "vendor/peerjs.min.js", "vendor/qrcode.js", "vendor/noise/LICENSE", "vendor/noise/gtcrn.js", "vendor/noise/gtcrn.wasm",
     "vendor/noise/rnnoise.js", "vendor/noise/rnnoise.wasm", "vendor/noise/rnnoise_simd.wasm"
 )
@@ -64,8 +64,8 @@ android {
         applicationId = "cvapps.beam"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 4
+        versionName = "1.3"
     }
 
     signingConfigs {

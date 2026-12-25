@@ -1,6 +1,6 @@
 /* ==========================================================================
    Beam · party layer
-   Ink        glowing drawing + laser pointer over the video
+   Ink        glowing drawing + laser pointer over the picture
    Ambient    light around the picture that follows its colours
    reveal     iris-in when the stream starts
    countdown  3 · 2 · 1
@@ -20,13 +20,13 @@ window.BeamParty = (function () {
   const HEX = /^#[0-9a-f]{6}$/i;
   function animate(node, kf, opt) { try { return node.animate(kf, opt); } catch (e) { return null; } }
 
-  // Where the picture really is inside its element (letterbox / crop aware)
+  // Where the picture really is inside its element (letterbox, crop and zoom aware)
   function videoBox(video) {
     const W = video.clientWidth, H = video.clientHeight, vw = video.videoWidth || 16, vh = video.videoHeight || 9;
     const cover = getComputedStyle(video).objectFit === 'cover';
     const k = cover ? Math.max(W / vw, H / vh) : Math.min(W / vw, H / vh);
-    const w = vw * k, ht = vh * k;
-    return { x: (W - w) / 2, y: (H - ht) / 2, w, h: ht };
+    const zm = video.beamZoom || { z: 1, x: 0, y: 0 }, w = vw * k * zm.z, ht = vh * k * zm.z; // zoom.js
+    return { x: (W - w) / 2 + zm.x, y: (H - ht) / 2 + zm.y, w, h: ht };
   }
 
   // ------------------------------------------------------------- ink
@@ -36,10 +36,11 @@ window.BeamParty = (function () {
   function cleanInk(d) {
     if (!d || typeof d !== 'object' || !Array.isArray(d.p) || d.p.length > 400 || d.p.length % 2) return null;
     if (!d.p.every(n => Number.isInteger(n) && n >= -2000 && n <= 12000)) return null;
-    return { type: 'ink', k: d.k === 'l' ? 'l' : 'p', id: String(d.id || '').slice(0, 12), c: HEX.test(d.c) ? d.c : '#ffffff', p: d.p, e: d.e ? 1 : 0 };
+    // s: whose screen it was drawn on. Without one it's the host's
+    return { type: 'ink', k: d.k === 'l' ? 'l' : 'p', id: String(d.id || '').slice(0, 12), c: HEX.test(d.c) ? d.c : '#ffffff', p: d.p, e: d.e ? 1 : 0, s: /^[\w-]{1,40}$/.test(d.s || '') ? d.s : 'host' };
   }
 
-  /* o: stage (element that holds the video), video, send(msg), onClose(),
+  /* o: stage (element that holds the video), video, send(msg), onToggle(on),
         box() → where the picture is, instead of measuring the video */
   function Ink(o) {
     const area = o.box || (() => videoBox(o.video));
@@ -229,12 +230,14 @@ window.BeamParty = (function () {
       get on() { return on; },
       get busy() { return on || strokes.size > 0; },
       set, toggle: () => set(!on),
+      /** Another picture is in front now: these lines weren't about it */
+      clear() { flushAll(); strokes.clear(); },
       /** A checked stroke from someone else */
       remote(d, name) { put(d, name); },
       /** Paint what's on screen onto a snapshot of the video */
       stamp(ctx, w, ht) {
         if (!strokes.size) return;
-        const b = videoBox(o.video);
+        const b = area();
         ctx.drawImage(cv, b.x * dpr, b.y * dpr, b.w * dpr, b.h * dpr, 0, 0, w, ht);
       }
     };
@@ -261,7 +264,9 @@ window.BeamParty = (function () {
         clearTimeout(timer);
         canvas.hidden = !on;
         if (on) tick();
-      }
+      },
+      /** Take the colours from another picture */
+      from(v) { if (v !== video) { video = v; warm = 0; } }
     };
   }
 

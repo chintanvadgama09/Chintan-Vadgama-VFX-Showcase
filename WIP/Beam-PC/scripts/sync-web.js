@@ -2,7 +2,7 @@
    Only the files on this list: the private folder with the relay login can never end up in an installer. */
 'use strict';
 const fs = require('fs'), path = require('path');
-const FILES = ['index.html', 'style.css', 'social.js', 'link.js', 'voice.js', 'party.js', 'clips.js', 'app.js', 'worklets/beam-audio.js',
+const FILES = ['index.html', 'style.css', 'social.js', 'link.js', 'voice.js', 'sound.js', 'party.js', 'snap.js', 'zoom.js', 'screens.js', 'app.js', 'worklets/beam-audio.js',
   'vendor/peerjs.min.js', 'vendor/qrcode.js', 'vendor/noise/LICENSE', 'vendor/noise/gtcrn.js', 'vendor/noise/gtcrn.wasm', 'vendor/noise/rnnoise.js', 'vendor/noise/rnnoise.wasm', 'vendor/noise/rnnoise_simd.wasm'];
 /** inject: tags to add before app.js, base: where the app's own files are served */
 module.exports = function sync(src, out, inject) {

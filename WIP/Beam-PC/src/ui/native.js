@@ -7,7 +7,7 @@
   const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const { svg } = SOC;
   const X = '<path d="M6 6l12 12M18 6L6 18"/>';
-  let api = null, S = null, keyState = {}, displays = [];
+  let api = null, S = null, keyState = {}, displays = [], version = '';
   const viewer = /[?&](w|lab)=/.test(location.search);
   document.documentElement.classList.add('app-pc', viewer ? 'app-viewer' : 'app-host');
 
@@ -193,69 +193,58 @@
     return root;
   }
 
-  // ---------------------------------------------------------------- the overlay card
+  // ---------------------------------------------------------------- the app's own groups in Settings
+  const card = (...x) => { const c = h('section', 'card'), b = h('div', 'set-rows'); b.append(...x); c.append(b); return c; };
+  const selField = (label, opts, get, put) => {
+    const f = h('div', 'field'), s = h('select');
+    f.append(h('label', '', label), s);
+    painters.push(() => { s.textContent = ''; opts().forEach(([v, t]) => { const o = h('option', '', t); o.value = v; s.appendChild(o); }); s.value = get(); });
+    s.addEventListener('change', () => put(s.value));
+    return f;
+  };
   function overlayCard() {
-    const c = h('section', 'card ov-card');
-    c.id = 'overlayCard';
-    c.innerHTML = '<div class="card-head"><h3>Overlay</h3><span class="muted small">Only you see it</span></div>';
     const demo = h('div', 'ov-demo');
     demo.innerHTML = '<div class="ov-scr"><span class="ov-chat"><i></i><u></u></span><span class="ov-rx"><b>❤️</b><b>😂</b><b>🔥</b></span><span class="ov-tag">Your screen</span></div>';
     painters.push(() => { demo.dataset.rx = S.rx.side; demo.dataset.chat = S.chat.toasts ? S.chat.side : 'off'; demo.dataset.size = S.rx.size; demo.classList.toggle('dead', !S.overlay); });
-    const body = h('div', 'ov-body');
-    const chatPos = () => (S.chat.toasts ? S.chat.side : 'off');
     const grid = h('div', 'ov-grid');
     grid.append(
       seg('Reactions', [['left', 'Left'], ['mix', 'Middle'], ['right', 'Right']], () => S.rx.side, v => set({ rx: { side: v } })),
-      seg('Size', [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']], () => S.rx.size, v => set({ rx: { size: v } })),
-      seg('New messages', [['left', 'Left'], ['right', 'Right'], ['off', 'Off']], chatPos, v => set({ chat: v === 'off' ? { toasts: false } : { toasts: true, side: v } })),
+      seg('Reaction size', [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']], () => S.rx.size, v => set({ rx: { size: v } })),
+      seg('New messages', [['left', 'Left'], ['right', 'Right'], ['off', 'Off']], () => (S.chat.toasts ? S.chat.side : 'off'), v => set({ chat: v === 'off' ? { toasts: false } : { toasts: true, side: v } })),
       seg("Who's talking", [['auto', 'Auto'], ['always', 'Always'], ['off', 'Off']], () => S.hud, v => set({ hud: v }))
     );
-    const tryRow = h('div', 'ov-try'), b1 = h('button', 'btn btn-ghost btn-sm', 'Try a reaction'), b2 = h('button', 'btn btn-ghost btn-sm', 'Try a message');
+    const tryRow = h('div', 'ov-try'), b1 = h('button', 'btn btn-ghost', 'Try a reaction'), b2 = h('button', 'btn btn-ghost', 'Try a message');
     b1.type = b2.type = 'button';
-    b1.addEventListener('click', () => app.call('demo', 'react')); b2.addEventListener('click', () => app.call('demo', 'chat'));
+    b1.addEventListener('click', () => app.call('demo', 'react')); b2.addEventListener('click', () => { app.call('demo', 'chat'); if (window.BeamSound) window.BeamSound.message(); });
     tryRow.append(b1, b2);
-
-    const how = h('div', 'ov-how');
-    painters.push(() => {
-      how.innerHTML = '';
-      const row = (k, t) => { const d = h('div'); d.append(h('kbd', '', k), h('span', '', t)); how.appendChild(d); };
-      if (S.wheel) row(`Hold ${combo(S.wheel)}`, 'Reaction wheel. Flick toward one and let go.');
-      if (S.keys.chat) row(S.keys.chat.replace(/\+/g, ' + '), 'Chat box');
-      if (S.keys.mic) row(S.keys.mic.replace(/\+/g, ' + '), 'Mic on or off');
-      if (S.keys.draw) row(S.keys.draw.replace(/\+/g, ' + '), 'Draw on your screen');
-    });
-
-    const more = h('details', 'ov-more'), sum = h('summary');
-    sum.innerHTML = 'Wheel, shortcuts and more<svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>';
-    const inner = h('div', 'ov-inner');
-    const selField = (label, opts, get, put) => {
-      const f = h('div', 'field'), s = h('select');
-      f.append(h('label', '', label), s);
-      painters.push(() => { s.textContent = ''; opts().forEach(([v, t]) => { const o = h('option', '', t); o.value = v; s.appendChild(o); }); s.value = get(); });
-      s.addEventListener('change', () => put(s.value));
-      return f;
-    };
-    inner.append(
-      wheelEditor(),
-      selField('Open the wheel with', () => [['alt+right', 'Hold Alt + right mouse button'], ['ctrl+right', 'Hold Ctrl + right mouse button'], ['back', 'Hold the Back side button'], ['forward', 'Hold the Forward side button'], ['middle', 'Hold the scroll wheel button'], ['', 'Nothing']], () => S.wheel, v => set({ wheel: v })),
-      selField('Open the chat with the mouse', () => [['', 'Keyboard only'], ['forward', 'Forward side button'], ['back', 'Back side button'], ['ctrl+middle', 'Ctrl + scroll wheel button'], ['alt+middle', 'Alt + scroll wheel button']], () => S.chatMouse, v => set({ chatMouse: v })),
-      keyRow('chat', 'Chat box', 'Opens over your movie or game'),
-      keyRow('mic', 'Mic', 'Switches it on or off'),
-      keyRow('talk', 'Hold to talk', 'Mic is on only while you hold it'),
-      keyRow('draw', 'Draw', 'Draw on your screen. Viewers see it too.'),
-      keyRow('pause', 'Pause', 'Hides your screen from viewers at once'),
-      toggle('Hide Beam from viewers', "While you share, this window doesn't show up in the picture", () => S.hideSelf, v => set({ hideSelf: v })),
-      toggle('Calm reactions', 'Just the emoji, no confetti or sparks', () => S.rx.calm, v => set({ rx: { calm: v } })),
-      toggle('Show names', 'Who sent each reaction', () => S.rx.names, v => set({ rx: { names: v } })),
-      selField('Show the overlay on', () => [['auto', 'The screen you share']].concat(displays.map(d => [d.id, d.name])), () => S.display, v => set({ display: v })),
-      toggle('Start with Windows', 'Waits quietly in the tray, so your link always works', () => S.autostart, v => set({ autostart: v }))
-    );
-    more.append(sum, inner);
-    body.append(grid, tryRow, how, more);
-    c.append(demo, toggle('Show the overlay', 'Reactions, chat and voices over any app', () => S.overlay, v => set({ overlay: v })), body);
-    painters.push(() => c.classList.toggle('dead', !S.overlay));
+    const c = card(demo, toggle('Show the overlay', 'Reactions, chat and voices over any app. Only you see it.', () => S.overlay, v => set({ overlay: v })), grid, tryRow);
+    painters.push(() => { grid.classList.toggle('dead', !S.overlay); tryRow.classList.toggle('dead', !S.overlay); });
     return c;
   }
+  const overlayMore = () => card(
+    toggle('Show names', 'Who sent each reaction', () => S.rx.names, v => set({ rx: { names: v } })),
+    toggle('Calm reactions', 'Just the emoji, no confetti or sparks', () => S.rx.calm, v => set({ rx: { calm: v } })),
+    toggle('Hide Beam from viewers', "While you share, this window doesn't show up in the picture", () => S.hideSelf, v => set({ hideSelf: v })),
+    selField('Show the overlay on', () => [['auto', 'The screen you share']].concat(displays.map(d => [d.id, d.name])), () => S.display, v => set({ display: v }))
+  );
+  const keysCard = () => card(
+    h('p', 'hint keys-hint', 'These work in any app while you share. Click one, then press the new keys.'),
+    keyRow('chat', 'Chat box', 'Opens over your movie or game'),
+    keyRow('draw', 'Draw', 'Draw on your screen. Viewers see it too.'),
+    keyRow('mic', 'Mic', 'Switches it on or off'),
+    keyRow('talk', 'Hold to talk', 'Mic is on only while you hold it'),
+    keyRow('pause', 'Pause', 'Hides your screen from viewers at once')
+  );
+  const wheelCard = () => {
+    const c = card(
+      wheelEditor(),
+      selField('Open the wheel with', () => [['alt+right', 'Hold Alt + right mouse button'], ['ctrl+right', 'Hold Ctrl + right mouse button'], ['back', 'Hold the Back side button'], ['forward', 'Hold the Forward side button'], ['middle', 'Hold the scroll wheel button'], ['', 'Nothing']], () => S.wheel, v => set({ wheel: v })),
+      selField('Open the chat with the mouse', () => [['', 'Keyboard only'], ['forward', 'Forward side button'], ['back', 'Back side button'], ['ctrl+middle', 'Ctrl + scroll wheel button'], ['alt+middle', 'Alt + scroll wheel button']], () => S.chatMouse, v => set({ chatMouse: v }))
+    ), head = h('div', 'card-head');
+    head.append(h('h3', '', 'Reaction wheel'), h('span', 'muted small', 'Hold, flick toward one, let go'));
+    c.prepend(head);
+    return c;
+  };
 
   // ---------------------------------------------------------------- watching someone else
   async function watchBox() {
@@ -280,10 +269,22 @@
   }
 
   function hostUi() {
-    const right = $('.topbar-right'), b = h('button', 'btn btn-ghost btn-sm', 'Watch someone');
-    b.type = 'button'; b.addEventListener('click', watchBox);
-    right.prepend(b);
-    $('#voiceCard').after(overlayCard());
+    const right = $('.topbar-right'), b = h('button', 'btn btn-ghost btn-sm watch-btn');
+    b.innerHTML = svg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>') + '<span>Watch someone</span>';
+    b.type = 'button'; b.title = 'Open an invite link someone sent you'; b.addEventListener('click', watchBox);
+    right.append(b);
+    api.section('overlay', 'Overlay', '<rect x="3" y="4.5" width="18" height="13" rx="2"/><path d="M15 9h3M15 12.5h3M7 21h10"/>', 'room').append(overlayCard(), overlayMore());
+    api.section('keys', 'Shortcuts', '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M8 14h8"/>', 'overlay').append(keysCard(), wheelCard());
+    const about = h('p', 'hint about', 'Beam ' + version);
+    api.section('app', 'App', '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M4 9h16"/>', 'connection').append(card(toggle('Start with Windows', 'Waits quietly in the tray, so your link always works', () => S.autostart, v => set({ autostart: v })), about));
+    // The same shortcuts inside Beam's own window, also before you share
+    window.addEventListener('keydown', e => {
+      if (e.repeat || !S || document.querySelector('.key.rec')) return;
+      const k = /^(?:Key([A-Z])|Digit(\d)|(F\d+))$/.exec(e.code), main = k && (k[1] || k[2] || k[3]);
+      if (!main) return;
+      const acc = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift'].filter(Boolean).concat(main).join('+'), id = Object.keys(S.keys).find(x => S.keys[x] === acc);
+      if (['chat', 'mic', 'draw'].includes(id)) { e.preventDefault(); api[id](); }
+    });
     $('#previewEmpty p').textContent = 'Share your whole screen or just one window. Reactions and chat float on top, and only you see them.';
     const t = $('input[data-key="audio"]').closest('.toggle-row').querySelector('.t-sub');
     t.textContent = 'Everything your PC plays, or only the window you share';
@@ -297,17 +298,22 @@
     app.tell('defs', SOC.Reactions.customs());
   }
 
+  let sharing = false; // this "Watch someone" window shares its own screen
   window.BeamNative = {
     kind: 'pc', device: 'PC app', link: 'https://chintanart.in/EXP/Beam/',
     on(name, d) {
-      if (viewer) return;
+      if (viewer && name === 'state') { // the overlay only cares while you share from here
+        d = d && d.mine;
+        if (!d || (!d.live && !sharing)) return;
+        sharing = d.live;
+      }
       app.tell(name, d === undefined ? null : name === 'react' ? { name: d.name, self: !!d.self, def: { id: d.def.id, e: d.def.e, img: d.def.img, c: d.def.c, fx: d.def.fx } } : d);
     },
-    pick: viewer ? null : pick,
+    pick,
     host(a) {
       api = a;
       app.call('settings').then(r => {
-        S = r.S; keyState = r.keyState; displays = r.displays;
+        S = r.S; keyState = r.keyState; displays = r.displays; version = r.version;
         hostUi(); paintAll(); syncLook();
         a.people(); a.state();
       });
@@ -331,11 +337,11 @@
     keys(k) { keyState = k || {}; if (S) paintAll(); },
     relay(t) { location.hash = 'turn=' + t; },
     saved(file) { if (!api) return; if (file) api.toast('Saved', 'ok', 5000, { label: 'Show', fn: () => app.call('show', file) }); else api.toast("Couldn't save that", 'bad'); },
-    sample(e) { const d = SOC.Reactions.get(e); if (d) app.send('sample', { id: d.id, e: d.e, img: '', c: d.c, fx: d.fx }); },
+    sample(e) { const d = SOC.Reactions.get(e); if (!d) return; app.send('sample', { id: d.id, e: d.e, img: '', c: d.c, fx: d.fx }); if (window.BeamSound) window.BeamSound.reaction(d); },
     history() { if (api) app.send('history', api.history()); }
   };
   app.onDo((name, ...a) => {
     if (run[name]) run[name](...a);
-    else if (!viewer && api && typeof api[name] === 'function' && ['react', 'say', 'typing', 'mic', 'ink', 'vote', 'start', 'stop', 'pause', 'sleep'].includes(name)) api[name](...a);
+    else if (api && typeof api[name] === 'function' && ['react', 'say', 'typing', 'mic', 'draw', 'chat', 'ink', 'vote', 'start', 'stop', 'pause', 'sleep', 'people', 'state'].includes(name)) api[name](...a);
   });
 })();

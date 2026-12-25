@@ -67,13 +67,16 @@ function saveSettings() {
 
 // ---------------------------------------------------------------- state
 let win = null, overlay = null, chat = null, tray = null, helper = null, quitting = false;
-const viewers = new Set();
+const viewers = new Set(), choices = new Map(); // choices: what each window picked to share
 const live = { live: false, paused: false, viewers: 0, mic: false, name: '', shared: null };
-let people = [], drawing = false, blocker = 0, choice = null, sharedRect = null, keyState = {}, lastFocus = 0;
+let people = [], drawing = false, blocker = 0, sharedRect = null, keyState = {}, lastFocus = 0;
 const active = () => live.live || live.viewers > 0;
 const ok = w => w && !w.isDestroyed();
 const post = (w, ...a) => { if (ok(w)) w.webContents.send(...a); };
-const act = (name, ...a) => post(win, 'do', name, ...a);
+// A "Watch someone" window can share its own screen too. While it does, the overlay, the shortcuts and the tray are about that room
+let sharer = null, mainState = null;
+const stage = () => (ok(sharer) ? sharer : win);
+const act = (name, ...a) => post(stage(), 'do', name, ...a);
 
 // ---------------------------------------------------------------- windows
 function prefs(extra) {
@@ -122,8 +125,8 @@ function sleepCheck() {
   sleepT = setTimeout(() => {
     if (!ok(win)) return;
     const away = !win.isVisible() || win.isMinimized();
-    const covered = !win.isFocused() && live.live && live.shared && live.shared.kind === 'screen' && screen.getDisplayMatching(win.getBounds()).id === sharedDisplay().id;
-    act('sleep', away || covered);
+    const covered = !win.isFocused() && !ok(sharer) && live.live && live.shared && live.shared.kind === 'screen' && screen.getDisplayMatching(win.getBounds()).id === sharedDisplay().id;
+    post(win, 'do', 'sleep', away || covered);
   }, 400);
 }
 function showMain() { if (!ok(win)) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
@@ -139,14 +142,16 @@ function openViewer(url) {
   w.loadURL(HOME + '?' + p);
   viewers.add(w);
   const wake = powerSaveBlocker.start('prevent-display-sleep');
-  w.on('closed', () => { viewers.delete(w); powerSaveBlocker.stop(wake); });
+  w.setContentProtection(live.live && S.hideSelf);
+  w.on('focus', () => { if (w === sharer) clearOverlay(); });
+  w.on('closed', () => { viewers.delete(w); powerSaveBlocker.stop(wake); if (w === sharer) giveBack(); });
   return w;
 }
 // Invite links, relay setup links and room codes, from the paste box or a beamapp:// link
 function openLink(text) {
   const t = String(text || '').trim();
   const turn = /[#&]turn=([A-Za-z0-9_-]{8,4000})/.exec(t);
-  if (turn) { showMain(); act('relay', turn[1]); return 'relay'; }
+  if (turn) { showMain(); post(win, 'do', 'relay', turn[1]); return 'relay'; }
   let w = '', q = null;
   try { q = new URL(t.replace(/^beamapp:\/\//i, 'https://x/')).searchParams; w = q.get('w') || ''; } catch { if (/^[a-z0-9]{6,32}$/i.test(t)) w = t; }
   if (!/^[a-z0-9]{6,32}$/i.test(w)) return '';
@@ -204,9 +209,11 @@ function toOverlay(name, data, wake, display) {
   }
   overlay.webContents.send('ev', name, data, seq);
 }
+/** A line of text over whatever you're doing */
+const note = t => toOverlay('note', t, true);
 function clearOverlay() { if (ok(overlay) && overlay.isVisible() && !drawing) toOverlay('clear'); }
 // While you're looking at Beam itself, it already shows everything
-const inBeam = () => ok(win) && win.isVisible() && win.isFocused();
+const inBeam = () => { const w = stage(); return ok(w) && w.isVisible() && w.isFocused(); };
 function overlayConfig() {
   toOverlay('config', { rx: S.rx, chat: S.chat, hud: S.hud, slots: S.slots, chatKey: S.keys.chat });
 }
@@ -306,7 +313,7 @@ function onHelper(m) {
     if (ok(overlay) && overlay.isVisible()) toOverlay('box', overlayBox());
   } else if (m.e === 'fg') { const own = [win, overlay, chat].filter(ok).map(hwnd); if (!own.includes(m.hwnd) || m.hwnd === (ok(win) && hwnd(win))) lastFocus = m.hwnd; if (fgKnown) { fgKnown(); fgKnown = null; } }
   else if (m.e === 'pid') { const f = waiting.get('pid' + m.hwnd); if (f) { waiting.delete('pid' + m.hwnd); f(m.pid); } }
-  else if (m.e === 'release' && m.id === 1) act('mic', false);
+  else if (m.e === 'release') { if (m.id === 1) { released('talk'); act('mic', false); } else released(ORDER[m.id - 10]); }
 }
 function pidOf(h) {
   return new Promise(res => { if (!helper) { res(0); return; } waiting.set('pid' + h, res); tell('pid ' + h); setTimeout(() => { if (waiting.delete('pid' + h)) res(0); }, 800); });
@@ -315,10 +322,28 @@ function pidOf(h) {
 // ---------------------------------------------------------------- shortcuts
 const VK = { Space: 32, Tab: 9, Insert: 45, Delete: 46, Home: 36, End: 35, PageUp: 33, PageDown: 34, Up: 38, Down: 40, Left: 37, Right: 39, '`': 192, '-': 189, '=': 187, '[': 219, ']': 221, '\\': 220, ';': 186, "'": 222, ',': 188, '.': 190, '/': 191 };
 function vkOf(acc) { const k = acc.split('+').pop(); if (/^[A-Z0-9]$/.test(k)) return k.charCodeAt(0); const f = /^F(\d+)$/.exec(k); return f ? 111 + Number(f[1]) : VK[k] || 0; }
+// In Beam's own window the chat and the picture are right there, so use those
 const KEYS = {
-  chat: toggleChat, mic: () => act('mic'), draw: () => setDrawing(!drawing), pause: () => act('pause'),
+  chat: () => { if (inBeam() && !(ok(chat) && chat.isVisible())) act('chat'); else toggleChat(); },
+  draw: () => {
+    if (drawing) setDrawing(false);
+    else if (inBeam()) act('draw');
+    else if (!live.live) note('Start sharing first, then you can draw on your screen');
+    else setDrawing(true);
+  },
+  mic: () => act('mic'), pause: () => act('pause'),
   talk: () => { if (live.mic) return; act('mic', true); tell(`release ${vkOf(S.keys.talk)} 1`); }
 };
+// Windows repeats a shortcut for as long as you hold it, which would switch things on, off and on again
+const held = new Map(), ORDER = Object.keys(KEYS);
+function firstPress(id, acc) {
+  const again = held.has(id), vk = vkOf(acc);
+  clearTimeout(held.get(id));
+  held.set(id, setTimeout(() => held.delete(id), helper && vk ? 20000 : 900));
+  if (!again && helper && vk && id !== 'talk') tell(`release ${vk} ${10 + ORDER.indexOf(id)}`);
+  return !again;
+}
+function released(id) { clearTimeout(held.get(id)); held.delete(id); }
 // Mouse and keys belong to other apps unless there's someone to react to
 function syncInput() {
   const on = active();
@@ -330,7 +355,7 @@ function syncInput() {
     const acc = S.keys[id];
     if (!acc) continue;
     let done = false;
-    try { done = globalShortcut.register(acc, () => { if (/Alt|Super/.test(acc)) tell('mask'); fn(); }); } catch { /* not a valid shortcut */ }
+    try { done = globalShortcut.register(acc, () => { if (!firstPress(id, acc)) return; if (/Alt|Super/.test(acc)) tell('mask'); fn(); }); } catch { /* not a valid shortcut */ }
     if (!done) keyState[id] = 'taken';
   }
   if (drawing) globalShortcut.register('Escape', () => setDrawing(false));
@@ -338,17 +363,39 @@ function syncInput() {
 }
 
 // ---------------------------------------------------------------- what happens in the room
-let wasActive = false, wasLive = false, defs = [];
+let wasActive = false, liveKey = '', defs = [], awake = 0;
+/** Which window is talking? Only one room at a time gets the overlay */
+function onPage(w, name, d) {
+  if (w === win) {
+    if (name === 'state') mainState = d;
+    if (name === 'awake') { if (d && !awake) awake = powerSaveBlocker.start('prevent-display-sleep'); else if (!d && awake) { powerSaveBlocker.stop(awake); awake = 0; } return; }
+    if (ok(sharer) && name !== 'defs') return;
+  } else if (name === 'state') {
+    if (d && d.live) sharer = w; else { if (w === sharer) giveBack(); return; }
+  } else if (w !== sharer) return;
+  onEvent(name, d);
+}
+/** That window stopped sharing: back to our own room */
+function giveBack() {
+  sharer = null;
+  setDrawing(false);
+  onEvent('people', []);
+  onEvent('state', mainState || { live: false, paused: false, viewers: 0, mic: false, name: '', shared: null });
+  act('people');
+}
+// Beam's own windows stay out of the picture you share
+function protect() { [win, ...viewers].filter(ok).forEach(w => w.setContentProtection(live.live && S.hideSelf)); }
 function onEvent(name, d) {
   switch (name) {
     case 'state': {
       Object.assign(live, d);
-      if (live.live !== wasLive) {
-        wasLive = live.live;
-        const s = live.shared;
+      const s = live.shared, key = live.live ? [ok(sharer) ? sharer.id : 0, s && s.id].join() : '';
+      if (key !== liveKey) {
+        liveKey = key;
         tell('watch ' + (live.live && s && s.kind === 'window' ? s.hwnd : 0));
-        if (!live.live) { sharedRect = null; setDrawing(false); }
-        if (ok(win)) win.setContentProtection(live.live && S.hideSelf);
+        sharedRect = null;
+        if (!live.live) setDrawing(false);
+        protect();
         if (live.live && !blocker) blocker = powerSaveBlocker.start('prevent-display-sleep'); else if (!live.live && blocker) { powerSaveBlocker.stop(blocker); blocker = 0; }
         boost(live.live);
         sleepCheck(); drawTray();
@@ -365,6 +412,7 @@ function onEvent(name, d) {
     case 'react': if (!inBeam() || !d.self) toOverlay('react', d, !inBeam()); break;
     case 'ink': if (!inBeam()) { toOverlay('box', overlayBox()); toOverlay('ink', d, true); } break;
     case 'poll': case 'ready': post(chat, 'ev', name, d); if (!inBeam()) toOverlay(name, d, true); break;
+    case 'screen': if (!inBeam()) note(`${d.name} is sharing their screen too`); break;
     case 'join': case 'leave': case 'ask': case 'count': if (!inBeam()) toOverlay(name, d, true); break;
     case 'typing': post(chat, 'ev', name, d); break;
     case 'defs': defs = Array.isArray(d) ? d : []; if (overlayReady) toOverlay('defs', defs); post(chat, 'ev', 'rdefs', defs); break;
@@ -374,7 +422,7 @@ function onEvent(name, d) {
 function boost(on) {
   const p = on ? os.constants.priority.PRIORITY_ABOVE_NORMAL : os.constants.priority.PRIORITY_NORMAL;
   const pids = app.getAppMetrics().filter(m => m.type === 'GPU' || (m.type === 'Utility')).map(m => m.pid);
-  if (ok(win)) pids.push(win.webContents.getOSProcessId());
+  if (ok(stage())) pids.push(stage().webContents.getOSProcessId());
   pids.push(process.pid);
   pids.forEach(id => { try { os.setPriority(id, p); } catch { /* it may just have closed */ } });
 }
@@ -384,12 +432,12 @@ const icon = f => nativeImage.createFromPath(path.join(UI, 'img', f));
 let trayKey = '';
 function drawTray() {
   if (!tray) return;
-  const key = [live.live, live.paused, live.mic, live.viewers, S.overlay].join();
+  const key = [live.live, live.paused, live.mic, live.viewers, S.overlay, ok(sharer) ? sharer.id : 0].join();
   if (key === trayKey) return;
   trayKey = key;
   tray.setImage(icon(live.live ? 'tray-live.png' : 'tray.png'));
   tray.setToolTip(live.live ? `Beam · ${live.paused ? 'paused' : 'sharing'} · ${live.viewers} watching` : 'Beam');
-  if (ok(win)) win.setOverlayIcon(live.live ? icon('dot.png') : null, live.live ? 'Sharing' : '');
+  [win, ...viewers].filter(ok).forEach(w => { const on = live.live && w === stage(); w.setOverlayIcon(on ? icon('dot.png') : null, on ? 'Sharing' : ''); });
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open Beam', click: showMain },
     { type: 'separator' },
@@ -410,7 +458,7 @@ function change(p) {
     S[k] = d && typeof d === 'object' && !Array.isArray(d) && v && typeof v === 'object' ? { ...S[k], ...v } : v;
   }
   saveSettings();
-  if ('hideSelf' in p && ok(win)) win.setContentProtection(live.live && S.hideSelf);
+  if ('hideSelf' in p) protect();
   if ('autostart' in p) app.setLoginItemSettings({ openAtLogin: !!S.autostart, args: ['--tray'] });
   if ('overlay' in p && !S.overlay && ok(overlay) && !drawing) overlay.hide();
   if ('wheel' in p || 'chatMouse' in p || 'keys' in p) syncInput();
@@ -421,7 +469,7 @@ function change(p) {
 
 // ---------------------------------------------------------------- messages from the pages
 const from = (e, w) => ok(w) && e.sender === w.webContents;
-ipcMain.on('ev', (e, name, d) => { if (from(e, win)) onEvent(name, d); });
+ipcMain.on('ev', (e, name, d) => { const w = [win, ...viewers].find(x => from(e, x)); if (w) onPage(w, name, d); });
 ipcMain.on('act', (e, name, ...a) => {
   if (!from(e, overlay) && !from(e, chat)) return;
   if (name === 'ready') {
@@ -432,7 +480,7 @@ ipcMain.on('act', (e, name, ...a) => {
   else if (name === 'pin') chatPinned = !!a[0];
   else if (['react', 'say', 'typing', 'ink', 'vote', 'mic', 'pause'].includes(name)) act(name, ...a);
 });
-ipcMain.on('history', (e, list) => { if (from(e, win)) post(chat, 'ev', 'history', list); });
+ipcMain.on('history', (e, list) => { if (from(e, stage())) post(chat, 'ev', 'history', list); });
 ipcMain.handle('app', (e, name, a) => {
   switch (name) {
     case 'settings': return { S, keyState, displays: screen.getAllDisplays().map((d, i) => ({ id: String(d.id), name: `Screen ${i + 1} · ${d.size.width}×${d.size.height}` })), version: app.getVersion(), helper: !!helper };
@@ -444,7 +492,7 @@ ipcMain.handle('app', (e, name, a) => {
     case 'show': shell.showItemInFolder(String(a)); return true;
     case 'demo': demo(a); return true;
     case 'sources': return sources();
-    case 'choose': choice = a; return true;
+    case 'choose': choices.set(e.sender.id, a); return true;
   }
   return null;
 });
@@ -461,9 +509,9 @@ async function sources() {
   });
 }
 async function onDisplayMedia(req, cb) {
-  const c = choice;
-  choice = null;
-  if (!c || !c.id || !ok(win) || req.frame !== win.webContents.mainFrame) { cb(null); return; }
+  const w = [win, ...viewers].find(x => ok(x) && x.webContents.mainFrame === req.frame), c = w && choices.get(w.webContents.id);
+  if (w) choices.delete(w.webContents.id);
+  if (!c || !c.id) { cb(null); return; }
   const r = { video: { id: c.id, name: c.name || 'Screen' } };
   if (req.audioRequested && c.sound !== 'none') {
     let id = 'loopbackWithoutChrome'; // all the PC's sound except Beam's own, so friends don't hear themselves
@@ -512,9 +560,9 @@ app.whenReady().then(() => {
   ses.setPermissionRequestHandler((wc, p, cb, d) => cb(allowed.includes(p) && /^beam:\/\/app\//.test(d.requestingUrl || wc.getURL())));
   ses.setPermissionCheckHandler((wc, p, origin) => allowed.includes(p) && /^beam:\/\/app/.test(origin || ''));
   ses.setDisplayMediaRequestHandler((req, cb) => { onDisplayMedia(req, cb).catch(() => cb(null)); });
-  // Snapshots go to Pictures\Beam, clips to Videos\Beam
+  // Snapshots go to Pictures\Beam
   ses.on('will-download', (e, item, wc) => {
-    const name = path.basename(item.getFilename()), dir = path.join(app.getPath(/\.(mp4|webm)$/i.test(name) ? 'videos' : 'pictures'), 'Beam');
+    const name = path.basename(item.getFilename()), dir = path.join(app.getPath('pictures'), 'Beam');
     fs.mkdirSync(dir, { recursive: true });
     let file = path.join(dir, name);
     for (let i = 2; fs.existsSync(file); i++) file = path.join(dir, name.replace(/(\.\w+)$/, ` (${i})$1`));
@@ -528,5 +576,5 @@ app.whenReady().then(() => {
   screen.on('display-removed', () => { overlayOn = null; });
   const l = process.argv.find(a => /^beamapp:\/\//i.test(a));
   if (l) openLink(l);
-  if (TEST) require(process.env.BEAM_TEST_FILE)({ get win() { return win; }, get overlay() { return overlay; }, get chat() { return chat; }, openViewer, openLink, change, tell, live, S: () => S, onHelper, get helper() { return helper; }, setDrawing, toggleChat, fire: onEvent, get lastFocus() { return lastFocus; }, hwnd });
+  if (TEST) require(process.env.BEAM_TEST_FILE)({ get win() { return win; }, get overlay() { return overlay; }, get chat() { return chat; }, openViewer, openLink, change, tell, live, S: () => S, onHelper, get helper() { return helper; }, setDrawing, press: id => KEYS[id](), firstPress, note, toggleChat, fire: onEvent, get lastFocus() { return lastFocus; }, hwnd });
 });

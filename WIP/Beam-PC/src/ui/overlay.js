@@ -222,7 +222,8 @@
     ready(r) { if (r && r.id !== on.readyId && r.open !== false) { on.readyId = r.id; note('✅ Ready check started'); } },
     box(b) { box = b; },
     ink(d) { const c = PARTY.cleanInk(d); if (c) { c.from = String(d.from || '').slice(0, 20); ink.remote(c, SOC.cleanName(d.n)); } },
-    draw(v) { ink.set(!!v); },
+    draw(v) { ink.set(!!v); if (v) note('Drawing on your screen. Viewers see it.', 'Esc'); },
+    note(t) { note(String(t)); },
     wheel: onWheel,
     hush(v) { document.body.classList.toggle('hush', !!v); },
     clear() { box2.textContent = ''; if (cfg.hud !== 'always') { hudUntil = 0; hud.hidden = true; } }

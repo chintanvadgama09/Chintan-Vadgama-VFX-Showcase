@@ -2,7 +2,8 @@
    Beam · peer-to-peer screen sharing (host on PC, viewer on phone)
    Signaling: PeerJS (free public server by default). Media: WebRTC P2P,
    one link per viewer (link.js). Voice: voice.js. Drawing, polls, countdown and
-   ambient light: party.js. Snapshots and clips: clips.js.
+   ambient light: party.js. Snapshots: snap.js. Zoom: zoom.js. Guests who share
+   their screen too: screens.js.
    ========================================================================== */
 'use strict';
 (function () {
@@ -15,7 +16,8 @@
   // ?lab → solo test player (hidden test mode, nothing is sent anywhere)
   const LAB = params.has('lab');
   const MODE = room || LAB ? 'viewer' : 'host';
-  const SOC = window.BeamSocial, LINK = window.BeamLink, VOICE = window.BeamVoice, PARTY = window.BeamParty, CLIPS = window.BeamClips;
+  const SOC = window.BeamSocial, LINK = window.BeamLink, VOICE = window.BeamVoice, PARTY = window.BeamParty, SNAP = window.BeamSnap, SOUND = window.BeamSound, ZOOM = window.BeamZoom, SCREENS = window.BeamScreens;
+  const HOST = 'host'; // whose screen: this, or a guest's id
   const VERSION = 2; // both sides must speak the same link protocol
   // Set by the Beam apps for Windows and Android before this file loads. Null on the website.
   const NATIVE = window.BeamNative || null;
@@ -26,11 +28,6 @@
     { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
     { urls: 'stun:stun.cloudflare.com:3478' }
   ];
-
-  const RES = {
-    '2160': [3840, 2160], '1440': [2560, 1440], '1080': [1920, 1080],
-    '720': [1280, 720], '540': [960, 540], '360': [640, 360]
-  };
 
   // 5 quick profiles, quality → speed
   const PROFILES = [
@@ -43,7 +40,7 @@
   const PROFILE_KEYS = ['resolution', 'fps', 'videoBitrate', 'codec', 'degradation', 'audioBitrate'];
 
   const DEFAULTS = Object.assign({
-    profile: 'high', contentHint: 'motion', audio: true, stereo: true, duck: true, countIn: true, ambient: true, clips: false,
+    profile: 'high', contentHint: 'motion', audio: true, stereo: true, duck: true, countIn: true, ambient: true, guests: true,
     hostName: '', turnApi: '', turnUrl: '', turnUser: '', turnPass: '', forceRelay: false, signal: ''
   }, pick(PROFILES[1], PROFILE_KEYS));
 
@@ -76,7 +73,10 @@
     box.appendChild(t);
     while (box.children.length > 3) box.firstChild.remove();
     setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 260); }, ms);
+    return t;
   }
+  /** An offer that no longer makes sense */
+  const drop = t => { if (t) t.remove(); return null; };
 
   function fmtRate(kbps) {
     if (kbps == null || isNaN(kbps)) return '–';
@@ -336,35 +336,13 @@
     return i === 'completed' ? 'connected' : i === 'checking' ? 'connecting' : i;
   }
 
-  // ---------------------------------------------------- snapshots and clips
+  // ---------------------------------------------------- snapshots
   async function snap(video, ink, shelf, stage) {
-    const blob = await CLIPS.snapshot(video, ink && ink.stamp);
+    const blob = await SNAP.take(video, ink && ink.stamp);
     if (!blob) { toast('Nothing on screen yet', '', 1600); return; }
-    CLIPS.flash(stage);
-    shelf.show(blob, 'jpg');
+    SNAP.flash(stage);
+    shelf.show(blob);
   }
-  // First tap starts keeping the last 30 seconds, every tap after that saves them
-  function clipButton(btn, clips, shelf, stage, onStart) {
-    if (!clips.supported) { btn.remove(); return; }
-    setInterval(() => { btn.style.setProperty('--f', clips.on ? (clips.seconds / 30).toFixed(2) : 0); btn.classList.toggle('armed', clips.on); }, 500);
-    btn.addEventListener('click', async e => {
-      e.stopPropagation();
-      if (!clips.on) {
-        clips.set(true); onStart();
-        toast('Clips are on. Tap again any time to save the last 30 seconds. Voices aren\'t recorded.', 'ok', 4600);
-        return;
-      }
-      if (clips.seconds < 2) { toast('Give it a couple of seconds first', '', 1600); return; }
-      if (btn.disabled) return;
-      btn.disabled = true;
-      try {
-        const blob = await clips.save();
-        if (blob) { CLIPS.flash(stage); shelf.show(blob, /mp4/.test(blob.type) ? 'mp4' : 'webm'); if (clips.short) toast('The picture changed size a moment ago, so this clip is shorter', '', 3600); } else toast('That clip didn\'t work. Try again in a moment.', 'warn');
-      } catch (err) { console.warn('[beam] clip', err); toast('That clip didn\'t work. Try again in a moment.', 'warn'); }
-      btn.disabled = false;
-    });
-  }
-
   // ==========================================================================
   //  HOST (PC)
   // ==========================================================================
@@ -385,7 +363,7 @@
       display: null, video: null, sysAudio: null,
       ctx: null, dest: null, mixTrack: null, sysGain: null, sysSrc: null, talking: false,
       paused: false, previewOn: true, lastScale: 1, turnIce: [], statsTimer: null, recallTimer: null, titleTimer: null,
-      chat: [], pip: null, leaving: new Map(), poll: null, ready: null
+      chat: [], pip: null, leaving: new Map(), limbo: new Map(), still: '', poll: null, ready: null
     };
     const wire = SOC.Wire();
 
@@ -397,15 +375,89 @@
       share: $('#nativeShareBtn'), qrBtn: $('#qrBtn'), qr: $('#qrBox'), newLink: $('#newLinkBtn'),
       profiles: $('#profiles'), customTag: $('#customTag'), list: $('#viewerList'), empty2: $('#viewerEmpty'),
       count: $('#viewerCount'), reactLayer: $('#hostReactions'), stage: $('#previewWrap'), mic: $('#hostMic'),
-      draw: $('#hostDraw'), snap: $('#hostSnap'), clip: $('#hostClip'), theatre: $('#hostTheatre')
+      draw: $('#hostDraw'), snap: $('#hostSnap'), go: $('#goBtn'), side: $('#side')
     };
 
+    // ---------- tabs, the chat at the side
+    const root = $('#host'), narrow = matchMedia('(max-width: 859px)');
+    let tab = 'share', sec = 'stream', unread = 0;
+    /** Is the chat in front of you right now? */
+    const chatShown = () => !!st.pip || (narrow.matches ? tab === 'room' : tab !== 'settings' && !root.classList.contains('side-off'));
+    function renderUnread() {
+      if (chatShown()) unread = 0;
+      const t = unread > 9 ? '9+' : String(unread);
+      [$('#chatBadgeH'), $('#roomBadge')].forEach(b => { b.hidden = !unread; b.textContent = t; });
+      const open = chatShown() && !st.pip;
+      $('#hostChatBtn').classList.toggle('on', open);
+      if (open && unread === 0) floats.clear();
+    }
+    function go(to, part) {
+      if (part) {
+        sec = part;
+        $$('.set-tab').forEach(b => b.classList.toggle('on', b.dataset.sec === part));
+        $$('.set-sec').forEach(b => b.classList.toggle('on', b.dataset.sec === part));
+        $('#setBody').scrollTop = 0;
+        const on = $('.set-tab.on');
+        if (on && on.parentNode.scrollWidth > on.parentNode.clientWidth) on.parentNode.scrollTo({ left: on.offsetLeft - 60, behavior: 'smooth' });
+      }
+      if (to !== tab) {
+        tab = to;
+        root.dataset.tab = to;
+        $$('.tab').forEach(b => { const on = b.dataset.go === to; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
+        if (to !== 'share' && ink.on) ink.set(false);
+        picker.close();
+        if (chatShown()) setTimeout(() => chat.toEnd(), 40);
+      }
+      renderUnread();
+    }
+    function fold(off) {
+      root.classList.toggle('side-off', off);
+      store.set('beam.sideOff', off);
+      if (!off) setTimeout(() => chat.toEnd(), 40);
+      renderUnread();
+    }
+    /** Bring the chat (or a poll) into view, wherever you are */
+    function showSide(type) {
+      if (st.pip) return;
+      if (narrow.matches || tab === 'settings') go('room');
+      if (root.classList.contains('side-off')) fold(false);
+      if (type) chat.input.focus();
+    }
+    function toggleChat() { if (chatShown() && !narrow.matches) fold(true); else showSide(true); }
+    root.classList.toggle('side-off', store.get('beam.sideOff', false) === true);
+    $$('.tab').forEach(b => b.addEventListener('click', () => go(b.dataset.go)));
+    $('#setNav').addEventListener('click', e => { const b = e.target.closest('.set-tab'); if (b) go('settings', b.dataset.sec); });
+    $('#qualityBtn').addEventListener('click', () => go('settings', 'stream'));
+    $('#sideFold').addEventListener('click', () => fold(true));
+    $('#hostChatBtn').addEventListener('click', toggleChat);
+    $('#roomMore').addEventListener('click', e => { const on = root.classList.toggle('more-open'); e.currentTarget.classList.toggle('active', on); });
+    if (narrow.addEventListener) narrow.addEventListener('change', () => renderUnread());
+    /** A group of its own in Settings (the apps add theirs here). after: the group it follows */
+    function section(id, title, icon, after) {
+      const b = document.createElement('button'), box = document.createElement('div'), at = q => $(`${q}[data-sec="${after || 'connection'}"]`);
+      b.type = 'button'; b.className = 'set-tab'; b.dataset.sec = box.dataset.sec = id;
+      b.innerHTML = SOC.svg(icon) + '<span></span>';
+      b.querySelector('span').textContent = title;
+      box.className = 'set-sec';
+      at('.set-tab').after(b); at('.set-sec').after(box);
+      return box;
+    }
+    // 1 2 3 for the tabs, C for the chat, D to draw
+    window.addEventListener('keydown', e => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.modal.show')) return;
+      if (e.target.closest && e.target.closest('input:not([type=checkbox]):not([type=range]), textarea, select')) { if (e.key === 'Escape') e.target.blur(); return; }
+      const to = { Digit1: 'share', Digit2: 'room', Digit3: 'settings' }[e.code];
+      if (to) go(to);
+      else if (e.code === 'KeyC') { e.preventDefault(); toggleChat(); }
+      else if (e.code === 'KeyD' && (st.video || sel !== HOST)) toggleDraw();
+    });
+
     // ---------- capability checks
-    const canShare = !!(NATIVE && NATIVE.capture) || !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+    const canShare = SCREENS.canShare();
     if (!canShare) {
       el.empty.querySelector('h2').textContent = 'Open Beam on your computer';
       el.empty.querySelector('p').textContent = 'Screen sharing needs a desktop browser (Chrome, Edge or Firefox). To watch, open the invite link instead.';
-      el.start.disabled = true;
+      el.start.disabled = el.go.disabled = true;
     }
     if (!window.isSecureContext) toast('Beam needs HTTPS (GitHub Pages is fine) to share your screen.', 'bad', 8000);
 
@@ -444,6 +496,8 @@
       S.profile = matchProfile();
       $$('.profile', el.profiles).forEach(b => b.classList.toggle('on', b.dataset.id === S.profile));
       el.customTag.hidden = S.profile !== 'custom';
+      const p = PROFILES.find(x => x.id === S.profile);
+      $('#qualityBtn span').textContent = `${p ? p.name : 'Custom'} · ${resLabel(S.resolution)} · ${S.fps} fps`;
     }
 
     function applyProfile(p) {
@@ -486,7 +540,7 @@
           break;
         case 'duck': updateGains(); break;
         case 'ambient': ambient.set(v); break;
-        case 'clips': clips.set(v); break;
+        case 'guests': broadcast(hello()); if (!v) allGuests().forEach(g => { send(g, { type: 'share', on: false }); endShare(g); }); break;
         case 'hostName': renderLink(); broadcast(hello()); sendPeople(); break;
       }
       if (k === 'signal') renderLink();
@@ -585,7 +639,7 @@
         !confirm('Replace the relay saved in this browser?\n\nOnly continue if you made this link yourself.')) return false;
       Object.assign(S, next);
       save(); syncControls();
-      $('details.adv').open = true;
+      go('settings', 'connection');
       return true;
     }
     function relaySaved() {
@@ -671,7 +725,7 @@
     function broadcast(msg, except) { st.viewers.forEach(v => { if (v !== except) send(v, msg); }); }
     function hostName() { return S.hostName || 'Host'; }
     const media = v => v.screen || v.link; // the link that carries the picture
-    function hello() { return { type: 'hello', v: VERSION, name: S.hostName || '', live: !!st.video, paused: st.paused }; }
+    function hello() { return { type: 'hello', v: VERSION, name: S.hostName || '', live: !!st.video, paused: st.paused, ms: 1, guests: S.guests }; }
 
     // A viewer reached us through signaling but the P2P link never opened:
     // almost always NAT / CGNAT / firewall, fixable only with a TURN relay.
@@ -682,9 +736,7 @@
       const hasTurn = hasRelay();
       toast(hasTurn
         ? '⚠ A viewer found your link but could not connect, even with your TURN relay. Double-check the TURN details.'
-        : '⚠ A viewer found your link, but your networks block a direct connection. Add a free TURN relay under “Connection & advanced”.', 'bad', 12000);
-      const adv = $('details.adv');
-      if (adv) { adv.open = true; adv.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+        : '⚠ A viewer found your link, but your networks block a direct connection. A free TURN relay fixes that.', 'bad', 12000, { label: 'Open', fn: () => go('settings', 'connection') });
       flashTitle('⚠️');
     }
 
@@ -708,13 +760,16 @@
           const md = conn.metadata || {};
           const cid = /^[a-z0-9]{6,16}$/.test(md.cid || '') ? md.cid : conn.peer;
           // Same phone reconnecting (reload / network blip): retire the stale entry quietly
-          const stale = [...st.viewers.values()].find(x => x.cid === cid);
+          const stale = [...st.viewers.values()].find(x => x.cid === cid), back = takeBack(cid, stale);
           if (stale) dropViewer(stale, false);
           v = {
             id: conn.peer, cid, n: stale ? stale.n : ++st.seq, device: String(md.device || '').slice(0, 16), name: SOC.cleanName(md.name),
-            conn, v2: (md.v | 0) >= VERSION, link: null, screen: null, out: null, theirs: null, mic: false, blocked: false, fixes: 0, rxBucket: [], chatBucket: [], inkBucket: []
+            conn, v2: (md.v | 0) >= VERSION, link: null, screen: null, out: null, theirs: null, mic: false, blocked: false, fixes: 0, rxBucket: [], chatBucket: [], inkBucket: [], rtcBucket: [], thumbBucket: [],
+            multi: !!md.ms, share: null, still: '', sees: HOST, via: false
           };
+          Object.assign(v, back);
           st.viewers.set(conn.peer, v);
+          setTimeout(readySounds, 400);
           const pendingLeave = st.leaving.get(cid);
           if (pendingLeave) { clearTimeout(pendingLeave); st.leaving.delete(cid); }
           fresh = !stale && !pendingLeave;
@@ -751,12 +806,17 @@
         case 'join':
           // Repeat the live state: after a quick reload the first hello can get lost
           send(v, { type: 'state', live: !!st.video, paused: st.paused });
+          if (v.share && !d.share) endShare(v); // their page started over
+          if (v.multi) allStills().forEach(m => send(v, m));
           if (!d.has || !linkAlive(v)) openLink(v);
           if (st.poll) send(v, { type: 'poll', p: st.poll.view() });
           if (st.ready) sendReady();
           break;
         case 'rejoin': openLink(v); break;
-        case 'rtc': { const l = d.x ? v.screen : v.link; if (l) l.onMsg(d); break; }
+        case 'rtc': if (typeof d.p === 'string') passRtc(v, d); else { const l = d.x ? v.screen : v.link; if (l) l.onMsg(d); } break;
+        case 'share': onShare(v, d); break;
+        case 'see': onSee(v, d); break;
+        case 'thumb': onThumb(v, d); break;
         case 'mic': if (v.mic !== !!d.on) { v.mic = !!d.on; sendPeople(); } break;
         case 'ink': inkFrom(v, d); break;
         case 'vote': if (st.poll && d.id === st.poll.id && st.poll.vote(v.cid, d.i)) sendPoll(); break;
@@ -764,6 +824,7 @@
         case 'ask':
           if (!rateOk(v.askBucket || (v.askBucket = []), 1, 8000)) break;
           sysMsg(`✋ ${vname(v)} asked to pause`);
+          if (d.id && d.id !== HOST) { const g = byCid(d.id); if (g && g.share) send(g, { type: 'asked', n: vname(v) }); break; } // a guest's screen, so it's their call
           tell('ask', { name: vname(v) });
           flashTitle('✋');
           toast(`✋ ${vname(v)} asked to pause`, 'warn', 9000, st.video && !st.paused ? { label: 'Pause', fn: () => { if (!st.paused) togglePause(); } } : null);
@@ -810,13 +871,16 @@
           break;
         }
         case 'stats': v.theirs = d.s && typeof d.s === 'object' ? d.s : null; break;
-        case 'bye': dropViewer(v, true); break;
+        case 'bye': settle(v); dropViewer(v, true); break;
       }
     }
 
     function dropViewer(v, announce) {
       if (!st.viewers.has(v.id)) return;
       st.viewers.delete(v.id);
+      if (announce && (v.share || v.sees !== HOST)) { // give them a moment to come back before anyone loses a picture
+        st.limbo.set(v.cid, { v, t: setTimeout(() => { st.limbo.delete(v.cid); settle(v); }, 8000) });
+      } else settle(v);
       closeLink(v);
       hub.remove(v.id);
       if (v.conn) { try { v.conn.close(); } catch (e) { /* noop */ } }
@@ -832,14 +896,21 @@
     }
 
     // ---------- chat + reactions (host is the hub: it relays to every viewer)
-    const fx = SOC.FX(() => (st.pip ? $('#socialFx') : el.reactLayer));
+    const fx = SOC.FX(() => (st.pip ? $('#socialFx') : tab === 'share' ? el.reactLayer : $('#pageFx')));
     function showRx(def, opt) {
       fx.play(def, opt);
+      SOUND.reaction(def, opt && opt.self);
     }
     function pushChat(m) {
       tell('chat', m);
       st.chat.push(m);
       if (st.chat.length > 120) st.chat.splice(0, st.chat.length - 120);
+      if (m.sys || m.host) return;
+      SOUND.message(chatShown() && document.hasFocus());
+      if (chatShown()) return;
+      unread++;
+      renderUnread();
+      floats.push(m);
     }
     function sysMsg(text) {
       const m = { id: SOC.rid(), sys: true, text, ts: Date.now() };
@@ -851,11 +922,11 @@
       const n = st.viewers.size;
       broadcast({ type: 'room', n });
       $('#chatSub').textContent = n ? `· ${n} watching` : '';
+      renderBar();
       sendPeople();
     }
     const chat = SOC.ChatView($('#hostChat'), {
       placeholder: 'Message everyone…',
-      empty: 'Chat with your viewers here. They can chat and react from their phones.',
       onSend: say,
       onTyping() { broadcast({ type: 'typing', name: hostName(), from: 'host' }); }
     });
@@ -881,8 +952,30 @@
       }
     });
     const picker = SOC.Picker({ onPick: react, onCreate: a => creator.open(a) });
-    SOC.Strip($('#hostStrip'), { count: 6, onPick: react, onMore: b => picker.toggle(b) });
-    SOC.Strip($('#hostStrip2'), { count: 7, onPick: react, onMore: b => picker.toggle(b) });
+    // Messages, then reactions, then the box you type in
+    $('#hostChat .chat-form').before($('#hostStrip'));
+    SOC.Strip($('#hostStrip'), { count: 8, onPick: react, onMore: b => picker.toggle(b) });
+    const floats = SOC.Floats($('#hostFloats'), () => showSide(true));
+    // Room: all of them at once, always in the same place
+    function drawPad() {
+      const pad = $('#rxPad');
+      pad.textContent = '';
+      SOC.Reactions.builtins.concat(SOC.Reactions.customs()).forEach(d => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'rx-tile';
+        b.setAttribute('aria-label', 'React ' + (d.e || 'custom'));
+        b.appendChild(SOC.glyph(d));
+        b.addEventListener('click', () => { SOC.haptic(); SOC.Recent.bump(d.id); react(d, b); });
+        pad.appendChild(b);
+      });
+      const add = document.createElement('button');
+      add.type = 'button'; add.className = 'rx-tile rx-add'; add.title = 'Make your own';
+      add.innerHTML = SOC.svg('<path d="M12 5v14M5 12h14"/>');
+      add.addEventListener('click', () => creator.open(add));
+      pad.appendChild(add);
+    }
+    SOC.Reactions.on(drawPad);
+    drawPad();
     const moreBtn = document.createElement('button');
     moreBtn.type = 'button';
     moreBtn.className = 'chat-emoji';
@@ -896,9 +989,12 @@
       onLevels: l => { faces.levels(l); tell('levels', l); st.viewers.forEach(v => { if (v.link) v.link.fast({ t: 'lv', l }); }); },
       onTalking: b => { st.talking = b; updateGains(); },
       onMic: () => { syncMic(); sendPeople(); },
-      onMicLevel: (clean, raw) => voicePanel.level(clean, raw),
-      say: toast
+      onMicLevel: (clean, raw) => { voicePanel.level(clean, raw); micMenu.level(raw); el.mic.style.setProperty('--lv', Math.min(1, Math.sqrt(raw) * 2.4).toFixed(2)); },
+      say: toast, choose: () => { if (!micMenu.isOpen) micMenu.toggle($('#micMenu')); }
     });
+    const speaker = NATIVE && NATIVE.speaker;
+    const micMenu = VOICE.Menu({ mic: hub.mic, speaker, more: () => go('settings', 'voice') });
+    $('#micMenu').addEventListener('click', e => micMenu.toggle(e.currentTarget));
     // You can silence anyone for the whole room: tap their face
     const faces = VOICE.Faces($('#hostFaces'), {
       me: 'host',
@@ -913,22 +1009,22 @@
       }
     });
     const voicePanel = VOICE.Panel($('#hostVoice'), {
-      mic: hub.mic, keys: !(NATIVE && NATIVE.kind === 'android'), say: toast,
+      mic: hub.mic, keys: !(NATIVE && NATIVE.kind === 'android'), say: toast, full: true, speaker,
       rows: [{ title: 'Lower the movie when people talk', sub: 'Brings the sound back a moment later', get: () => S.duck, set: v => onSetting('duck', v) }],
       sliders: [{ title: 'Voices volume (only for you)', get: () => hub.volume, set: v => { hub.volume = v; } }]
     });
-    const micBtns = [el.mic, $('#hostMic2')];
-    micBtns.forEach(b => VOICE.talkButton(b, hub.mic));
+    VOICE.talkButton(el.mic, hub.mic);
     VOICE.talkKeys(hub.mic, () => true);
     function syncMic() {
-      const m = hub.mic;
-      micBtns.forEach(b => {
-        b.classList.toggle('live', m.on);
-        b.classList.toggle('starting', m.starting);
-        b.querySelector('svg').innerHTML = m.on ? VOICE.MIC_ON : VOICE.MIC_OFF;
-        b.querySelector('span').textContent = m.starting ? 'Starting…' : m.on ? 'Mic on' : 'Mic off';
-        b.setAttribute('aria-pressed', String(m.on));
-      });
+      const m = hub.mic, b = el.mic;
+      b.classList.toggle('live', m.on);
+      b.classList.toggle('dead', m.on && m.silent);
+      b.classList.toggle('starting', m.starting);
+      b.querySelector('svg').innerHTML = m.on ? VOICE.MIC_ON : VOICE.MIC_OFF;
+      b.querySelector('span').textContent = m.starting ? 'Starting…' : !m.on ? 'Mic off' : m.silent ? 'No sound' : 'Mic on';
+      b.setAttribute('aria-pressed', String(m.on));
+      if (!m.on) b.style.setProperty('--lv', 0);
+      if (micMenu.isOpen) micMenu.render();
       voicePanel.sync();
       tellState();
     }
@@ -936,8 +1032,11 @@
       tell('state', { live: !!st.video, paused: st.paused, viewers: st.viewers.size, mic: hub.mic.on, starting: hub.mic.starting, name: hostName(), shared: st.shared || null });
     }
     function people() {
-      const l = [{ id: 'host', n: hostName(), host: true, mic: hub.mic.on, blk: false }];
-      st.viewers.forEach(v => l.push({ id: v.cid, n: vname(v), host: false, mic: v.mic, blk: v.blocked }));
+      // scr: sharing a screen (2: paused)
+      const l = [{ id: 'host', n: hostName(), host: true, mic: hub.mic.on, blk: false, scr: st.video ? (st.paused ? 2 : 1) : 0 }];
+      const add = (v, here) => l.push({ id: v.cid, n: vname(v), host: false, mic: here && v.mic, blk: v.blocked, scr: v.share ? (v.share.paused ? 2 : 1) : 0 });
+      st.viewers.forEach(v => add(v, true));
+      st.limbo.forEach(x => { if (x.v.share) add(x.v, false); });
       return l;
     }
     function sendPeople() {
@@ -947,24 +1046,27 @@
       tellState();
       broadcast({ type: 'people', list });
       if (st.ready) sendReady();
+      renderScreens();
     }
 
     // ---------- drawing on the picture
     const ink = PARTY.Ink({
-      stage: el.stage, video: el.preview,
-      send: d => shareInk(Object.assign(d, { from: 'host', n: hostName() })),
-      onToggle: on => { el.draw.classList.toggle('active', on); if (on && !st.previewOn) el.togglePrev.click(); }
+      stage: el.stage, box: () => PARTY.videoBox(front()),
+      send: d => shareInk(Object.assign(d, { from: 'host', n: hostName(), s: sel })),
+      onToggle: on => { el.draw.classList.toggle('active', on); if (on && !st.previewOn && sel === HOST) el.togglePrev.click(); }
     });
+    // Lines go to everyone who has that screen in front of them, and to the one it belongs to.
     // Laser dots may get lost on the way, drawn lines may not
     function shareInk(d, except) {
-      st.viewers.forEach(v => { if (v !== except && !(d.k === 'l' && !d.e && v.link && v.link.fast(Object.assign({ t: 'ink' }, d)))) send(v, d); });
+      st.viewers.forEach(v => { if (v !== except && (v.sees === d.s || v.cid === d.s) && !(d.k === 'l' && !d.e && v.link && v.link.fast(Object.assign({ t: 'ink' }, d)))) send(v, d); });
     }
     function inkFrom(v, raw) {
       const d = PARTY.cleanInk(raw);
-      if (!d || !st.video || !rateOk(v.inkBucket, 60, 1000)) return;
+      if (!d || !rateOk(v.inkBucket, 60, 1000)) return;
+      if (d.s === HOST ? !st.video : !(byCid(d.s) || {}).share) return;
       d.from = v.cid; d.n = vname(v);
-      ink.remote(d, d.n);
-      tell('ink', d);
+      if (d.s === sel) ink.remote(d, d.n);
+      if (d.s === HOST) tell('ink', d);
       shareInk(d, v);
     }
 
@@ -1018,28 +1120,34 @@
       cards.ready(view); tell('ready', view); broadcast({ type: 'ready', r: view });
     }
     const needViewers = () => { if (st.viewers.size) return true; toast('Nobody is here yet. Send the link first 💌', '', 2400); return false; };
-    $('#pollBtn').addEventListener('click', () => PARTY.pollEditor(startPoll));
-    $('#readyBtn').addEventListener('click', () => { if (st.ready) { endReady(); return; } if (!needViewers()) return; st.ready = PARTY.Ready(); sendReady(); });
+    $('#pollBtn').addEventListener('click', () => PARTY.pollEditor((...a) => { startPoll(...a); showSide(); }));
+    $('#readyBtn').addEventListener('click', () => { if (st.ready) { endReady(); return; } if (!needViewers()) return; st.ready = PARTY.Ready(); sendReady(); showSide(); });
     $('#countBtn').addEventListener('click', countIn);
 
-    // ---------- snapshots, clips, light
-    const shelf = CLIPS.Shelf($('#hostShelf'));
-    const clips = CLIPS.Buffer({
-      stream: () => (st.video && !st.video.native ? new MediaStream([st.video].concat(st.sysAudio ? [st.sysAudio] : [])) : null),
-      size: () => { const s = st.video && st.video.getSettings ? st.video.getSettings() : {}; return `${s.width}x${s.height}`; },
-      onState: () => { $('#setClips').checked = clips.on; }
-    });
-    clipButton(el.clip, clips, shelf, el.stage, () => { S.clips = true; save(); });
-    el.snap.addEventListener('click', () => snap(el.preview, ink, shelf, el.stage));
-    el.draw.addEventListener('click', () => ink.toggle());
+    // ---------- snapshots, light
+    const shelf = SNAP.Shelf($('#hostShelf'));
+    el.snap.addEventListener('click', () => snap(front(), ink, shelf, el.stage));
+    function toggleDraw(on) {
+      if (sel === HOST && !st.video) { toast('Start sharing first, then you can draw on the picture', 'warn', 2600); return; }
+      if (sel === HOST && st.video.native) return;
+      if (on == null) on = !ink.on;
+      if (on) go('share');
+      ink.set(on);
+    }
+    el.draw.addEventListener('click', () => toggleDraw());
     const ambient = PARTY.Ambient(el.preview, $('#hostAmbient'));
-    el.theatre.addEventListener('click', () => {
-      const on = $('#host').classList.toggle('theatre');
-      el.theatre.classList.toggle('active', on);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    });
     SOC.Look.panel($('#hostLook'));
+    SOUND.panel($('#hostSounds'));
     PARTY.Segs($('#host'));
+    // Sharing a screen's sound can pick up what this page plays too. The apps and newer browsers leave
+    // it out by themselves. In the others, stay quiet: viewers have their own tones.
+    SOUND.quietWhen(() => {
+      const t = st.sysAudio, s = t && !t.native && st.video && st.video.getSettings ? st.video.getSettings() : null;
+      if (!s || window.BeamNative || !s.displaySurface || s.displaySurface === 'browser') return '';
+      try { if (navigator.mediaDevices.getSupportedConstraints().restrictOwnAudio) return ''; } catch (e) { /* noop */ }
+      return 'Quiet while you share this computer\'s sound, because viewers would hear them too. Share a tab, or use the Beam app, to keep them on.';
+    });
+    const readySounds = () => SOUND.prepare(SOC.Recent.list(8).map(SOC.Reactions.get));
 
     // Pop the chat out into an always-on-top window (Chrome / Edge), so the
     // host sees chat + reactions while watching in another tab or app.
@@ -1066,7 +1174,7 @@
       w.document.title = 'Beam chat';
       w.document.body.className = 'pip-body';
       const ph = document.createElement('section');
-      ph.className = 'card pip-placeholder';
+      ph.className = 'pip-placeholder';
       ph.innerHTML = '<span>💬 Chat is in a floating window</span>';
       const back = document.createElement('button');
       back.className = 'btn btn-ghost btn-sm'; back.textContent = 'Bring it back';
@@ -1075,12 +1183,14 @@
       card.replaceWith(ph);
       w.document.body.appendChild(card);
       st.pip = w;
-      popBtn.querySelector('span').textContent = 'Dock';
+      popBtn.classList.add('active');
+      renderUnread();
       chat.toEnd();
       w.addEventListener('pagehide', () => {
         ph.replaceWith(card);
         st.pip = null;
-        popBtn.querySelector('span').textContent = 'Pop out';
+        popBtn.classList.remove('active');
+        renderUnread();
         chat.toEnd();
       });
     }
@@ -1088,7 +1198,7 @@
     // ---------- one media link per viewer (link.js)
     const isUp = l => !['failed', 'closed'].includes(pcState(l.pc));
     function linkAlive(v) { return !!v.link && isUp(v.link) && (!v.screen || isUp(v.screen)); }
-    function linkMeta() { return { codec: S.codec, stereo: S.stereo, sb: Math.round(Math.min(S.videoBitrate * 0.6, 6000)) }; }
+    const linkMeta = () => LINK.meta(S);
     function closeLink(v) {
       clearTimeout(v.fixT);
       [v.link, v.screen].forEach(l => { if (l) l.close(); });
@@ -1098,12 +1208,12 @@
     function openLink(v) {
       closeLink(v);
       if (!v.v2 || !st.viewers.has(v.id)) return;
-      const bus = hub.add(v.id);
+      const bus = hub.add(v.id), mine = v.sees === HOST;
       hub.name(v.id, v.cid);
       const link = v.link = LINK.Host({
         ice: iceServers(true), relayOnly: S.forceRelay,
-        video: NATIVE && NATIVE.PC ? null : st.video, audio: NATIVE && NATIVE.PC ? null : st.mixTrack, voice: bus,
-        encoding: firstEncoding(),
+        video: mine && !(NATIVE && NATIVE.PC) ? st.video : null, audio: mine && !(NATIVE && NATIVE.PC) ? st.mixTrack : null, voice: bus,
+        encoding: LINK.encoding(S, targetScale()),
         meta: linkMeta, tune: mungeSdp,
         send: m => send(v, m),
         onState: () => onLink(v, link),
@@ -1114,14 +1224,18 @@
       if (NATIVE && NATIVE.PC) {
         const screen = v.screen = LINK.Host({
           PC: NATIVE.PC, bare: true, ice: iceServers(true), relayOnly: S.forceRelay,
-          video: st.video, audio: st.sysAudio, encoding: firstEncoding(), meta: linkMeta, tune: mungeSdp,
+          video: mine ? st.video : null, audio: mine ? st.sysAudio : null, encoding: LINK.encoding(S, targetScale()), meta: linkMeta, tune: mungeSdp,
           send: m => send(v, Object.assign(m, { x: 1 })), onState: () => onLink(v, screen)
         });
       }
       renderViewers();
     }
-    function firstEncoding() {
-      return { maxBitrate: S.videoBitrate * 1000, maxFramerate: S.fps, scaleResolutionDownBy: targetScale(), priority: 'high', networkPriority: 'high' };
+    /** Our own screen, only for the people who are looking at it */
+    function giveMine(v) {
+      const l = media(v), on = v.sees === HOST;
+      if (!l) return;
+      l.setAudio(on ? (v.screen ? st.sysAudio : st.mixTrack) : null);
+      l.setVideo(on ? st.video : null).then(() => applyEncoding(v));
     }
     function onLink(v, link) {
       if (v.link !== link && v.screen !== link) return;
@@ -1139,38 +1253,253 @@
       else { v.fixes = 0; openLink(v); }
     }
 
+    // ---------- several screens: guests can share too, and everyone picks whose they see (screens.js)
+    // The hub's part: who shares, who watches whom, and carrying the handshakes between them.
+    // v.share: what this guest is sharing. v.sees: whose screen they look at. v.via: it comes through us
+    let sel = HOST; // whose screen is on the stage here
+    const gv = $('#guestVideo'), guestBox = $('#guest');
+    const front = () => (sel === HOST ? el.preview : gv);
+    const byCid = cid => [...st.viewers.values()].find(x => x.cid === cid);
+    /** Everyone who's sharing besides us, also someone whose connection just blinked */
+    const allGuests = () => [...st.viewers.values()].concat([...st.limbo.values()].map(x => x.v)).filter(v => v.share);
+    const seer = (cid, id, on) => { const v = byCid(cid); if (v) send(v, { type: 'seer', id, on }); };
+
+    // Guests' screens that come to this computer: the one you look at, and the ones we pass on
+    const pulls = new Map();
+    function pull(cid, user) {
+      let p = pulls.get(cid);
+      if (!p) {
+        p = { users: new Set(), tracks: null, pass: null, t: null, nag: null };
+        pulls.set(cid, p);
+        p.watch = SCREENS.Watcher({
+          ice: () => iceServers(true), relayOnly: () => S.forceRelay, tune: mungeSdp,
+          send: m => { const v = byCid(cid); if (v) send(v, Object.assign(m, { p: HOST })); },
+          again: () => seer(cid, HOST, true),
+          onTracks(t) { p.tracks = t; if (p.pass) p.pass.set(t.video, t.audio); if (sel === cid) showGuest(); },
+          onState() {
+            const s = pcState(p.watch.pc);
+            clearTimeout(p.t);
+            if (s === 'failed' || s === 'disconnected') p.t = setTimeout(() => { if (pulls.get(cid) === p) seer(cid, HOST, true); }, s === 'failed' ? 3000 : 9000);
+            if (sel === cid) guestState();
+          }
+        });
+        seer(cid, HOST, true);
+        p.nag = setInterval(() => { if (!['connected', 'connecting'].includes(pcState(p.watch.pc))) seer(cid, HOST, true); }, 9000);
+      }
+      p.users.add(user);
+      return p;
+    }
+    function endPull(cid) {
+      const p = pulls.get(cid);
+      if (!p) return;
+      pulls.delete(cid);
+      clearTimeout(p.t); clearInterval(p.nag);
+      if (p.pass) p.pass.clear();
+      p.watch.close();
+    }
+    function release(cid, user) {
+      const p = pulls.get(cid);
+      if (!p || !p.users.delete(user)) return;
+      if (p.pass) p.pass.drop(user);
+      if (!p.users.size) { endPull(cid); seer(cid, HOST, false); }
+    }
+    // Two guests whose networks refuse a direct link: their picture goes through here
+    const PASS = Object.assign({ contentHint: 'motion', stereo: true }, pick(PROFILES[1], PROFILE_KEYS));
+    function passOn(cid, v) {
+      const p = pull(cid, v.cid);
+      if (!p.pass) {
+        p.pass = SCREENS.Caster({
+          ice: () => iceServers(true), relayOnly: () => S.forceRelay, tune: mungeSdp, quality: () => PASS,
+          send: (id, m) => { const w = byCid(id); if (w) send(w, Object.assign(m, { p: cid })); }
+        });
+        if (p.tracks) p.pass.set(p.tracks.video, p.tracks.audio);
+      }
+      p.pass.add(v.cid);
+    }
+
+    function onShare(v, d) {
+      if (!d.on) { endShare(v); return; }
+      if (!S.guests || !v.multi) { send(v, { type: 'share', on: false }); return; }
+      const fresh = !v.share, paused = !!d.paused;
+      if (!fresh && v.share.paused === paused && !d.sync) return;
+      v.share = { paused };
+      // Who's watching, as we know it: after a dropped connection both sides agree again
+      send(v, { type: 'seers', list: [...st.viewers.values()].filter(w => w.sees === v.cid && !w.via).map(w => w.cid).concat(pulls.has(v.cid) ? [HOST] : []) });
+      sendPeople();
+      if (fresh) {
+        sysMsg(`🖥️ ${vname(v)} is sharing their screen`);
+        tell('screen', { name: vname(v) });
+        flashTitle('🖥️');
+        if (sel === HOST && !st.video) look(v.cid);
+        else v.offer = toast(`🖥️ ${vname(v)} is sharing their screen`, 'ok', 8000, { label: 'Watch', fn: () => { go('share'); look(v.cid); } });
+      }
+      thumbs.poke();
+    }
+    function endShare(v) {
+      if (!v.share) return;
+      v.share = null; v.still = ''; v.offer = drop(v.offer);
+      endPull(v.cid);
+      st.viewers.forEach(w => { if (w.sees === v.cid) { w.sees = HOST; w.via = false; giveMine(w); } });
+      sysMsg(`${vname(v)} stopped sharing`);
+      if (sel === v.cid) { const g = allGuests()[0]; look(st.video || !g ? HOST : g.cid); }
+      sendPeople();
+      renderViewers();
+    }
+    /** What this person was watching doesn't need to be sent to them any more */
+    function unsee(v) {
+      if (v.sees === HOST) return;
+      if (v.via) release(v.sees, v.cid); else seer(v.sees, v.cid, false);
+      v.sees = HOST; v.via = false;
+    }
+    /** They're really gone */
+    function settle(v) { const x = st.limbo.get(v.cid); if (x && x.v === v) { clearTimeout(x.t); st.limbo.delete(v.cid); } unsee(v); endShare(v); }
+    /** The same person is back: carry on where they were */
+    function takeBack(cid, stale) {
+      const x = st.limbo.get(cid), v = stale || (x && x.v);
+      if (x) { clearTimeout(x.t); st.limbo.delete(cid); }
+      if (!v) return null;
+      const keep = { share: v.share, still: v.still, sees: v.sees, via: v.via };
+      v.share = null; v.sees = HOST; v.via = false;
+      return keep;
+    }
+    function onSee(v, d) {
+      const id = d.id === HOST ? HOST : String(d.id || ''), g = id === HOST ? null : byCid(id), via = !!(g && d.via);
+      if (id !== HOST && (!g || g === v || !g.share)) { send(v, { type: 'people', list: people() }); return; }
+      if (v.sees === id && v.via === via && (d.has || id === HOST)) return;
+      unsee(v);
+      v.sees = id; v.via = via;
+      if (via) passOn(id, v); else if (g) seer(id, v.cid, true);
+      giveMine(v);
+      renderViewers();
+    }
+    // Handshakes between two guests, or between a guest and us. Only for pairs that really watch each other.
+    function passRtc(v, d) {
+      if (!rateOk(v.rtcBucket, 300, 10000) || !['offer', 'answer', 'ice'].includes(d.k)) return;
+      const m = { type: 'rtc', s: String(d.s || '').slice(0, 24), k: d.k };
+      if (d.k === 'ice') { if (!d.c || typeof d.c !== 'object') return; m.c = d.c; } else {
+        if (typeof d.sdp !== 'string' || d.sdp.length > 60000) return;
+        m.sdp = d.sdp;
+        if (d.k === 'offer') { m.m = d.m; m.t = d.t; }
+      }
+      if (d.o) { // from the one who shares
+        m.o = 1;
+        if (d.p === HOST) { const p = pulls.get(v.cid); if (p) p.watch.onMsg(m); return; }
+        const w = byCid(d.p);
+        if (w && w.sees === v.cid && !w.via) send(w, Object.assign(m, { p: v.cid }));
+      } else if (v.sees === d.p) { // from the one who watches
+        if (v.via) { const p = pulls.get(d.p); if (p && p.pass) p.pass.onMsg(v.cid, m); return; }
+        const g = byCid(d.p);
+        if (g && g.share) send(g, Object.assign(m, { p: v.cid }));
+      }
+    }
+
+    // ---------- the picker, and a guest's screen on our own stage
+    const tiles = SCREENS.Tiles($('#hostTiles'), { onPick: id => look(id) });
+    function renderScreens() {
+      const g = allGuests();
+      tiles.render(g.length ? [{ id: HOST, name: 'You', on: sel === HOST, off: !st.video, paused: st.paused, still: st.still }]
+        .concat(g.map(v => ({ id: v.cid, name: vname(v), on: sel === v.cid, paused: v.share.paused, still: v.still }))) : []);
+      root.classList.toggle('many', g.length > 0);
+      if (sel !== HOST) guestState();
+    }
+    const allStills = () => [{ type: 'thumb', id: HOST, d: st.video ? st.still : '' }].concat(allGuests().map(v => ({ type: 'thumb', id: v.cid, d: v.still }))).filter(m => m.d);
+    const showStill = m => { st.viewers.forEach(v => { if (v.multi && v.cid !== m.id) send(v, m); }); renderScreens(); };
+    function onThumb(v, d) {
+      if (!v.share || !rateOk(v.thumbBucket, 2, 3000)) return;
+      v.still = SCREENS.cleanStill(d.d);
+      showStill({ type: 'thumb', id: v.cid, d: v.still });
+    }
+    const thumbs = SCREENS.Thumbs({
+      track: () => st.video, need: () => allGuests().length > 0,
+      send: d => { st.still = d; showStill({ type: 'thumb', id: HOST, d }); }
+    });
+
+    const zoom = ZOOM.Zoom({ stage: guestBox, video: gv, button: $('#guestZoom') });
+    VOICE.Speaker.add(gv);
+    /** Whose screen to look at */
+    function look(id) {
+      if (id === sel) return;
+      if (id !== HOST && !(byCid(id) || {}).share) return;
+      const was = sel;
+      sel = id;
+      if (was !== HOST) release(was, HOST);
+      ink.set(false); ink.clear();
+      zoom.fit(0);
+      gv.srcObject = null; gv._t = null;
+      if (id !== HOST) { pull(id, HOST); const v = byCid(id); v.offer = drop(v.offer); } else guestFull(false);
+      showGuest();
+      renderScreens();
+      tell('awake', id !== HOST);
+    }
+    function showGuest() {
+      const on = sel !== HOST, p = on ? pulls.get(sel) : null, t = p && p.tracks;
+      guestBox.hidden = !on;
+      root.classList.toggle('sees-guest', on);
+      ambient.from(front());
+      stageButtons();
+      if (!on) { gv.srcObject = null; return; }
+      if (t && gv._t !== t) {
+        gv._t = t; gv._ok = false;
+        gv.srcObject = new MediaStream([t.video, t.audio].filter(Boolean));
+        gv.play().catch(e => { if (e && e.name === 'NotAllowedError') { gv.muted = true; gv.play().catch(() => {}); guestSound(); } });
+      }
+      guestState();
+    }
+    function guestState() {
+      const v = allGuests().find(x => x.cid === sel), p = pulls.get(sel);
+      if (!v || !p) return;
+      const up = !!p.tracks && gv.videoWidth > 0 && gv.readyState >= 2 && pcState(p.watch.pc) === 'connected';
+      $('#guestName').textContent = vname(v);
+      const wait = $('#guestWait'), text = v.share.paused ? `${vname(v)} paused` : up ? '' : `Opening ${vname(v)}'s screen…`;
+      wait.hidden = !text;
+      wait.classList.toggle('still', v.share.paused);
+      wait.querySelector('b').textContent = text;
+      if (up && !gv._ok) { gv._ok = true; PARTY.reveal(gv); }
+    }
+    ['loadeddata', 'playing', 'resize'].forEach(n => gv.addEventListener(n, guestState));
+    function guestSound() {
+      const b = $('#guestMute');
+      b.classList.toggle('muted', gv.muted);
+      b.setAttribute('aria-label', gv.muted ? 'Sound on' : 'Sound off');
+    }
+    $('#guestMute').addEventListener('click', () => { gv.muted = !gv.muted; if (!gv.muted) gv.play().catch(() => {}); guestSound(); });
+    // Fullscreen for a guest's screen. The phone app has its own way of doing it
+    let full = false;
+    function guestFull(on) {
+      if (on === full) return;
+      if (NATIVE && NATIVE.fullscreen) { full = on; NATIVE.fullscreen(on, gv.videoWidth, gv.videoHeight); root.classList.toggle('stage-full', on); } else if (on) {
+        const go = el.stage.requestFullscreen || el.stage.webkitRequestFullscreen;
+        if (go) Promise.resolve(go.call(el.stage)).catch(() => {});
+      } else if (document.fullscreenElement || document.webkitFullscreenElement) Promise.resolve((document.exitFullscreen || document.webkitExitFullscreen).call(document)).catch(() => {});
+      $('#guestFs').classList.toggle('on', full);
+    }
+    ['fullscreenchange', 'webkitfullscreenchange'].forEach(n => document.addEventListener(n, () => {
+      if (NATIVE && NATIVE.fullscreen) return;
+      full = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      root.classList.toggle('stage-full', full);
+      $('#guestFs').classList.toggle('on', full);
+    }));
+    $('#guestFs').addEventListener('click', () => guestFull(!full));
+    gv.addEventListener('dblclick', () => guestFull(!full));
+    // The buttons on the picture leave it alone after a while, and come back when you move or tap.
+    // For as long as you chose while watching: 5 or 10 seconds, or until you tap
+    let calmT = null, wasThere = false;
+    const calmGuest = () => { if (!zoom.isOpen || full) { zoom.open(false); guestBox.classList.add('idle'); } };
+    function stirGuest(e) {
+      const v = store.get('beam.hold', ''), mouse = e && e.pointerType ? e.pointerType === 'mouse' : matchMedia('(hover: hover)').matches;
+      if (e && e.type === 'pointerdown') wasThere = !guestBox.classList.contains('idle');
+      guestBox.classList.remove('idle');
+      clearTimeout(calmT);
+      if (v !== 'tap') calmT = setTimeout(calmGuest, v === '5' || (v !== '10' && mouse) ? 5000 : 10000);
+    }
+    ['pointerdown', 'pointermove'].forEach(n => guestBox.addEventListener(n, stirGuest));
+    gv.addEventListener('click', () => { if (wasThere && store.get('beam.hold', '') === 'tap') calmGuest(); });
+
     // ---------- encoder parameters (live, no reconnect)
     function applyEncoding(v) {
-      [v.link, v.screen].forEach(link => {
-        if (link) link.q = (link.q || Promise.resolve()).then(() => doApplyEncoding(link)).catch(e => console.warn('[beam] encoding', e));
-      });
+      [v.link, v.screen].forEach(link => { if (link) LINK.encode(link, S, () => (st.lastScale = targetScale())); });
     }
-    async function doApplyEncoding(link) {
-      if (pcState(link.pc) === 'closed') return;
-      const set = async (sender, edit) => {
-        for (const full of [true, false]) { // some browsers refuse the priority fields: try again without them
-          const p = sender.getParameters();
-          if (!p.encodings || !p.encodings.length) return;
-          edit(p, p.encodings[0]);
-          if (full) { p.encodings[0].priority = 'high'; p.encodings[0].networkPriority = 'high'; if (sender === link.senders.video) p.degradationPreference = S.degradation; }
-          try { await sender.setParameters(p); return; } catch (e) { if (!full) console.warn('[beam] setParameters', e.message); }
-        }
-      };
-      await set(link.senders.video, (p, enc) => { enc.maxBitrate = S.videoBitrate * 1000; enc.maxFramerate = S.fps; enc.scaleResolutionDownBy = st.lastScale = targetScale(); });
-      await set(link.senders.audio, (p, enc) => { enc.maxBitrate = S.audioBitrate * 1000; });
-      if (link.senders.voice) await set(link.senders.voice, (p, enc) => { enc.maxBitrate = 64000; });
-    }
-    // Safety net: if the capture comes in larger than the chosen resolution,
-    // let the encoder downscale so the setting always holds.
-    function targetScale() {
-      const r = RES[S.resolution];
-      if (!r || !st.video || !st.video.getSettings) return 1;
-      const s = st.video.getSettings();
-      if (!s.width || !s.height) return 1;
-      // Long side against long side, so an upright phone or a tall window isn't shrunk to a stamp
-      const k = Math.max(1, Math.max(s.width, s.height) / r[0], Math.min(s.width, s.height) / r[1]);
-      return Math.round(k * 100) / 100;
-    }
+    const targetScale = () => LINK.scale(st.video, S.resolution);
     function applyAllEncodings() {
       st.viewers.forEach(v => { const l = media(v); if (l && pcState(l.pc) === 'connected') applyEncoding(v); });
     }
@@ -1182,18 +1511,11 @@
     }
 
     // ---------- capture
-    function videoConstraints() {
-      const c = { frameRate: { ideal: S.fps, max: S.fps }, resizeMode: 'crop-and-scale' };
-      const r = RES[S.resolution];
-      if (r) { c.width = { max: r[0] }; c.height = { max: r[1] }; }
-      return c;
-    }
-
     function applyCapture() {
       if (!st.video) return;
       try { st.video.contentHint = S.contentHint; } catch (e) { /* noop */ }
       const t = st.video;
-      t.applyConstraints(videoConstraints())
+      t.applyConstraints(SCREENS.limits(S))
         .catch(e => console.warn('[beam] applyConstraints', e.name))
         .then(() => setTimeout(() => { if (st.video === t) applyAllEncodings(); }, 400));
     }
@@ -1226,6 +1548,7 @@
     function connectSysAudio(track) {
       if (st.sysSrc) { try { st.sysSrc.disconnect(); } catch (e) { /* noop */ } st.sysSrc = null; }
       st.sysAudio = track || null;
+      setTimeout(SOUND.refresh);
       if (track && st.ctx && !track.native) {
         st.sysSrc = st.ctx.createMediaStreamSource(new MediaStream([track]));
         st.sysSrc.connect(st.sysGain);
@@ -1245,43 +1568,16 @@
       const labSrc = src && src.stream ? src : null;
       if (!labSrc && !canShare) return;
       ensureMixer(); // inside the click, so audio is allowed to start
-      let stream;
-      const pick = !labSrc && NATIVE && NATIVE.pick ? await NATIVE.pick(S) : null; // the app's own source picker
-      if (!labSrc && NATIVE && NATIVE.pick && !pick) return;
-      if (labSrc) stream = labSrc.stream;
-      else if (NATIVE && NATIVE.capture) {
-        try { stream = await NATIVE.capture(S); } catch (e) { toast('Could not start sharing: ' + (e.message || e), 'bad', 6000); return; }
-        if (!stream) { toast('Sharing cancelled'); return; }
-      } else {
-        const audio = S.audio ? {
-          echoCancellation: false, noiseSuppression: false, autoGainControl: false,
-          channelCount: 2, sampleRate: 48000, suppressLocalAudioPlayback: false,
-          restrictOwnAudio: true // keep this tab's own audio out of the shared system audio
-        } : false;
-        const opts = {
-          video: videoConstraints(), audio,
-          systemAudio: S.audio ? 'include' : 'exclude',
-          selfBrowserSurface: 'exclude', surfaceSwitching: 'include', monitorTypeSurfaces: 'include'
-        };
-        try {
-          stream = await navigator.mediaDevices.getDisplayMedia(opts);
-        } catch (e) {
-          if (e.name === 'NotAllowedError' || e.name === 'AbortError') { toast('Sharing cancelled'); return; }
-          if (e.name === 'TypeError' || e.name === 'OverconstrainedError') {
-            try { stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: !!S.audio }); }
-            catch (e2) { toast('Could not start sharing: ' + (e2.message || e2.name), 'bad', 6000); return; }
-          } else { toast('Could not start sharing: ' + (e.message || e.name), 'bad', 6000); return; }
-        }
-      }
-      const vt = stream.getVideoTracks()[0];
-      if (!vt) { stream.getTracks().forEach(t => t.stop()); if (labSrc) labSrc.stop(); toast('No video in the selected source', 'bad'); return; }
+      const got = labSrc ? { stream: labSrc.stream, video: labSrc.stream.getVideoTracks()[0], audio: labSrc.stream.getAudioTracks()[0] || null } : await SCREENS.capture(S, toast);
+      if (!got) return;
+      const stream = got.stream, vt = got.video, at = got.audio;
+      if (!vt) { labSrc.stop(); toast('No video in the selected source', 'bad'); return; }
 
       const wasLive = !!st.video;
       stopDisplay();
-      st.display = stream; st.video = vt; st.paused = false; st.labSrc = labSrc; st.shared = pick || stream.shared || null;
+      st.display = stream; st.video = vt; st.paused = false; st.labSrc = labSrc; st.shared = got.shared || null;
       try { vt.contentHint = S.contentHint; } catch (e) { /* noop */ }
       vt.addEventListener('ended', () => { if (st.video === vt) stopShare(true); });
-      const at = stream.getAudioTracks()[0];
       connectSysAudio(at);
       updateGains();
       if (S.audio && !at && !labSrc && !NATIVE) toast('No audio is being shared. Use “Change source” and tick “Share tab audio” or “Share system audio”.', 'warn', 7000);
@@ -1294,14 +1590,14 @@
       st.viewers.forEach(v => {
         if (!(v.conn && v.conn.open)) return;
         // The link is already up: just hand it the picture
-        if (linkAlive(v)) { const l = media(v); l.setAudio(v.screen ? st.sysAudio : st.mixTrack); l.setVideo(vt).then(() => applyEncoding(v)); }
-        else openLink(v);
+        if (linkAlive(v)) giveMine(v); else openLink(v);
       });
       if (!wasLive && !(S.countIn && st.viewers.size)) PARTY.reveal(el.preview); else if (wasLive) PARTY.pulse(el.preview);
       if (!NATIVE) warnEcho();
       tellState();
       broadcast({ type: 'state', live: true, paused: false });
-      clips.refresh();
+      sendPeople();
+      thumbs.poke(true);
       ensureStatsLoop();
     }
 
@@ -1323,12 +1619,14 @@
       st.paused = false;
       updateGains();
       el.preview.srcObject = null;
-      st.shared = null;
+      st.shared = null; st.still = '';
       st.viewers.forEach(v => { const l = media(v); if (l) l.setVideo(null); });
       tellState();
-      clips.refresh();
       broadcast({ type: 'state', live: false });
       setLiveUi(false);
+      const next = sel === HOST && allGuests()[0];
+      if (next) look(next.cid);
+      sendPeople();
       if (had) toast(fromBrowser ? 'Sharing stopped' : 'Stopped sharing');
     }
 
@@ -1339,10 +1637,10 @@
       updateGains();
       el.paused.hidden = !st.paused;
       el.pause.querySelector('span').textContent = st.paused ? 'Resume' : 'Pause';
-      el.pause.classList.toggle('btn-primary', st.paused);
-      el.pause.classList.toggle('btn-ghost', !st.paused);
+      el.pause.classList.toggle('on', st.paused);
+      renderBar();
       broadcast({ type: 'state', live: true, paused: st.paused });
-      tellState();
+      sendPeople();
       if (!st.paused) PARTY.pulse(el.preview);
     }
 
@@ -1360,19 +1658,34 @@
     function setLiveUi(live) {
       el.empty.hidden = live;
       el.live.hidden = !live;
-      $('#host').classList.toggle('is-live', live);
-      [el.change, el.pause, el.stop, el.togglePrev, el.snap, el.clip].forEach(b => { b.hidden = !live; });
-      if (!live) ink.set(false);
-      el.draw.hidden = !live;
+      if (live !== root.classList.contains('is-live')) st.liveAt = live ? Date.now() : 0;
+      root.classList.toggle('is-live', live);
+      [el.change, el.pause, el.stop, el.togglePrev].forEach(b => { b.hidden = !live; });
+      stageButtons();
+      el.go.hidden = live;
+      if (!live && sel === HOST) ink.set(false);
       el.chip.hidden = !live;
       el.paused.hidden = true;
       el.pause.querySelector('span').textContent = 'Pause';
-      el.pause.classList.remove('btn-primary'); el.pause.classList.add('btn-ghost');
+      el.pause.classList.remove('on');
       if (!live) { el.hiddenNote.hidden = true; el.chip.textContent = ''; }
+      renderBar();
       renderViewers();
     }
+    /** Drawing and snapshots need a picture: yours or a guest's */
+    function stageButtons() { [el.snap, el.draw].forEach(b => { b.hidden = !st.video && sel === HOST; }); }
+    // The left end of the bar: are you live, for how long, and who's there
+    function renderBar() {
+      const n = st.viewers.size, t = st.liveAt ? Math.floor((Date.now() - st.liveAt) / 1000) : 0, two = x => String(x).padStart(2, '0');
+      const clock = (t >= 3600 ? Math.floor(t / 3600) + ':' + two(Math.floor(t / 60) % 60) : Math.floor(t / 60)) + ':' + two(t % 60);
+      root.classList.toggle('is-paused', st.paused);
+      $('#liveTitle').textContent = !st.video ? 'Not sharing' : st.paused ? 'Paused' : 'Live · ' + clock;
+      $('#liveSub').textContent = n ? `${n} watching` : 'Nobody here yet';
+    }
+    setInterval(() => { if (st.video) renderBar(); }, 1000);
 
     el.start.addEventListener('click', () => startShare());
+    el.go.addEventListener('click', () => { go('share'); startShare(); });
     el.change.addEventListener('click', () => startShare());
     el.stop.addEventListener('click', () => stopShare(false));
     el.pause.addEventListener('click', togglePause);
@@ -1391,8 +1704,9 @@
       const url = linkUrl();
       el.link.value = url;
       el.wa.href = 'https://wa.me/?text=' + encodeURIComponent('Come watch with me 🍿 ' + url);
-      if (!el.qr.hidden) renderQr();
+      if (!qrBox.hidden) renderQr();
     }
+    const qrBox = $('#qrModal');
     function renderQr() {
       if (typeof qrcode !== 'function') { el.qr.textContent = 'QR unavailable'; return; }
       try {
@@ -1420,11 +1734,12 @@
         navigator.share({ title: 'Watch with me', text: 'Come watch with me 🍿', url: linkUrl() }).catch(() => {});
       });
     }
-    el.qrBtn.addEventListener('click', () => {
-      el.qr.hidden = !el.qr.hidden;
-      el.qrBtn.classList.toggle('btn-primary', !el.qr.hidden);
-      if (!el.qr.hidden) renderQr();
-    });
+    const qrShow = on => { if (on) { renderQr(); qrBox.hidden = false; void qrBox.offsetWidth; } qrBox.classList.toggle('show', on); if (!on) setTimeout(() => { qrBox.hidden = !qrBox.classList.contains('show'); }, 200); };
+    el.qrBtn.addEventListener('click', () => qrShow(true));
+    $('#qrClose').addEventListener('click', () => qrShow(false));
+    qrBox.addEventListener('pointerdown', e => { if (e.target === qrBox) qrShow(false); });
+    window.addEventListener('keydown', e => { if (e.key === 'Escape' && qrBox.classList.contains('show')) qrShow(false); });
+    $('#emptyCopy').addEventListener('click', () => el.copy.click());
     el.newLink.addEventListener('click', () => {
       if (!confirm('Create a new invite link?\n\nThe old link will stop working and current viewers will be disconnected.')) return;
       roomId = randId();
@@ -1457,12 +1772,14 @@
       d.className = 'viewer';
       d.innerHTML = `<div class="viewer-top">
           <div class="avatar">${v.n}</div>
-          <div><div class="viewer-name"></div><div class="viewer-state"><i class="dot"></i><span></span></div></div>
-          <button class="icon-btn" title="Disconnect this viewer" aria-label="Disconnect"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          <div class="viewer-who"><div class="viewer-name"></div><div class="viewer-state"><i class="dot"></i><span></span></div></div>
+          <button class="icon-btn" data-mute></button>
+          <button class="icon-btn" data-kick title="Disconnect this viewer" aria-label="Disconnect"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
         <div class="vstats"></div><div class="vwarn" hidden></div>`;
       d.querySelector('.viewer-name').textContent = label(v);
-      d.querySelector('button').addEventListener('click', () => { send(v, { type: 'kick' }); setTimeout(() => dropViewer(v, false), 150); toast(`${label(v)} disconnected`); });
+      d.querySelector('[data-mute]').addEventListener('click', () => faces.tap(v.cid));
+      d.querySelector('[data-kick]').addEventListener('click', () => { send(v, { type: 'kick' }); setTimeout(() => dropViewer(v, false), 150); toast(`${label(v)} disconnected`); });
       v.el = d;
       return d;
     }
@@ -1471,6 +1788,9 @@
       if (!v.v2) return ['warn', 'Has an old page open. Ask them to refresh'];
       const s = media(v) ? pcState(media(v).pc) : 'none';
       const path = v.out && v.out.path ? ' · ' + v.out.path : '';
+      const g = v.sees === HOST ? null : allGuests().find(x => x.cid === v.sees);
+      if (g && s === 'connected') return ['ok', `Watching ${vname(g)}'s screen` + (v.via ? ' · through you' : '') + (v.share ? ' · sharing' : '')];
+      if (v.share && s === 'connected') return ['ok', 'Sharing their screen' + (st.video ? ' · watching yours' : '')];
       if (s === 'connected') return ['ok', (!st.video ? 'Ready and waiting' : st.paused ? 'Paused' : 'Watching') + path];
       if (s === 'disconnected') return ['warn', 'Unstable · recovering…'];
       if (s === 'failed') return ['bad', 'Connection failed · retrying'];
@@ -1489,8 +1809,15 @@
         const stEl = d.querySelector('.viewer-state');
         stEl.className = 'viewer-state ' + k;
         stEl.querySelector('span').textContent = text;
+        const mb = d.querySelector('[data-mute]'), ms = v.blocked ? 'off' : v.mic ? 'on' : '';
+        if (mb.dataset.mute !== ms || !mb.firstChild) {
+          mb.dataset.mute = ms;
+          mb.innerHTML = SOC.svg(v.mic && !v.blocked ? VOICE.MIC_ON : VOICE.MIC_OFF);
+          mb.title = v.blocked ? 'Let them talk again' : 'Mute them for everyone';
+          mb.setAttribute('aria-label', mb.title);
+        }
         const o = v.out, t = v.theirs;
-        const live = !!(st.video && o && media(v) && pcState(media(v).pc) === 'connected');
+        const live = !!(st.video && v.sees === HOST && o && media(v) && pcState(media(v).pc) === 'connected');
         const box = d.querySelector('.vstats');
         box.hidden = !live;
         if (live) {
@@ -1562,7 +1889,7 @@
     // ---------- hidden test mode (tap the Beam logo 7×)
     // Streams a test pattern / sample film / video file to real viewers, no
     // screen picker needed, and can fill the room with pretend viewers.
-    let labCard = null, bots = null;
+    let labCard = null, labSec = null, bots = null;
     const labBtn = document.createElement('button');
     labBtn.className = 'btn btn-ghost btn-sm lab-top';
     labBtn.innerHTML = '🧪 <span>Test</span>';
@@ -1619,12 +1946,12 @@
       toast('🧪 Sharing ' + src.title, 'ok', 2000);
     }
     function toggleLab(open) {
-      if (labCard && open !== true) { labCard.remove(); labCard = null; return; }
-      if (labCard) { labCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
+      if (labCard && open === false) { $('.set-tab[data-sec="lab"]').remove(); labSec.remove(); labCard = null; go(tab === 'settings' ? 'share' : tab, 'stream'); return; }
+      if (labCard) { go('settings', 'lab'); return; }
       labCard = document.createElement('section');
       labCard.className = 'card lab-card';
       labCard.innerHTML = `
-        <div class="card-head"><h3>🧪 Test mode</h3><button class="icon-btn sm" data-x aria-label="Close">${SOC.svg('<path d="M6 6l12 12M18 6L6 18"/>')}</button></div>
+        <div class="card-head"><h3>🧪 Test mode</h3></div>
         <p class="hint lab-note">Stream test videos to your real viewers without picking a screen, and fake a busy room.</p>
         <div class="sub-head">Share a test source</div>
         <div class="lab-grid">
@@ -1647,10 +1974,10 @@
           <button class="btn btn-ghost btn-sm" data-act="solo">Solo test player</button>
         </div>
         <button class="link-btn lab-off" data-act="off">Hide the Test button</button>`;
-      $('.col-side').prepend(labCard);
+      labSec = section('lab', 'Test mode', '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3"/>');
+      labSec.append(labCard);
       const q = s => labCard.querySelector(s);
       const fileIn = q('[data-file]');
-      q('[data-x]').addEventListener('click', () => toggleLab(false));
       labCard.querySelectorAll('[data-src]').forEach(b => b.addEventListener('click', () => {
         if (b.dataset.src === 'file') fileIn.click(); else labShare(b.dataset.src);
       }));
@@ -1670,7 +1997,7 @@
         toggleLab(false);
         toast('Test mode hidden. Tap the logo 7× to bring it back.', '', 3000);
       });
-      labCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      go('settings', 'lab');
     }
 
     // ---------- go
@@ -1678,9 +2005,9 @@
     renderLink();
     sendPeople();
     syncMic();
-    clips.set(S.clips);
     ambient.set(S.ambient);
     setLiveUi(false);
+    renderUnread();
     relayState('', hasRelay() ? 'Relay saved in this browser' : 'No relay set up');
     fetchTurn().finally(createPeer);
     if (imported) relaySaved();
@@ -1696,6 +2023,11 @@
         ink: raw => { const d = PARTY.cleanInk(raw); if (d && st.video) shareInk(Object.assign(d, { from: 'host', n: hostName() })); },
         vote: i => { if (st.poll && st.poll.vote('host', i)) sendPoll(); },
         start: () => startShare(), stop: () => stopShare(false), pause: on => { if (st.video && (on == null || !!on !== st.paused)) togglePause(); },
+        draw: toggleDraw, chat: toggleChat, section, go, menu: () => micMenu.close(),
+        back() { // Android's back gesture, one layer at a time
+          if (micMenu.isOpen) micMenu.close(); else if (picker.isOpen) picker.close(); else if (full) guestFull(false); else if (ink.on) ink.set(false); else if ($('#host').dataset.tab !== 'share') go('share'); else return false;
+          return true;
+        },
         mute: cid => { const p = [...st.viewers.values()].find(x => x.cid === cid); if (p) faces.tap(cid); },
         /** Nobody is looking at the window: stop drawing the preview */
         sleep: on => { if (st.asleep !== !!on) { st.asleep = !!on; setPreview(); ambient.set(!on && S.ambient); } },
@@ -1723,8 +2055,10 @@
       chatBtn: $('#chatBtn'), badge: $('#chatBadge'), dock: $('#chatDock'), dockClose: $('#dockClose'),
       dockSub: $('#dockSub'), me: $('#meBtn'), floats: $('#chatFloats'), nameInput: $('#nameInput'),
       joinName: $('#joinName'), stateChat: $('#stateChatBtn'),
-      mic: $('#micBtn'), stateMic: $('#stateMicBtn'), tools: $('#toolsBtn'), toolSheet: $('#toolsSheet')
+      mic: $('#micBtn'), stateMic: $('#stateMicBtn'), tools: $('#toolsBtn'), toolSheet: $('#toolsSheet'),
+      share: $('#vShare'), stateShare: $('#stateShareBtn'), mineSheet: $('#mineSheet')
     };
+    VOICE.Speaker.add(el.video);
 
     const st = {
       peer: null, conn: null, joined: false, kicked: false,
@@ -1748,11 +2082,15 @@
     document.title = who() ? `Watch ${who()} · Beam` : 'Watch · Beam';
 
     function tellState() {
-      tell('state', { joined: st.joined && !st.kicked, mode: st.mode, live: st.mode === 'hidden', connected: !!(st.conn && st.conn.open), mic: talk.mic.on, host: who(), w: el.video.videoWidth, h: el.video.videoHeight });
+      tell('state', {
+        joined: st.joined && !st.kicked, mode: st.mode, live: st.mode === 'hidden', connected: !!(st.conn && st.conn.open), mic: talk.mic.on, host: who(), w: el.video.videoWidth, h: el.video.videoHeight,
+        mine: { live: !!my.got, paused: my.paused, viewers: cast.count, mic: talk.mic.on, starting: talk.mic.starting, name: st.myName, shared: my.got ? my.got.shared : null }
+      });
     }
     function setState(mode, title, text) {
       st.mode = mode;
       if (NATIVE) setTimeout(tellState);
+      el.player.classList.toggle('covered', mode !== 'hidden');
       el.player.classList.toggle('blocking', !(mode === 'hidden' || mode === 'paused' || (mode === 'waitingShare' && st.mediaOk)));
       el.player.classList.toggle('in-room', !!(st.lab || (st.conn && st.conn.open)));
       if (mode === 'hidden') { el.state.classList.add('gone'); scheduleIdle(); return; }
@@ -1765,6 +2103,7 @@
       const lounge = ['waitingShare', 'paused'].includes(mode) && !!(st.conn && st.conn.open);
       el.stateChat.hidden = !lounge || st.chatOpen;
       el.stateMic.hidden = !lounge;
+      st.lounge = lounge; renderMine();
       el.retry.hidden = !['waitingHost', 'blocked', 'ended', 'error'].includes(mode);
       el.retry.textContent = mode === 'ended' ? 'Rejoin' : 'Try again now';
       const spin = ['connecting', 'waitingHost', 'waitingShare', 'blocked'].includes(mode);
@@ -1778,28 +2117,30 @@
     // Decide what to show from the current connection facts.
     function refresh() {
       if (st.kicked || !st.joined) return;
-      if (st.hostLive === false || !st.mediaOk) st.revealed = false;
+      const on = cur();
+      if (on.live === false || !st.mediaOk) st.revealed = false;
       if (st.lab) {
         setStatus('live', 'TEST');
         if (st.mediaOk) { setState('hidden'); if (!st.revealed) { st.revealed = true; PARTY.reveal(el.video); } } else setState('connecting', 'Loading test video…', '');
         return;
       }
       const connOpen = !!(st.conn && st.conn.open);
-      if (st.hostLive && st.hostPaused) {
+      if (on.live && on.paused) {
         setStatus('warn', 'Paused');
-        setState('paused', 'Paused', `${who() || 'The host'} paused the stream. It'll resume right here.`);
-      } else if (st.hostLive && st.mediaOk) {
-        setStatus('live', 'LIVE');
+        setState('paused', 'Paused', `${on.name} paused the stream. It'll resume right here.`);
+      } else if (on.live && st.mediaOk) {
+        liveStatus();
         const resumed = st.mode === 'paused';
         setState('hidden');
         if (!st.revealed) { st.revealed = true; if (!st.counting) PARTY.reveal(el.video); }
         else if (resumed) PARTY.pulse(el.video);
-      } else if (st.hostLive) {
+      } else if (on.live) {
         setStatus('warn', 'Starting…');
-        setState('connecting', 'Starting stream…', 'Almost there.');
-      } else if (connOpen && st.hostLive === false) {
+        if (sel === HOST) setState('connecting', 'Starting stream…', 'Almost there.');
+        else setState('connecting', `Opening ${on.name}'s screen…`, seeN > 1 ? 'Taking another way there. One moment.' : 'Almost there.');
+      } else if (connOpen && on.live === false) {
         setStatus('ok', 'Connected');
-        setState('waitingShare', 'Connected 🎉', `Waiting for ${who() || 'the host'} to start sharing…`);
+        setState('waitingShare', 'Connected 🎉', my.got ? 'Everyone here can see your screen.' : `Waiting for ${who() || 'the host'} to start sharing…`);
       } else if (connOpen) {
         setStatus('ok', 'Connected');
         setState('connecting', 'Connected', 'Getting ready…');
@@ -1878,7 +2219,7 @@
       if (st.conn && st.conn.open) return;
       if (st.conn) { const c = st.conn; st.conn = null; try { c.close(); } catch (e) { /* noop */ } }
       let conn;
-      try { conn = p.connect(ROOM_PREFIX + room, { reliable: true, serialization: 'json', metadata: { v: VERSION, device: deviceLabel(), name: st.myName, cid: CID } }); }
+      try { conn = p.connect(ROOM_PREFIX + room, { reliable: true, serialization: 'json', metadata: { v: VERSION, device: deviceLabel(), name: st.myName, cid: CID, ms: 1 } }); }
       catch (e) { conn = null; }
       if (!conn) { scheduleConnect(2000); return; }
       st.conn = conn;
@@ -1907,7 +2248,10 @@
         clearTimeout(timeout);
         if (st.conn !== conn) return;
         opened = true; st.failN = 0;
-        tx({ type: 'join', has: ['new', 'connecting', 'connected'].includes(pcState(link.pc)) && (!screenLink.pc || ['new', 'connecting', 'connected'].includes(pcState(screenLink.pc))) });
+        const up = l => ['new', 'connecting', 'connected'].includes(pcState(l.pc));
+        tx({ type: 'join', has: up(link) && (!screenLink.pc || up(screenLink)), share: !!my.got });
+        tx({ type: 'see', id: sel, has: sel === HOST || up(peerLink) });
+        if (my.got) tx({ type: 'share', on: true, paused: my.paused, sync: 1 });
         if (talk.mic.on) tx({ type: 'mic', on: true });
         const mine = SOC.Reactions.mine();
         if (mine.length) tx({ type: 'rdefs', list: mine });
@@ -1943,43 +2287,66 @@
             setState('error', 'Beam was updated', `Ask ${who() || 'the host'} to refresh Beam on their computer, then tap below.`);
             break;
           }
+          st.multi = !!d.ms; st.guestsOk = d.guests !== false;
           st.hostLive = !!d.live; st.hostPaused = !!d.paused;
-          refresh();
+          renderMine();
+          settle();
           break;
-        case 'state':
-          expectGap();
+        case 'state': {
+          if (sel === HOST) expectGap();
+          const began = d.live && st.hostLive === false;
           st.hostLive = !!d.live; st.hostPaused = !!d.paused;
-          if (st.hostLive) armNoStream();
-          if (!!d.live !== !!st.clipLive) { st.clipLive = !!d.live; clips.refresh(); }
-          refresh();
+          if (st.hostLive && sel === HOST) armNoStream();
+          if (began && sel !== HOST) offers.set(HOST, toast(`🖥️ ${who() || 'The host'} is sharing now`, 'ok', 8000, { label: 'Watch', fn: () => see(HOST) }));
+          settle();
           break;
+        }
         case 'react': {
           const def = SOC.Reactions.get(d.e);
-          if (def) { showRx(def, { name: SOC.cleanName(d.name) }); tell('react', { def, name: SOC.cleanName(d.name) }); }
+          if (def) { showRx(def, { name: SOC.cleanName(d.name) }); tellRoom('react', { def, name: SOC.cleanName(d.name) }); }
           break;
         }
         case 'chat': if (d.m && typeof d.m === 'object') onChat(d.m, false); break;
         case 'history': if (Array.isArray(d.list)) d.list.slice(-80).forEach(m => onChat(m, true)); break;
-        case 'typing': if (d.from !== myId()) chat.setTyping(SOC.cleanName(d.name) || 'Someone'); break;
+        case 'typing': if (d.from !== myId()) { chat.setTyping(SOC.cleanName(d.name) || 'Someone'); tellRoom('typing', { name: SOC.cleanName(d.name) || 'Someone' }); } break;
         case 'rdefs': if (Array.isArray(d.list)) d.list.slice(0, 60).forEach(def => SOC.Reactions.add(def, false)); break;
         case 'room': st.watching = Math.max(0, d.n | 0); renderDockSub(); break;
-        case 'rtc': if (d.k === 'offer') expectGap(); (d.x ? screenLink : link).onMsg(d); break;
-        case 'cut': expectGap(); PARTY.pulse(el.video); break;
+        case 'rtc':
+          if (typeof d.p === 'string') { // a guest's screen: theirs to us, or ours to them
+            if (!d.o) cast.onMsg(d.p, d); else if (d.p === sel) { if (d.k === 'offer') expectGap(); peerLink.onMsg(d); }
+            break;
+          }
+          if (d.k === 'offer' && sel === HOST) expectGap();
+          (d.x ? screenLink : link).onMsg(d);
+          break;
+        case 'cut': if (sel === HOST) { expectGap(); PARTY.pulse(el.video); } break;
+        case 'seer': if (my.got) { if (d.on) cast.add(String(d.id)); else cast.drop(String(d.id)); } break;
+        case 'seers': if (my.got && Array.isArray(d.list)) { const l = d.list.slice(0, 40).map(String); l.forEach(id => { if (!cast.has(id)) cast.add(id); }); cast.ids().forEach(id => { if (!l.includes(id)) cast.drop(id); }); } break;
+        case 'share': if (!d.on && my.got) { stopMine(); toast(`${who() || 'The host'} switched off sharing for guests`, 'warn', 5000); } break;
+        case 'thumb': stills.set(String(d.id), SCREENS.cleanStill(d.d)); renderScreens(); break;
+        case 'asked': tellRoom('ask', { name: SOC.cleanName(d.n) || 'Someone' }); toast(`✋ ${SOC.cleanName(d.n) || 'Someone'} asked you to pause`, 'warn', 9000, my.got && !my.paused ? { label: 'Pause', fn: () => { if (!my.paused) pauseMine(); } } : null); break;
         case 'people': if (Array.isArray(d.list)) onPeople(d.list); break;
         case 'vforce':
           talk.mic.block(!!d.on);
           toast(d.on ? `${who() || 'The host'} muted your mic` : 'You can talk again', d.on ? 'warn' : 'ok', 2600);
           break;
-        case 'ink': { const i = PARTY.cleanInk(d); if (i) { i.from = String(d.from || '').slice(0, 20); ink.remote(i, SOC.cleanName(d.n)); } break; }
+        case 'ink': {
+          const i = PARTY.cleanInk(d);
+          if (!i) break;
+          i.from = String(d.from || '').slice(0, 20); i.n = SOC.cleanName(d.n);
+          if (i.s === CID) tellRoom('ink', i); else if (i.s === sel) ink.remote(i, i.n);
+          break;
+        }
         case 'count':
           st.counting = true;
           picker.close();
-          PARTY.countdown(el.stage, d.n, () => { st.counting = false; if (st.hostLive && st.mediaOk) PARTY.reveal(el.video); }).then(() => { st.counting = false; });
+          PARTY.countdown(el.stage, d.n, () => { st.counting = false; if (cur().live && st.mediaOk) PARTY.reveal(el.video); }).then(() => { st.counting = false; });
           break;
-        case 'poll': cards.poll(d.p); break;
-        case 'ready': cards.ready(d.r); break;
+        case 'poll': cards.poll(d.p); st.pollId = d.p && d.p.id; tellRoom('poll', d.p); break;
+        case 'ready': cards.ready(d.r); tellRoom('ready', d.r); break;
         case 'kick':
           st.kicked = true;
+          stopMine();
           teardown();
           setStatus('bad', 'Disconnected');
           setState('ended', 'Session ended', `${who() || 'The host'} ended the session.`);
@@ -1993,36 +2360,197 @@
       mic: () => talk.mic.track,
       onTracks(t) {
         talk.hear(t.voice);
-        if (!screenLink.pc) onPicture(t);
+        if (!screenLink.pc) onHostPicture(t);
       },
       onState: onLinkState,
       onFast(m) {
-        if (m.t === 'lv' && m.l && typeof m.l === 'object') faces.levels(m.l);
-        else if (m.t === 'ms') st.sendMs = Math.max(0, Math.min(2000, m.v | 0));
+        if (m.t === 'lv' && m.l && typeof m.l === 'object') { faces.levels(m.l); tellRoom('levels', m.l); } else if (m.t === 'ms') st.sendMs = Math.max(0, Math.min(2000, m.v | 0));
         else if (m.t === 'ink') onMsg(Object.assign(m, { type: 'ink' }));
       }
     });
     // When a phone shares its screen, the picture and its sound come on a second link
     const screenLink = LINK.Viewer({
       ice: DEFAULT_ICE, tune: mungeSdp, send: m => tx(Object.assign(m, { x: 1 })), mic: () => null,
-      onTracks: onPicture, onState: onLinkState, onFast() {}
+      onTracks: onHostPicture, onState: onLinkState, onFast() {}
     });
-    const cam = () => (screenLink.pc ? screenLink : link); // the link that carries the picture
+    // A guest's screen comes straight from them (screens.js)
+    const peerLink = SCREENS.Watcher({ ice: DEFAULT_ICE, tune: mungeSdp, send: m => tx(Object.assign(m, { p: sel })), again: () => askPeer(), onTracks: onPicture, onState: onLinkState });
+    const cam = () => (sel !== HOST ? peerLink : screenLink.pc ? screenLink : link); // the link that carries the picture
+    let hostTracks = null;
+    function onHostPicture(t) { hostTracks = t; if (sel === HOST) onPicture(t); }
+
+    // ---------- several screens: who's sharing, and whose you're looking at
+    let sel = HOST, guests = [], known = false, seeN = 0;
+    const stills = new Map(), offers = new Map();
+    /** The screen in front of you, whoever it belongs to */
+    function cur() {
+      if (sel === HOST) return { live: st.hostLive, paused: st.hostPaused, name: who() || 'The host' };
+      const g = guests.find(x => x.id === sel);
+      return { live: !!g, paused: !!(g && g.paused), name: g ? g.n : st.lastName || 'They' };
+    }
+    function see(id) {
+      if (id === sel || st.lab || (id !== HOST && !guests.some(g => g.id === id))) return;
+      sel = id; seeN = id === HOST ? 0 : 1;
+      drop(offers.get(id)); offers.delete(id);
+      peerLink.close();
+      st.mediaOk = false; st.stats = null; st.sendMs = null; st.delay = null; st.revealed = false; st.extra = 0; st.lip = 0;
+      ink.set(false); ink.clear();
+      if (zoom.mode === 'free') zoom.fit(0);
+      el.video.srcObject = null;
+      el.chip.hidden = true;
+      tx({ type: 'see', id });
+      if (id === HOST && hostTracks) onPicture(hostTracks);
+      st.lastName = cur().name;
+      renderScreens();
+      refresh();
+      armNoStream();
+    }
+    // A fresh link to the guest's screen. If the straight way didn't work the first time, the host passes it on
+    function askPeer() { tx({ type: 'see', id: sel, via: seeN > 0 ? 1 : 0 }); seeN++; }
+    /** What you were watching is over: on to another screen, if there is one */
+    function settle() {
+      if (cur().live === false) {
+        const next = st.hostLive ? HOST : guests.length ? guests[0].id : HOST;
+        if (next !== sel) {
+          const was = st.joined && known && sel !== HOST ? st.lastName : '';
+          see(next);
+          if (was) toast(cur().live ? `${was} stopped sharing. This is ${cur().name}` : `${was} stopped sharing`, '', 3200);
+          return;
+        }
+      }
+      renderScreens();
+      refresh();
+    }
+    function onSharers(list) {
+      const before = guests;
+      guests = SCREENS.sharing(list).filter(g => g.id !== HOST && g.id !== CID).slice(0, 12);
+      stills.forEach((_, id) => { if (id !== HOST && !guests.some(g => g.id === id)) stills.delete(id); });
+      const g = known && guests.find(x => !before.some(b => b.id === x.id));
+      if (g && cur().live && g.id !== sel) offers.set(g.id, toast(`🖥️ ${g.n} is sharing too`, 'ok', 8000, { label: 'Watch', fn: () => see(g.id) }));
+      offers.forEach((t, id) => { if (id !== HOST && !guests.some(x => x.id === id)) { drop(t); offers.delete(id); } });
+      known = true;
+      settle();
+      if (my.got) thumbs.poke();
+    }
+    const tiles = SCREENS.Tiles($('#vScreens'), { onPick: id => { see(id); showControls(); } });
+    function renderScreens() {
+      const l = (st.hostLive ? [{ id: HOST, n: who() || 'Host', paused: st.hostPaused }] : []).concat(guests);
+      tiles.render(l.length > 1 ? l.map(g => ({ id: g.id, name: g.n, on: g.id === sel, paused: g.paused, still: stills.get(g.id) })) : []);
+      [el.player, document.body].forEach(x => x.classList.toggle('many', l.length > 1));
+    }
+    function liveStatus() { setStatus('live', guests.length || sel !== HOST ? cur().name : 'LIVE'); }
+
+    // ---------- your own screen, for the others in the room
+    const my = { got: null, paused: false, q: store.get('beam.myQ', 'high'), sound: store.get('beam.mySound', true) !== false };
+    const MYQ = { smooth: 'smooth', high: 'high', ultra: 'ultra' };
+    const quality = () => Object.assign({ contentHint: 'motion', stereo: true, audio: my.sound }, pick(PROFILES.find(p => p.id === (MYQ[my.q] || 'high')), PROFILE_KEYS));
+    const cast = SCREENS.Caster({
+      ice: () => DEFAULT_ICE, PC: NATIVE && NATIVE.PC, tune: mungeSdp, quality, onChange: () => { renderMine(); tellState(); },
+      send: (to, m) => tx(Object.assign(m, { p: to }))
+    });
+    const thumbs = SCREENS.Thumbs({ track: () => (my.got ? my.got.video : null), need: () => !!st.hostLive || guests.length > 0, send: d => tx({ type: 'thumb', d }) });
+    async function shareMine() {
+      if (!(st.conn && st.conn.open)) { toast('Not connected yet', 'warn', 1800); return; }
+      const q = quality(), got = await SCREENS.capture(q, toast);
+      if (!got) return;
+      if (!NATIVE && got.audio && !SCREENS.keepsOwnSoundOut() && got.video.getSettings().displaySurface !== 'browser') {
+        // It would send the film you're hearing straight back to everyone
+        got.stream.removeTrack(got.audio); got.audio.stop(); got.audio = null;
+        toast('Sharing without sound: this browser would send back what you\'re hearing. The Beam app can do it.', 'warn', 7000);
+      }
+      const old = my.got;
+      my.got = got; my.paused = false; my.sound = !!q.audio;
+      store.set('beam.mySound', my.sound);
+      if (old) old.stream.getTracks().forEach(t => { try { t.stop(); } catch (e) { /* noop */ } });
+      try { if (got.audio) got.audio.contentHint = 'music'; } catch (e) { /* noop */ }
+      if (got.audio && got.audio.setGain) got.audio.setGain(1);
+      got.video.addEventListener('ended', () => { if (my.got === got) { stopMine(); toast('Sharing stopped'); } });
+      cast.set(got.video, got.audio);
+      tx({ type: 'share', on: true });
+      if (!old) toast('Everyone here can pick your screen now', 'ok', 2600);
+      showMine(false);
+      renderMine(); refresh(); tellState();
+      tellRoom('people', st.people || []);
+      thumbs.poke(true);
+    }
+    function stopMine() {
+      const got = my.got;
+      if (!got) return;
+      my.got = null; my.paused = false;
+      cast.clear();
+      cast.set(null, null);
+      got.stream.getTracks().forEach(t => { try { t.stop(); } catch (e) { /* noop */ } });
+      tx({ type: 'share', on: false });
+      showMine(false);
+      renderMine(); refresh(); tellState();
+    }
+    function pauseMine() {
+      const got = my.got;
+      if (!got) return;
+      my.paused = !my.paused;
+      got.video.enabled = !my.paused;
+      if (got.audio) { if (got.audio.setGain) got.audio.setGain(my.paused ? 0 : 1); else got.audio.enabled = !my.paused; }
+      tx({ type: 'share', on: true, paused: my.paused });
+      renderMine(); tellState();
+      if (!my.paused) thumbs.poke(true);
+    }
+    function showMine(on) {
+      el.mineSheet.hidden = !on;
+      if (on) { el.sheet.hidden = true; el.info.classList.remove('active'); showTools(false); renderMine(); }
+      showControls();
+    }
+    function renderMine() {
+      const can = !!(st.multi && SCREENS.canShare() && st.joined && !st.kicked && (my.got || (st.guestsOk && st.conn && st.conn.open))), n = cast.count;
+      el.share.hidden = !can || (st.lounge && !my.got); // the waiting screen has its own button
+      el.share.classList.toggle('on', !!my.got);
+      el.share.classList.toggle('paused', my.paused);
+      el.share.querySelector('span').textContent = !my.got ? 'Share my screen' : my.paused ? 'Paused' : n ? `Sharing · ${n}` : 'Sharing';
+      el.share.title = my.got ? 'Your screen: pause, change or stop' : 'Show your own screen to everyone here';
+      el.stateShare.hidden = !(can && st.lounge) || !!my.got;
+      if (el.mineSheet.hidden) return;
+      $('#mineSub').textContent = my.paused ? 'Paused. Nobody sees your screen.' : n ? `${n} ${n > 1 ? 'people are' : 'person is'} watching it now` : 'Nobody has opened it yet';
+      $('#minePause b').textContent = my.paused ? 'Resume' : 'Pause';
+      $$('#mineQ button').forEach(b => b.classList.toggle('on', b.dataset.v === my.q));
+    }
+    el.share.addEventListener('click', e => { e.stopPropagation(); if (my.got) showMine(el.mineSheet.hidden); else shareMine(); });
+    el.stateShare.addEventListener('click', e => { e.stopPropagation(); shareMine(); });
+    el.mineSheet.addEventListener('click', e => e.stopPropagation());
+    $('#mineClose').addEventListener('click', () => showMine(false));
+    $('#mineStop').addEventListener('click', () => { stopMine(); toast('Stopped sharing', '', 1800); });
+    $('#mineChange').addEventListener('click', shareMine);
+    $('#minePause').addEventListener('click', pauseMine);
+    $$('#mineQ button').forEach(b => b.addEventListener('click', () => {
+      my.q = b.dataset.v; store.set('beam.myQ', my.q); renderMine();
+      const got = my.got;
+      if (!got) return;
+      Promise.resolve(got.video.applyConstraints(SCREENS.limits(quality()))).catch(() => {}).then(() => { cast.apply(); cast.retune(); });
+    }));
+    // While you share, the Beam apps show the room over your other apps. To them you're always "host", whoever you are here
+    const seat = id => (id === CID ? 'host' : id === 'host' ? 'owner' : id);
+    const forApp = m => Object.assign({}, m, { from: m.sys ? '' : seat(m.from || 'x') });
+    function tellRoom(name, d) {
+      if (!my.got || !NATIVE || !d) return;
+      if (name === 'levels') { const l = {}; Object.keys(d).forEach(k => { l[seat(k)] = d[k]; }); d = l; }
+      else if (name === 'people') d = d.map(p => ({ id: seat(p.id), n: p.n, host: p.id === CID, mic: p.mic, blk: p.blk }));
+      else if (name === 'chat') d = forApp(d);
+      else if (name === 'ink') d = Object.assign({}, d, { from: seat(d.from) });
+      tell(name, d);
+    }
+
     function onPicture(t) {
       st.mediaOk = false; st.stats = null; st.extra = 0; st.lip = 0;
       expectGap();
       attach(new MediaStream([t.video, t.audio].filter(Boolean)));
       applyBuffer();
       ensureStats();
-      clips.refresh();
       refresh();
     }
     function onLinkState() {
       const s = pcState(cam().pc);
       clearTimeout(st.discTimer);
-      if (s === 'connected') { applyBuffer(); checkPicture(); if (st.hostLive && st.mediaOk) setStatus('live', 'LIVE'); return; }
+      if (s === 'connected') { applyBuffer(); checkPicture(); if (cur().live && !cur().paused && st.mediaOk) liveStatus(); return; }
       if (s !== 'disconnected' && s !== 'failed') return;
-      if (st.hostLive) setStatus('warn', 'Unstable');
+      if (cur().live) setStatus('warn', 'Unstable');
       // The host first looks for a new path on the same link. Start over only if that didn't help.
       st.discTimer = setTimeout(() => { if (pcState(cam().pc) !== 'connected') requestRejoin(); }, 9000);
     }
@@ -2031,6 +2559,7 @@
       if (st.mediaOk || !el.video.videoWidth || el.video.readyState < 2) return;
       if (!st.lab && pcState(cam().pc) !== 'connected') return;
       st.mediaOk = true;
+      if (sel !== HOST) seeN = 0;
       refresh();
     }
 
@@ -2039,6 +2568,7 @@
     function askAgain() {
       const c = st.conn, heard = st.heardAt;
       if (!c || !c.open) { connectHost(); return; }
+      if (sel !== HOST) { askPeer(); return; }
       tx({ type: 'rejoin' });
       clearTimeout(st.deadTimer);
       st.deadTimer = setTimeout(() => {
@@ -2063,17 +2593,21 @@
       clearTimeout(st.noStreamTimer);
       st.noStreamTimer = setTimeout(() => {
         if (st.kicked || !st.joined) return;
-        if (st.hostLive && !st.mediaOk && st.conn && st.conn.open) {
-          askAgain();
+        if (cur().live && !st.mediaOk && st.conn && st.conn.open) {
+          if (!cur().paused) askAgain();
           armNoStream();
+          refresh();
         }
-      }, 9000);
+      }, sel === HOST ? 9000 : 6500);
     }
 
     function teardown() {
       clearTimeout(st.retryTimer); clearTimeout(st.discTimer); clearTimeout(st.noStreamTimer); clearTimeout(st.deadTimer);
       link.close();
       screenLink.close();
+      peerLink.close();
+      hostTracks = null; sel = HOST; guests = []; known = false; seeN = 0;
+      renderScreens();
       talk.hear(null);
       faces.render([]);
       cards.clear();
@@ -2115,6 +2649,7 @@
       el.mute.classList.toggle('muted', muted);
       el.mute.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
       if (!muted) el.unmute.hidden = true;
+      SOUND.refresh();
     }
 
     el.unmute.addEventListener('click', e => {
@@ -2134,16 +2669,13 @@
       showControls();
     });
 
-    // ---------- fit / fill (button, double-tap or pinch)
-    function setFill(on, quiet) {
-      if (on === el.player.classList.contains('fill')) return;
-      el.player.classList.toggle('fill', on);
-      el.fit.classList.toggle('active', on);
-      el.fit.setAttribute('aria-label', on ? 'Fit to screen' : 'Fill screen');
-      if (!quiet) toast(on ? 'Zoomed to fill' : 'Fit to screen', '', 900);
-    }
-    const toggleFit = () => setFill(!el.player.classList.contains('fill'));
-    el.fit.addEventListener('click', e => { e.stopPropagation(); toggleFit(); showControls(); });
+    // ---------- zoom (pinch, wheel, drag or the slider: zoom.js)
+    const zoom = ZOOM.Zoom({ stage: el.stage, video: el.video, button: el.fit, onTouch: () => showControls() });
+    document.addEventListener('keydown', e => {
+      if (!st.mediaOk || e.ctrlKey || e.metaKey || e.altKey || /^(input|textarea|select)$/i.test((e.target || {}).tagName || '')) return;
+      if (e.key === '+' || e.key === '=') zoom.step(1); else if (e.key === '-') zoom.step(-1); else if (e.key === '0') zoom.fit(); else return;
+      e.preventDefault();
+    });
 
     // ---------- fullscreen
     // Android, desktop and iPad: the whole player (video + chat + reactions)
@@ -2194,7 +2726,7 @@
     }
     document.addEventListener('fullscreenchange', onFsChange);
     document.addEventListener('webkitfullscreenchange', onFsChange);
-    el.video.addEventListener('resize', () => { if (appFs && appFsOn) NATIVE.fullscreen(true, el.video.videoWidth, el.video.videoHeight); else lockOrientation(); clips.check(); tellState(); });
+    el.video.addEventListener('resize', () => { if (appFs && appFsOn) NATIVE.fullscreen(true, el.video.videoWidth, el.video.videoHeight); else lockOrientation(); tellState(); });
     el.fs.addEventListener('click', e => { e.stopPropagation(); if (fsElement()) exitFs(); else enterFs(); });
 
     // First time the phone is turned sideways without fullscreen, point at the button
@@ -2209,28 +2741,8 @@
       if (mq.addEventListener) mq.addEventListener('change', hint); else if (mq.addListener) mq.addListener(hint);
     }
 
-    // Pinch on the video: spread fingers → fill, pinch in → fit
-    const pts = new Map();
-    let pinch0 = 0;
-    const pdist = () => { const [a, b] = Array.from(pts.values()); return Math.hypot(a.x - b.x, a.y - b.y); };
-    el.video.addEventListener('pointerdown', e => {
-      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pts.size === 2) pinch0 = pdist();
-    });
-    el.video.addEventListener('pointermove', e => {
-      if (!pts.has(e.pointerId)) return;
-      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pts.size !== 2 || !pinch0) return;
-      const r = pdist() / pinch0;
-      if (r > 1.18) { setFill(true); pinch0 = 0; } else if (r < 0.85) { setFill(false); pinch0 = 0; }
-    });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => el.video.addEventListener(ev, e => {
-      pts.delete(e.pointerId);
-      if (pts.size < 2) pinch0 = 0;
-    }));
-
     // Info sheet
-    el.info.addEventListener('click', e => { e.stopPropagation(); el.sheet.hidden = !el.sheet.hidden; el.info.classList.toggle('active', !el.sheet.hidden); if (!el.sheet.hidden) showTools(false); showControls(); renderStats(); });
+    el.info.addEventListener('click', e => { e.stopPropagation(); el.sheet.hidden = !el.sheet.hidden; el.info.classList.toggle('active', !el.sheet.hidden); if (!el.sheet.hidden) { showTools(false); el.mineSheet.hidden = true; } showControls(); renderStats(); });
     $('#closeSheet').addEventListener('click', e => { e.stopPropagation(); el.sheet.hidden = true; el.info.classList.remove('active'); scheduleIdle(); });
     el.sheet.addEventListener('click', e => e.stopPropagation());
     $('#reconnectBtn').addEventListener('click', () => {
@@ -2290,13 +2802,15 @@
     const talk = VOICE.Talk({
       setTrack: t => link.setMic(t),
       onMic: syncMic,
-      onLevel: (live, raw, clean) => voicePanel.level(clean || 0, raw || 0),
-      say: toast
+      onLevel: (live, raw, clean) => { voicePanel.level(clean || 0, raw || 0); micMenu.level(raw || 0); el.mic.style.setProperty('--lv', Math.min(1, Math.sqrt(raw || 0) * 2.4).toFixed(2)); },
+      say: toast, choose: () => { if (!micMenu.isOpen) micMenu.toggle(el.mic); }
     });
+    const speaker = NATIVE && NATIVE.speaker;
+    const micMenu = VOICE.Menu({ mic: talk.mic, root: el.player, speaker });
     const faces = VOICE.Faces($('#vFaces'), { me: CID, quiet: true });
     if (talk.volumeWorks) el.video.volume = Math.max(0, Math.min(1, Number(store.get('beam.movieVol', 1))));
     const voicePanel = VOICE.Panel($('#vVoice'), {
-      mic: talk.mic, say: toast,
+      mic: talk.mic, say: toast, speaker,
       sliders: talk.volumeWorks ? [
         { title: 'Movie volume', get: () => el.video.volume, set: v => { el.video.volume = v; store.set('beam.movieVol', v); } },
         { title: 'Voices volume', get: () => talk.volume, set: v => { talk.volume = v; } }
@@ -2310,27 +2824,32 @@
       const m = talk.mic;
       [el.mic, el.stateMic].forEach(b => {
         b.classList.toggle('live', m.on);
+        b.classList.toggle('dead', m.on && m.silent);
         b.classList.toggle('starting', m.starting);
         b.classList.toggle('blocked', m.blocked);
         b.querySelector('svg').innerHTML = m.on ? VOICE.MIC_ON : VOICE.MIC_OFF;
         b.setAttribute('aria-pressed', String(m.on));
       });
-      el.stateMic.querySelector('span').textContent = m.blocked ? 'Muted by host' : m.starting ? 'Starting…' : m.on ? 'Mic on' : 'Mic off';
+      el.stateMic.querySelector('span').textContent = m.blocked ? 'Muted by host' : m.starting ? 'Starting…' : m.on ? (m.silent ? 'No sound' : 'Mic on') : 'Mic off';
+      if (micMenu.isOpen) micMenu.render();
       tellState();
       if (m.on !== micSent) { micSent = m.on; tx({ type: 'mic', on: m.on }); showControls(); }
       voicePanel.sync();
     }
     function onPeople(list) {
-      list = list.slice(0, 40).filter(p => p && typeof p === 'object').map(p => ({ id: String(p.id || '').slice(0, 40), n: SOC.cleanName(p.n), mic: !!p.mic, blk: !!p.blk }));
+      list = list.slice(0, 40).filter(p => p && typeof p === 'object').map(p => ({ id: String(p.id || '').slice(0, 40), n: SOC.cleanName(p.n), mic: !!p.mic, blk: !!p.blk, scr: p.scr | 0 }));
       faces.render(list);
+      st.people = list;
+      tellRoom('people', list);
+      onSharers(list);
       const me = list.find(p => p.id === CID);
       if (me) talk.mic.block(me.blk);
     }
 
-    // ---------- drawing, polls, light, snapshots, clips
+    // ---------- drawing, polls, light, snapshots
     const ink = PARTY.Ink({
       stage: el.stage, video: el.video,
-      send: d => { if (!(d.k === 'l' && !d.e && link.fast(Object.assign({ t: 'ink' }, d)))) tx(d); },
+      send: d => { d.s = sel; if (!(d.k === 'l' && !d.e && link.fast(Object.assign({ t: 'ink' }, d)))) tx(d); },
       onToggle: on => { el.player.classList.toggle('drawing', on); showControls(); }
     });
     const cards = PARTY.Cards($('#vCards'), {
@@ -2340,16 +2859,11 @@
       onReady: id => { if (st.lab) demo.ready(); else tx({ type: 'ready', id }); }
     });
     const ambient = PARTY.Ambient(el.video, $('#vAmbient'));
-    const shelf = CLIPS.Shelf($('#vShelf'));
-    const clips = CLIPS.Buffer({
-      stream: () => (st.hostLive && el.video.srcObject && el.video.srcObject.getVideoTracks().length ? el.video.srcObject : null),
-      size: () => `${el.video.videoWidth}x${el.video.videoHeight}`,
-      onState: () => { $('#vClips').checked = clips.on; }
-    });
+    const shelf = SNAP.Shelf($('#vShelf'));
     function showTools(open) {
       el.toolSheet.hidden = !open;
       el.tools.classList.toggle('active', open);
-      if (open) { el.sheet.hidden = true; el.info.classList.remove('active'); }
+      if (open) { el.sheet.hidden = true; el.info.classList.remove('active'); el.mineSheet.hidden = true; }
       showControls();
     }
     el.tools.addEventListener('click', e => { e.stopPropagation(); showTools(el.toolSheet.hidden); });
@@ -2357,25 +2871,24 @@
     const tool = (id, fn) => $(id).addEventListener('click', () => { showTools(false); fn(); });
     tool('#vDraw', () => { if (!st.mediaOk) { toast('Wait for the picture first', '', 1600); return; } if (st.chatOpen && !fsElement()) setChat(false); ink.set(true); });
     tool('#vSnap', () => snap(el.video, ink, shelf, el.stage));
-    tool('#vAsk', () => { if (st.lab || tx({ type: 'ask' })) toast(`✋ Asked ${who() || 'the host'} to pause`, 'ok', 2200); });
-    clipButton($('#vClip'), clips, shelf, el.stage, () => {});
-    $('#vClip') && $('#vClip').addEventListener('click', () => showTools(false));
-    if (!clips.supported) $('#vClips').closest('.toggle-row').hidden = true;
-    $('#vClips').addEventListener('change', e => clips.set(e.target.checked));
+    tool('#vAsk', () => { if (st.lab || tx({ type: 'ask', id: sel })) toast(`✋ Asked ${cur().name} to pause`, 'ok', 2200); });
     const ambT = $('#vAmbientT');
     ambT.checked = store.get('beam.ambient', true);
     ambT.addEventListener('change', () => { store.set('beam.ambient', ambT.checked); ambient.set(ambT.checked); });
     ambient.set(ambT.checked);
     SOC.Look.panel($('#vLook'));
+    SOUND.panel($('#vSounds'));
+    SOUND.quietWhen(() => (st.wantMuted ? 'Quiet because you muted Beam. Turn its sound back on to hear them.' : ''));
     PARTY.Segs($('#viewer'));
 
     // ---------- reactions
     const fx = SOC.FX(() => el.reactLayer);
     const myId = () => CID;
-    function showRx(def, opt) { fx.play(def, opt); }
+    function showRx(def, opt) { fx.play(def, opt); SOUND.reaction(def, opt && opt.self); }
     function react(def, btn) {
       showRx(def, { from: btn, self: true });
       tx({ type: 'react', e: def.id });
+      tellRoom('react', { def, name: '', self: true });
       showControls();
     }
     const creator = SOC.Creator({
@@ -2422,6 +2935,8 @@
         if (!st.lab && !(st.conn && st.conn.open)) { toast('Not connected yet', 'warn', 1600); return false; }
         const m = { id: SOC.rid(), name: st.myName || 'You', text, ts: Date.now() };
         chat.add(m, true);
+        chatLog.push(Object.assign({ from: CID }, m));
+        tellRoom('chat', chatLog[chatLog.length - 1]);
         tx({ type: 'chat', id: m.id, text });
         if (lab.bots) lab.bots.reply();
         return true;
@@ -2437,14 +2952,19 @@
     chat.slot.appendChild(emojiBtn);
     const floats = SOC.Floats(el.floats, () => setChat(true));
 
+    const chatLog = [];
     function onChat(m, history) {
       if (!m || typeof m.text !== 'string') return;
       const text = SOC.cleanText(m.text);
       if (!text) return;
       const mine = !!(m.from && m.from === myId());
       const msg = { id: String(m.id || '').slice(0, 16), name: SOC.cleanName(m.name), from: m.from, host: !!m.host, sys: !!m.sys, text, ts: Number(m.ts) || Date.now() };
-      if (!chat.add(msg, mine) || mine || history || msg.sys) return;
-      tell('chat', msg);
+      if (!chat.add(msg, mine)) return;
+      chatLog.push(msg);
+      if (chatLog.length > 80) chatLog.shift();
+      if (mine || history || msg.sys) return;
+      SOUND.message(st.chatOpen && document.hasFocus());
+      tellRoom('chat', msg);
       if (!st.chatOpen) {
         st.unread++;
         renderBadge();
@@ -2517,25 +3037,44 @@
     chat.input.addEventListener('blur', () => { el.player.classList.remove('typing'); setTimeout(() => window.scrollTo(0, 0), 50); });
 
     // ---------- controls auto-hide + gestures
+    // How long they stay after your last touch. A mouse that has stopped moving is a clear sign, so there it's shorter
+    const HOLD = { '5': 5000, '10': 10000, tap: 0 };
+    let byMouse = !!(window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches);
+    const hold = () => { const v = store.get('beam.hold', ''); return v in HOLD ? v : byMouse ? '5' : '10'; };
     function showControls() {
       el.player.classList.remove('idle');
       scheduleIdle();
     }
+    function hideControls() {
+      clearTimeout(st.idleTimer);
+      zoom.open(false);
+      el.player.classList.add('idle');
+    }
     function scheduleIdle() {
       clearTimeout(st.idleTimer);
+      if (!HOLD[hold()]) return;
       st.idleTimer = setTimeout(() => {
-        const sheetsClosed = el.sheet.hidden && el.toolSheet.hidden && !ink.on && (!labSheet || labSheet.hidden);
-        if (st.mode === 'hidden' && sheetsClosed && st.mediaOk && !picker.isOpen && !rail.busy &&
-            !el.player.classList.contains('typing')) el.player.classList.add('idle');
+        const sheetsClosed = el.sheet.hidden && el.toolSheet.hidden && el.mineSheet.hidden && !ink.on && (!labSheet || labSheet.hidden);
+        if (st.mode === 'hidden' && sheetsClosed && st.mediaOk && !picker.isOpen && !micMenu.isOpen && !rail.busy && !zoom.busy &&
+            !el.player.classList.contains('typing')) hideControls();
         else if (st.mode === 'hidden') scheduleIdle();
-      }, 3500);
+      }, HOLD[hold()]);
     }
+    const holdSeg = $('#holdSeg');
+    const syncHold = () => $$('button', holdSeg).forEach(b => b.classList.toggle('on', b.dataset.v === hold()));
+    $$('button', holdSeg).forEach(b => b.addEventListener('click', () => { store.set('beam.hold', b.dataset.v); syncHold(); scheduleIdle(); }));
+    syncHold();
+    // After a tap the browser also sends a made-up "mouse moved". Pointer events say what it really was
+    el.player.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { byMouse = true; showControls(); } });
+    el.player.addEventListener('pointerdown', e => { byMouse = e.pointerType === 'mouse'; if (!el.player.classList.contains('idle')) scheduleIdle(); }, true);
+
     // Single tap: show / hide controls. Double tap: react. Keep tapping: more reactions.
     let lastTap = 0, tapTimer = null, streakUntil = 0;
     el.stage.addEventListener('click', e => {
       if (e.target.closest('button, input, .sheet, .v-controls, .rx-picker')) return;
       if (!el.toolSheet.hidden) { showTools(false); return; }
-      if (!el.state.classList.contains('gone') || pts.size) return;
+      if (!el.mineSheet.hidden) { showMine(false); return; }
+      if (!el.state.classList.contains('gone') || zoom.busy) return;
       const now = Date.now();
       if (now < streakUntil || now - lastTap < 280) {
         clearTimeout(tapTimer); lastTap = 0; streakUntil = now + 600;
@@ -2543,10 +3082,8 @@
         return;
       }
       lastTap = now;
-      tapTimer = setTimeout(() => {
-        if (el.player.classList.contains('idle')) showControls();
-        else if (st.mediaOk && el.sheet.hidden) { clearTimeout(st.idleTimer); el.player.classList.add('idle'); }
-      }, 280);
+      if (el.player.classList.contains('idle')) { showControls(); return; }
+      tapTimer = setTimeout(() => { if (st.mediaOk && el.sheet.hidden) hideControls(); }, 280); // it could still become a double tap
     });
     // One-time tips, the first time the video plays
     el.video.addEventListener('playing', () => {
@@ -2554,7 +3091,6 @@
       store.set('beam.tips2', true);
       setTimeout(() => toast('Tip: double-tap the video to react ❤️ · hold a reaction to keep sending', '', 4200), 1500);
     }, { once: true });
-    el.player.addEventListener('mousemove', showControls);
 
     // ---------- stats
     function ensureStats() {
@@ -2635,6 +3171,7 @@
 
     el.nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); el.join.click(); } });
     el.join.addEventListener('click', () => {
+      SOUND.prepare(SOC.Recent.list(8).map(SOC.Reactions.get));
       st.myName = SOC.cleanName(el.nameInput.value);
       store.set('beam.name', st.myName);
       renderMe();
@@ -2819,14 +3356,25 @@
         mute: on => { st.wantMuted = on == null ? !el.video.muted : !!on; el.video.muted = st.wantMuted; updateMuteUi(); },
         react: id => { const d = SOC.Reactions.get(id); if (d) react(d); },
         /** Shrunk into a floating window: only the picture */
-        mini: on => { el.player.classList.toggle('mini', !!on); if (on) { el.sheet.hidden = true; showTools(false); picker.close(); } },
+        mini: on => { el.player.classList.toggle('mini', !!on); if (on) { el.sheet.hidden = true; showTools(false); showMine(false); picker.close(); } zoom.rest(!!on); },
         exitFs, get fs() { return !!fsElement(); }, setChat, get chatOpen() { return st.chatOpen; },
         back() { // Android's back gesture, one layer at a time
-          if (picker.isOpen) picker.close(); else if (ink.on) ink.set(false); else if (!el.toolSheet.hidden) showTools(false);
+          if (micMenu.isOpen) micMenu.close(); else if (picker.isOpen) picker.close(); else if (ink.on) ink.set(false); else if (!el.toolSheet.hidden) showTools(false);
+          else if (!el.mineSheet.hidden) showMine(false); else if (zoom.isOpen) zoom.open(false);
           else if (!el.sheet.hidden) { el.sheet.hidden = true; el.info.classList.remove('active'); } else if (st.chatOpen) setChat(false); else if (fsElement()) exitFs(); else return false;
           return true;
         },
-        nudge, state: tellState, toast
+        nudge, state: tellState, toast,
+        // While this side shares its own screen (see tellRoom)
+        say(t) { t = SOC.cleanText(t); if (!t) return; const m = { id: SOC.rid(), name: st.myName || 'You', text: t, ts: Date.now(), from: CID }; if (tx({ type: 'chat', id: m.id, text: t })) { chat.add(m, true); chatLog.push(m); tellRoom('chat', m); } },
+        typing: () => tx({ type: 'typing' }),
+        ink: raw => { const d = PARTY.cleanInk(raw); if (d && my.got) { d.s = CID; if (!(d.k === 'l' && !d.e && link.fast(Object.assign({ t: 'ink' }, d)))) tx(d); } },
+        vote: i => { if (st.pollId) tx({ type: 'vote', id: st.pollId, i }); },
+        start: () => shareMine(), stop: () => stopMine(), pause: on => { if (my.got && (on == null || !!on !== my.paused)) pauseMine(); },
+        draw: () => { if (st.mediaOk) ink.set(!ink.on); }, chat: () => setChat(!st.chatOpen),
+        history: () => (my.got ? chatLog.slice(-60).map(forApp) : []),
+        get sharing() { return !!my.got; }, people: () => tellRoom('people', st.people || []), resized: () => cast.apply(),
+        setting: (k, v) => { if (k === 'audio') my.sound = !!v; }, sync() {}
       });
     }
   }
@@ -2834,7 +3382,7 @@
   // ------------------------------------------------------------------ boot
   function boot() {
     document.body.classList.remove('booting');
-    if (typeof Peer !== 'function' || !(SOC && LINK && VOICE && PARTY && CLIPS)) {
+    if (typeof Peer !== 'function' || !(SOC && LINK && VOICE && PARTY && SNAP && ZOOM && SCREENS)) {
       document.body.innerHTML = '<div class="noscript">Could not load Beam. Check your connection and refresh.</div>';
       return;
     }

@@ -139,28 +139,34 @@
     painters.push(() => { i.checked = !!B[key] && !(key === 'bubble' && dropped); });
     return r;
   }
+  const askBubble = (allow, then) => () => call('perms').then(p => { if (then) then(p); if (!p.overlay && B.bubble) api.toast('Allow Beam over other apps to get the bubble', 'warn', 8000, { label: 'Allow', fn: allow }); }).catch(() => {});
   function bubbleCard() {
-    const c = h('section', 'card'), need = h('div', 'toggle-row need'), nb = h('button', 'btn btn-primary btn-sm', 'Allow'), nt = h('div');
-    c.innerHTML = '<div class="card-head"><h3>Floating bubble</h3></div>';
+    const c = h('section', 'card bb'), need = h('div', 'toggle-row need'), nb = h('button', 'btn btn-primary btn-sm', 'Allow'), nt = h('div');
     nt.append(h('div', 't-title', 'Allow Beam over other apps'), h('div', 't-sub', 'Pick Beam in the list Android opens'));
     nb.type = 'button'; need.append(nt, nb); need.hidden = true;
     const allow = async () => { need.hidden = !!(await call('ask', { what: 'overlay' })); };
     nb.addEventListener('click', allow);
     // Android allows the bubble by itself while you share. Only if this phone doesn't, ask.
-    needed = () => call('perms').then(p => { need.hidden = !!p.overlay; if (!p.overlay && B.bubble) api.toast('Allow Beam over other apps to get the bubble', 'warn', 8000, { label: 'Allow', fn: allow }); }).catch(() => {});
+    needed = askBubble(allow, p => { need.hidden = !!p.overlay; });
     const how = h('div', 'bb-how');
     how.innerHTML = '<div class="bb-pic"><i></i><b>❤️</b><b>😂</b><b>🔥</b></div><div><b>Tap</b> for chat, mic and pause.<br><b>Hold</b>, slide to a reaction and let go.<br><b>Drag</b> it anywhere, or down to the cross to hide it.</div>';
     c.append(how, need, toggle('Show the bubble', 'While you share, over any app', 'bubble'), toggle('Show new messages', 'Next to the bubble', 'chat'), toggle('Show reactions', 'They float up the edge you choose', 'rx'), toggle('Show names', 'Who sent each reaction', 'names'), toggle('Calm reactions', 'Just the emoji, no confetti', 'calm'));
-    const look = $('#hostLook'), t = look && look.previousElementSibling;
-    if (look) { c.append(look); if (t && t.classList.contains('sub-head')) look.before(t); }
+    c.append($('#hostLook'));
     paint();
     return c;
   }
   // Reactions, chat and voices while you're looking at another app
   const GO = ['state', 'people', 'chat', 'react', 'levels', 'ink', 'join', 'leave', 'ask'];
-  let quietLevels = true, needed = null;
+  let quietLevels = true, needed = null, sharing = false;
   function tell(name, d) {
-    if (viewer) { if (name === 'state') watch(d); return; }
+    if (name === 'awake') { cast('awake', { on: !!d }); return; }
+    if (viewer && name === 'state') { // while you watch, the bubble only cares about your own screen
+      const m = d && d.mine;
+      watch(d);
+      if (!m || (!m.live && !sharing)) return;
+      if (m.live && !sharing && needed) needed();
+      sharing = m.live; d = m;
+    }
     if (!GO.includes(name)) return;
     if (name === 'levels') { const none = !Object.keys(d || {}).length; if (none && quietLevels) return; quietLevels = none; }
     cast('ev', { name, data: name === 'react' ? { name: d.name, self: !!d.self, def: small(d.def) } : d });
@@ -172,7 +178,8 @@
   function watch(d) {
     if (d) last = d;
     if (!last) return;
-    cast('watch', Object.assign({}, last, V));
+    const all = !!(last.mine && last.mine.live && choice && choice.kind === 'screen'); // the small window would be in your own picture
+    cast('watch', Object.assign({}, last, V, { mine: null, pip: V.pip && !all }));
     if (last.joined) { const q = new URLSearchParams(location.search); if (q.get('w')) recent.add({ w: q.get('w'), n: last.host || q.get('n') || '', srv: q.get('srv') || '' }); }
   }
   on.pip = m => { document.documentElement.classList.toggle('in-pip', m.on); if (api && api.mini) api.mini(m.on); };
@@ -203,6 +210,7 @@
   window.BeamNative = {
     kind: 'android', device: info.model, link: 'https://chintanart.in/EXP/Beam/',
     PC: NativePC, capture, pick, save, on: tell,
+    speaker: () => call('output').then(ok => { if (!ok && api) api.toast('Use the volume buttons to choose where sound comes out', '', 4000); }).catch(() => {}),
     fullscreen: (v, w, ht) => cast('fs', { on: !!v, w: w || 16, h: ht || 9 }),
     host(a) {
       api = a;
@@ -213,7 +221,7 @@
       if (pic) pic.textContent = 'Share one app or the whole screen, with sound. A small bubble keeps reactions, chat and your mic at hand.';
       const t = $('input[data-key="audio"]'), sub = t && t.closest('.toggle-row').querySelector('.t-sub');
       if (sub) sub.textContent = 'Videos, games and music on this phone';
-      $('#voiceCard').after(bubbleCard());
+      a.section('bubble', 'Bubble', '<circle cx="9.5" cy="14" r="5.5"/><circle cx="18" cy="6.5" r="2.2"/><path d="M19.5 13.5h.01M14 4h.01"/>', 'voice').append(bubbleCard());
       // A relay setup link can be pasted here instead of typing the login
       const rel = $('#relayState'), rp = h('button', 'btn btn-ghost btn-sm relay-paste', 'Paste setup link');
       rp.type = 'button';
@@ -224,6 +232,8 @@
     },
     viewer(a) {
       api = a;
+      SOC.Reactions.on(config); config();
+      needed = askBubble(() => call('ask', { what: 'overlay' }));
       const sheet = $('#toolsSheet');
       [['pip', 'Small window', 'Keeps playing in a corner when you leave Beam'], ['listen', 'Keep listening', 'Sound goes on with the screen off']].forEach(([k, title, text]) => {
         const r = h('label', 'toggle-row'), d = h('div'), l = h('span', 'switch'), i = h('input');
@@ -243,7 +253,6 @@
     const [name, ...a] = l;
     if (name === 'bubble') { dropped = !a[0]; config(); paint(); return; }
     if (name === 'leave') { home(); return; }
-    if (viewer) { if (name === 'mic' && api) api.mic(); return; }
     if (api && ['react', 'say', 'typing', 'mic', 'stop', 'pause'].includes(name)) api[name](...a);
   };
 })();

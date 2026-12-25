@@ -2,7 +2,9 @@
 
 Beam as an app: the same rooms, links, chat, voices and drawings as the website, plus an overlay that only you see while you share.
 
-**Installer:** `dist/Beam-Setup-1.0.0.exe`. Windows shows "unknown publisher" the first time, because the app isn't signed: choose **More info → Run anyway**.
+**Installer:** `dist/Beam-Setup-1.3.0.exe`. Windows shows "unknown publisher" the first time, because the app isn't signed: choose **More info → Run anyway**.
+
+**Updating:** close Beam first (also from its icon next to the clock), then run the new installer. It replaces the old version and keeps your settings and your invite link.
 
 ## While you share
 
@@ -14,16 +16,22 @@ Beam as an app: the same rooms, links, chat, voices and drawings as the website,
 | **Alt + Shift + D** | Draw on your own screen. Viewers see it too |
 | **Alt + Shift + P** | Pause: hides your screen from viewers at once |
 
-Change any of these in the **Overlay** card, and set the side, size, names and effects of reactions there too. Beam takes these shortcuts only while you share or someone is in your room.
+Change any of these under **Settings → Shortcuts**. The side, size, names and effects of reactions are under **Settings → Overlay**. With Beam itself in front, **Draw** draws on the preview and **Chat** jumps to the chat at the side. Beam takes these shortcuts only while you share or someone is in your room.
 
 Viewers never see the overlay, the chat or the wheel: Windows leaves those windows out of every screen capture. Your own screenshots and recordings leave them out too.
+
+## Several screens at once
+
+Open **Watch someone** and press the screen button at the top right to share your own screen while you watch. The overlay and the shortcuts then work for your screen, just as when you host. When others share in your room, small pictures of their screens appear above the preview: click one to watch it.
 
 ## Good to know
 
 - The app has its **own invite link**, different from the one in your browser. It stays the same from then on.
 - Viewers can use the app or the website. **The website has to be the same version as the app**, so publish `EXP/Beam` before you send links to people who watch in a browser.
-- **Relay:** the login is not in the app. Copy your private setup link, then press **Paste setup link** in the connection settings. Once is enough.
+- **Relay:** the login is not in the app. Copy your private setup link, then press **Paste setup link** under **Settings → Connection**. Once is enough.
 - Games in *exclusive* full screen can't show any overlay. Use *borderless* in the game's settings.
+- **Mic and speaker:** the small arrow next to the mic button lists them. If Windows' default microphone isn't a real one, like "Stereo Mix", Beam picks a real one and tells you.
+- **Sounds:** the message tone and the reaction sounds have their own switches under **Settings → Sounds**. Viewers never hear yours: Windows leaves Beam's own sound out of what you share.
 - The mouse wheel can't open over programs that run as administrator. Windows blocks that.
 
 ## Build it

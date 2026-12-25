@@ -11,270 +11,322 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">
-  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="style.css?v=3">
 </head>
 <body class="booting">
 
-<!-- ============================ HOST (PC) ============================ -->
-<div id="host" class="host-app" hidden>
+<!-- ============================ HOST (PC) ============================
+     Three tabs over one page: Share, Room, Settings. The chat stays beside Share and Room,
+     and the bar at the bottom is always there. -->
+<div id="host" class="host-app" data-tab="share" hidden>
   <header class="topbar">
     <div class="brand">
       <span class="brand-mark"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span>
       <span class="brand-name">Beam</span>
     </div>
+    <nav class="tabs" role="tablist" aria-label="Beam">
+      <button type="button" role="tab" class="tab on" data-go="share" aria-selected="true" title="Share (1)"><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>Share</span></button>
+      <button type="button" role="tab" class="tab" data-go="room" aria-selected="false" title="Room (2)"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.6a6.5 6.5 0 0 1 3 5.4"/></svg><span>Room</span><i class="badge" id="roomBadge" hidden></i></button>
+      <button type="button" role="tab" class="tab" data-go="settings" aria-selected="false" title="Settings (3)"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Settings</span></button>
+    </nav>
     <div class="topbar-right">
       <span id="signalPill" class="pill pill-muted"><i class="dot"></i><span>Starting…</span></span>
     </div>
   </header>
 
-  <main class="host-grid">
-    <!-- Left column -->
-    <div class="col-main">
-      <div class="stage-wrap">
-      <canvas class="ambient-host" id="hostAmbient" aria-hidden="true"></canvas>
-      <section class="card stage">
-        <div class="preview" id="previewWrap">
-          <div class="beams" aria-hidden="true"></div>
-          <video id="preview" muted autoplay playsinline></video>
-          <div class="preview-empty" id="previewEmpty">
-            <div class="empty-icon"><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div>
-            <h2>Share your screen</h2>
-            <p>Pick a tab, window or your whole screen. Tick <b>“Share audio”</b> in the picker for sound.</p>
-            <button class="btn btn-primary btn-lg" id="startBtn">
-              <svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>Start sharing
-            </button>
-          </div>
-          <div class="preview-paused" id="previewPaused" hidden>
-            <svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
-            <span>Paused. Viewers see a pause screen.</span>
-          </div>
-          <div class="preview-own" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg><b>You're sharing this phone</b><span>Switch to any app. The Beam bubble comes with you.</span></div>
-          <div class="preview-hidden" id="previewHiddenNote" hidden>Preview hidden to save resources</div>
-          <div class="preview-top">
-            <span class="live-badge" id="liveBadge" hidden><i></i>LIVE</span>
-            <span class="chip" id="sendStats" hidden></span>
-          </div>
-          <div class="rx-layer" id="hostReactions"></div>
-          <div id="hostCards"></div>
-          <div id="hostShelf"></div>
-        </div>
-        <div class="stage-bar" id="stageBar">
-          <div class="stage-actions">
-            <button class="btn mic-btn" id="hostMic" title="Tap to switch your mic, or hold to talk (M, or hold T)"><svg viewBox="0 0 24 24"><path d="M9 9v2a3 3 0 0 0 5 2.2M15 10V6a3 3 0 0 0-5.7-1.3M5 11a7 7 0 0 0 11.3 5.5M19 11a7 7 0 0 1-.6 2.8M12 18v3M4 4l16 16"/></svg><span>Mic off</span></button>
-            <button class="btn btn-ghost" id="changeSrcBtn" title="Pick a different screen, window or tab">
-              <svg viewBox="0 0 24 24"><path d="M4 7h11l-3-3M20 17H9l3 3"/></svg>Change source
-            </button>
-            <button class="btn btn-ghost" id="pauseBtn" title="Temporarily hide your screen and mute">
-              <svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><span>Pause</span>
-            </button>
-            <button class="btn btn-danger" id="stopBtn">
-              <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>Stop
-            </button>
-          </div>
-          <div class="stage-actions">
-            <div id="hostStrip"></div>
-            <button class="icon-btn" id="hostDraw" title="Draw or point on the picture" aria-label="Draw"><svg viewBox="0 0 24 24"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/></svg></button>
-            <button class="icon-btn" id="hostSnap" title="Save a snapshot" aria-label="Snapshot"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg></button>
-            <button class="icon-btn clip-btn" id="hostClip" title="Save the last 30 seconds" aria-label="Clip"><svg viewBox="0 0 24 24"><circle class="cl-t" cx="12" cy="12" r="9"/><circle class="cl-f" cx="12" cy="12" r="9" pathLength="1"/><circle class="cl-d" cx="12" cy="12" r="3.4"/></svg></button>
-            <button class="icon-btn" id="hostTheatre" title="Cinema layout" aria-label="Cinema layout"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 21h12"/></svg></button>
-            <button class="icon-btn" id="togglePreviewBtn" title="Hide or show preview">
-              <svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
-            </button>
-          </div>
-        </div>
-      </section>
-      </div>
+  <div class="host-body">
+    <canvas class="ambient-host" id="hostAmbient" aria-hidden="true"></canvas>
+    <main class="views">
 
-      <section class="card">
-        <div class="card-head"><h3>Quick profiles</h3><span class="muted small">Quality → Speed</span></div>
-        <div class="profiles" id="profiles"></div>
-      </section>
-
-      <section class="card">
-        <div class="card-head">
-          <h3>Stream settings</h3>
-          <span class="muted small" id="customTag" hidden>Custom</span>
-        </div>
-
-        <div class="settings-grid">
-          <div class="field">
-            <label for="setRes">Resolution</label>
-            <select id="setRes" data-key="resolution">
-              <option value="source">Source (native)</option>
-              <option value="2160">2160p · 4K</option>
-              <option value="1440">1440p · QHD</option>
-              <option value="1080">1080p · Full HD</option>
-              <option value="720">720p · HD</option>
-              <option value="540">540p</option>
-              <option value="360">360p</option>
-            </select>
+      <!-- ===== Share ===== -->
+      <section class="view view-share" data-view="share" role="tabpanel" aria-label="Share">
+        <section class="card stage">
+          <!-- Only there when someone else shares too: pick whose screen you see -->
+          <div id="hostTiles"></div>
+          <div class="preview" id="previewWrap">
+            <div class="beams" aria-hidden="true"></div>
+            <video id="preview" muted autoplay playsinline></video>
+            <div class="preview-empty" id="previewEmpty">
+              <div class="empty-icon"><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div>
+              <h2>Share your screen</h2>
+              <p>Pick a tab, window or your whole screen. Tick <b>“Share audio”</b> in the picker for sound.</p>
+              <button class="btn btn-primary btn-lg" id="startBtn">
+                <svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>Start sharing
+              </button>
+            </div>
+            <div class="preview-paused" id="previewPaused" hidden>
+              <svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+              <span>Paused. Viewers see a pause screen.</span>
+            </div>
+            <div class="preview-own" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg><b>You're sharing this phone</b><span>Switch to any app. The Beam bubble comes with you.</span></div>
+            <div class="preview-hidden" id="previewHiddenNote" hidden>Preview hidden to save resources</div>
+            <div class="preview-top">
+              <span class="live-badge" id="liveBadge" hidden><i></i>LIVE</span>
+              <span class="chip" id="sendStats" hidden></span>
+            </div>
+            <!-- A guest's screen -->
+            <div class="guest" id="guest" hidden>
+              <video id="guestVideo" autoplay playsinline></video>
+              <div class="guest-wait" id="guestWait"><div class="beam-link"><i></i><span><u></u><u></u><u></u></span><i></i></div><b></b></div>
+              <div class="guest-bar">
+                <span class="pill"><i class="dot"></i><span id="guestName"></span></span>
+                <button type="button" class="icon-btn" id="guestMute" aria-label="Sound off" title="Sound"><svg class="i-on" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg><svg class="i-off" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg></button>
+                <button type="button" class="icon-btn" id="guestZoom" aria-label="Zoom" title="Zoom (or use the wheel)"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M10.5 7.8v5.4M7.8 10.5h5.4"/></svg></button>
+                <button type="button" class="icon-btn" id="guestFs" aria-label="Fullscreen" title="Fullscreen"><svg class="i-on" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><svg class="i-off" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
+              </div>
+            </div>
+            <div class="rx-layer" id="hostReactions"></div>
+            <div id="hostShelf"></div>
           </div>
-
-          <div class="field">
-            <label>Frame rate</label>
-            <div class="seg" data-key="fps" data-type="num">
-              <button data-v="15">15</button><button data-v="24">24</button><button data-v="30">30</button><button data-v="60">60</button>
+          <div class="stage-foot">
+            <button class="q-chip" id="qualityBtn" title="Picture and sound settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span></span></button>
+            <div class="stage-tools">
+              <button class="btn btn-ghost btn-sm" id="changeSrcBtn" title="Pick a different screen, window or tab"><svg viewBox="0 0 24 24"><path d="M4 7h11l-3-3M20 17H9l3 3"/></svg>Change source</button>
+              <button class="icon-btn sm" id="hostSnap" title="Save a snapshot" aria-label="Snapshot"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg></button>
+              <button class="icon-btn sm" id="togglePreviewBtn" title="Hide or show the preview" aria-label="Hide or show the preview"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
             </div>
           </div>
+        </section>
 
-          <div class="field span-2">
-            <label for="setVbr">Video bitrate <span class="val" id="vbrVal"></span></label>
-            <input type="range" id="setVbr" data-key="videoBitrate" data-type="num" min="300" max="25000" step="100">
+        <section class="card invite">
+          <div class="invite-t"><h3>Invite link</h3><span class="muted small">The same link works every time</span></div>
+          <div class="link-box">
+            <input id="shareLink" readonly value="Connecting…" aria-label="Invite link">
+            <button class="btn btn-primary" id="copyBtn"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg><span>Copy</span></button>
           </div>
+          <div class="share-row">
+            <a class="btn btn-ghost" id="waBtn" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-11.8 7L4 20l1.1-4A8 8 0 1 1 20 12z"/></svg>WhatsApp</a>
+            <button class="btn btn-ghost" id="nativeShareBtn" hidden><svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>Share…</button>
+            <button class="btn btn-ghost" id="qrBtn"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3h-3z"/></svg>QR</button>
+          </div>
+        </section>
+      </section>
 
-          <div class="field">
-            <label for="setCodec">Codec</label>
-            <select id="setCodec" data-key="codec">
-              <option value="auto">Auto</option>
-              <option value="H264">H.264 · best for phones</option>
-              <option value="VP9">VP9 · sharper per bit</option>
-              <option value="VP8">VP8 · most compatible</option>
-              <option value="AV1">AV1 · newest</option>
-            </select>
+      <!-- ===== Room: everything you do together ===== -->
+      <section class="view view-room" data-view="room" role="tabpanel" aria-label="Room">
+        <section class="card">
+          <div class="card-head"><h3>Do something together</h3></div>
+          <div class="party-grid">
+            <button class="party-btn" id="pollBtn"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></svg><b>Poll</b><small>Ask everyone</small></button>
+            <button class="party-btn" id="readyBtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.8 2.8L16 9.5"/></svg><b>Ready check</b><small>Starts when all are in</small></button>
+            <button class="party-btn" id="countBtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/></svg><b>3 · 2 · 1</b><small>Press play together</small></button>
           </div>
+        </section>
+        <section class="card">
+          <div class="card-head"><h3>People watching</h3><span class="count" id="viewerCount">0</span></div>
+          <div id="viewerList" class="viewer-list">
+            <div class="empty-small" id="viewerEmpty"><span>Nobody yet. Send them your link.</span><button class="btn btn-ghost btn-sm" id="emptyCopy">Copy link</button></div>
+          </div>
+        </section>
+        <section class="card">
+          <div class="card-head"><h3>Reactions</h3><span class="muted small">Everyone sees them</span></div>
+          <div id="rxPad" class="rx-pad"></div>
+        </section>
+      </section>
 
-          <div class="field">
-            <label for="setDeg">When bandwidth drops</label>
-            <select id="setDeg" data-key="degradation">
-              <option value="balanced">Balance both</option>
-              <option value="maintain-framerate">Keep it smooth (lower res)</option>
-              <option value="maintain-resolution">Keep it sharp (lower fps)</option>
-            </select>
-          </div>
+      <!-- ===== Settings: one group at a time ===== -->
+      <section class="view view-set" data-view="settings" role="tabpanel" aria-label="Settings">
+        <nav class="set-nav" id="setNav" aria-label="Settings">
+          <button type="button" class="set-tab on" data-sec="stream"><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>Stream</span></button>
+          <button type="button" class="set-tab" data-sec="voice"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Mic &amp; speaker</span></button>
+          <button type="button" class="set-tab" data-sec="sounds"><svg viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.8 2H4.2z"/><path d="M10 21.2h4"/></svg><span>Sounds</span></button>
+          <button type="button" class="set-tab" data-sec="room"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.6a6.5 6.5 0 0 1 3 5.4"/></svg><span>Room</span></button>
+          <button type="button" class="set-tab" data-sec="connection"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg><span>Connection</span></button>
+        </nav>
+        <div class="set-body" id="setBody">
+          <div class="set-sec on" data-sec="stream">
+            <section class="card">
+              <div class="card-head"><h3>Quality</h3><span class="muted small">Sharper → faster</span></div>
+              <div class="profiles" id="profiles"></div>
+            </section>
 
-          <div class="field span-2">
-            <label>Content type</label>
-            <div class="seg" data-key="contentHint">
-              <button data-v="motion">🎬 Video / Movie</button><button data-v="detail">🖥️ Screen / Desktop</button><button data-v="text">📄 Text / Slides</button>
-            </div>
-          </div>
-        </div>
+            <section class="card">
+              <div class="card-head">
+                <h3>Picture</h3>
+                <span class="muted small" id="customTag" hidden>Custom</span>
+              </div>
 
-        <div class="divider"></div>
+              <div class="settings-grid">
+                <div class="field">
+                  <label for="setRes">Resolution</label>
+                  <select id="setRes" data-key="resolution">
+                    <option value="source">Source (native)</option>
+                    <option value="2160">2160p · 4K</option>
+                    <option value="1440">1440p · QHD</option>
+                    <option value="1080">1080p · Full HD</option>
+                    <option value="720">720p · HD</option>
+                    <option value="540">540p</option>
+                    <option value="360">360p</option>
+                  </select>
+                </div>
 
-        <div class="settings-grid">
-          <div class="toggle-row span-2">
-            <div><div class="t-title">Share audio</div><div class="t-sub">Tab audio, or system audio when sharing a whole screen</div></div>
-            <label class="switch"><input type="checkbox" data-key="audio"><span></span></label>
+                <div class="field">
+                  <label>Frame rate</label>
+                  <div class="seg" data-key="fps" data-type="num">
+                    <button data-v="15">15</button><button data-v="24">24</button><button data-v="30">30</button><button data-v="60">60</button>
+                  </div>
+                </div>
+
+                <div class="field span-2">
+                  <label for="setVbr">Video bitrate <span class="val" id="vbrVal"></span></label>
+                  <input type="range" id="setVbr" data-key="videoBitrate" data-type="num" min="300" max="25000" step="100">
+                </div>
+
+                <div class="field">
+                  <label for="setCodec">Codec</label>
+                  <select id="setCodec" data-key="codec">
+                    <option value="auto">Auto</option>
+                    <option value="H264">H.264 · best for phones</option>
+                    <option value="VP9">VP9 · sharper per bit</option>
+                    <option value="VP8">VP8 · most compatible</option>
+                    <option value="AV1">AV1 · newest</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label for="setDeg">When bandwidth drops</label>
+                  <select id="setDeg" data-key="degradation">
+                    <option value="balanced">Balance both</option>
+                    <option value="maintain-framerate">Keep it smooth (lower res)</option>
+                    <option value="maintain-resolution">Keep it sharp (lower fps)</option>
+                  </select>
+                </div>
+
+                <div class="field span-2">
+                  <label>Content type</label>
+                  <div class="seg" data-key="contentHint">
+                    <button data-v="motion">🎬 Video / Movie</button><button data-v="detail">🖥️ Screen / Desktop</button><button data-v="text">📄 Text / Slides</button>
+                  </div>
+                </div>
+              </div>
+
+            </section>
+
+            <section class="card">
+              <div class="card-head"><h3>Sound</h3></div>
+              <div class="settings-grid">
+                <div class="toggle-row span-2">
+                  <div><div class="t-title">Share audio</div><div class="t-sub">Tab audio, or system audio when sharing a whole screen</div></div>
+                  <label class="switch"><input type="checkbox" data-key="audio"><span></span></label>
+                </div>
+                <div class="field">
+                  <label for="setAbr">Audio quality</label>
+                  <select id="setAbr" data-key="audioBitrate" data-type="num">
+                    <option value="64">64 kbps · voice</option>
+                    <option value="96">96 kbps</option>
+                    <option value="128">128 kbps · good</option>
+                    <option value="160">160 kbps</option>
+                    <option value="192">192 kbps · great</option>
+                    <option value="256">256 kbps · excellent</option>
+                    <option value="320">320 kbps · max</option>
+                  </select>
+                </div>
+                <div class="toggle-row">
+                  <div><div class="t-title">Stereo</div><div class="t-sub">Left/right channels</div></div>
+                  <label class="switch"><input type="checkbox" data-key="stereo"><span></span></label>
+                </div>
+              </div>
+            </section>
           </div>
-          <div class="field">
-            <label for="setAbr">Audio quality</label>
-            <select id="setAbr" data-key="audioBitrate" data-type="num">
-              <option value="64">64 kbps · voice</option>
-              <option value="96">96 kbps</option>
-              <option value="128">128 kbps · good</option>
-              <option value="160">160 kbps</option>
-              <option value="192">192 kbps · great</option>
-              <option value="256">256 kbps · excellent</option>
-              <option value="320">320 kbps · max</option>
-            </select>
+          <div class="set-sec" data-sec="voice">
+            <section class="card"><div id="hostVoice"></div></section>
           </div>
-          <div class="toggle-row">
-            <div><div class="t-title">Stereo</div><div class="t-sub">Left/right channels</div></div>
-            <label class="switch"><input type="checkbox" data-key="stereo"><span></span></label>
+          <div class="set-sec" data-sec="sounds">
+            <section class="card"><div id="hostSounds"></div></section>
+          </div>
+          <div class="set-sec" data-sec="room">
+            <section class="card">
+              <div class="set-rows">
+                <div class="field">
+                  <label for="setName">Your name</label>
+                  <input id="setName" data-key="hostName" maxlength="24" placeholder="What viewers see">
+                </div>
+                <div class="toggle-row"><div><div class="t-title">Others can share too</div><div class="t-sub">People in the room can show their screen, and everyone picks what to watch</div></div><label class="switch"><input type="checkbox" data-key="guests" aria-label="Others can share too"><span></span></label></div>
+                <div class="toggle-row"><div><div class="t-title">Open with a countdown</div><div class="t-sub">3 · 2 · 1 for everyone when you start sharing</div></div><label class="switch"><input type="checkbox" data-key="countIn" aria-label="Open with a countdown"><span></span></label></div>
+                <div class="toggle-row"><div><div class="t-title">Ambient light</div><div class="t-sub">Beam glows with the picture's colours</div></div><label class="switch"><input type="checkbox" data-key="ambient" aria-label="Ambient light"><span></span></label></div>
+                <div id="hostLook"></div>
+              </div>
+            </section>
+            <section class="card">
+              <div class="toggle-row plain"><div><div class="t-title">New invite link</div><div class="t-sub">The old one stops working, and everyone watching is disconnected</div></div><button class="btn btn-ghost btn-sm" id="newLinkBtn">New link</button></div>
+            </section>
+          </div>
+          <div class="set-sec" data-sec="connection">
+            <section class="card adv-body">
+              <div class="sub-head">Relay (TURN)</div>
+              <div class="relay-state" id="relayState"><i class="dot"></i><span>No relay set up</span><button class="btn btn-ghost btn-sm" id="relayTest" hidden>Test</button></div>
+              <p class="hint">Only used when a viewer's network blocks a direct connection, e.g. on mobile data. The login stays on this device and is never sent to viewers. Metered and ExpressTURN have free plans.</p>
+              <div class="field">
+                <label for="setTurnApi">Credentials API URL (Metered-style)</label>
+                <input id="setTurnApi" data-key="turnApi" placeholder="https://yourapp.metered.live/api/v1/turn/credentials?apiKey=…" spellcheck="false">
+              </div>
+              <div class="field">
+                <label for="setTurnUrl">…or TURN URL(s), comma separated</label>
+                <input id="setTurnUrl" data-key="turnUrl" placeholder="turn:host:3478, turns:host:443?transport=tcp" spellcheck="false">
+              </div>
+              <div class="settings-grid">
+                <div class="field"><label for="setTurnUser">Username</label><input id="setTurnUser" data-key="turnUser" spellcheck="false" autocomplete="off"></div>
+                <div class="field"><label for="setTurnPass">Password</label><input id="setTurnPass" data-key="turnPass" type="password" autocomplete="off"></div>
+              </div>
+              <div class="toggle-row">
+                <div><div class="t-title">Force relay</div><div class="t-sub">Testing only: always route through TURN</div></div>
+                <label class="switch"><input type="checkbox" data-key="forceRelay"><span></span></label>
+              </div>
+              <div class="sub-head">Signaling server</div>
+              <div class="field">
+                <label for="setSignal">Custom PeerJS server (blank = free public server)</label>
+                <input id="setSignal" data-key="signal" placeholder="https://my-peer-server.example.com:443/" spellcheck="false">
+              </div>
+              <button class="btn btn-ghost" id="applyNetBtn">Apply connection settings</button>
+            </section>
           </div>
         </div>
       </section>
-    </div>
+    </main>
 
-    <!-- Right column -->
-    <aside class="col-side">
-      <section class="card">
-        <div class="card-head"><h3>Invite link</h3><button class="link-btn" id="newLinkBtn" title="Create a fresh link (disconnects current viewers)">New link</button></div>
-        <div class="link-box">
-          <input id="shareLink" readonly value="Connecting…" aria-label="Invite link">
-          <button class="btn btn-primary" id="copyBtn"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg><span>Copy</span></button>
-        </div>
-        <div class="share-row">
-          <a class="btn btn-ghost btn-sm" id="waBtn" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-11.8 7L4 20l1.1-4A8 8 0 1 1 20 12z"/></svg>WhatsApp</a>
-          <button class="btn btn-ghost btn-sm" id="nativeShareBtn" hidden><svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>Share…</button>
-          <button class="btn btn-ghost btn-sm" id="qrBtn"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3h-3z"/></svg>QR</button>
-        </div>
-        <div class="qr" id="qrBox" hidden></div>
-        <p class="hint">The link stays the same every time you open Beam, so she can bookmark it.</p>
-      </section>
-
-      <section class="card voice-card" id="voiceCard">
-        <div class="card-head"><h3>Voice chat</h3></div>
-        <div id="hostFaces"></div>
-        <button class="btn mic-btn mic-big" id="hostMic2"><svg viewBox="0 0 24 24"><path d="M9 9v2a3 3 0 0 0 5 2.2M15 10V6a3 3 0 0 0-5.7-1.3M5 11a7 7 0 0 0 11.3 5.5M19 11a7 7 0 0 1-.6 2.8M12 18v3M4 4l16 16"/></svg><span>Mic off</span></button>
-        <div id="hostVoice"></div>
-      </section>
-
-      <section class="card social" id="socialCard" data-rx-root>
-        <div class="card-head">
-          <h3>Chat &amp; reactions <span class="muted small" id="chatSub"></span></h3>
+    <!-- ===== Chat, beside Share and Room ===== -->
+    <aside class="side" id="side" aria-label="Chat">
+      <div class="social" id="socialCard" data-rx-root>
+        <div class="side-head">
+          <h3>Chat <span class="muted small" id="chatSub"></span></h3>
           <div class="head-actions">
-            <button class="btn btn-ghost btn-sm" id="popoutBtn" hidden title="Keep chat on top of other windows while you watch">
-              <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1"/></svg><span>Pop out</span>
-            </button>
+            <button class="icon-btn sm" id="popoutBtn" hidden title="Keep the chat on top of other windows while you watch" aria-label="Pop out"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1"/></svg></button>
+            <button class="btn btn-ghost btn-sm" id="roomMore"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.6a6.5 6.5 0 0 1 3 5.4"/></svg><span>People &amp; polls</span></button>
+            <button class="icon-btn sm" id="sideFold" title="Hide the chat (C)" aria-label="Hide the chat"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
           </div>
         </div>
-        <div id="hostStrip2" class="social-strip"></div>
+        <div id="hostFaces"></div>
+        <div id="hostCards"></div>
         <div id="hostChat" class="host-chat"></div>
+        <div id="hostStrip" class="social-strip"></div>
         <div class="rx-layer" id="socialFx"></div>
-      </section>
-
-      <section class="card">
-        <div class="card-head"><h3>Watch party</h3></div>
-        <div class="party-grid">
-          <button class="party-btn" id="pollBtn"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></svg><b>Poll</b></button>
-          <button class="party-btn" id="readyBtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.8 2.8L16 9.5"/></svg><b>Ready check</b></button>
-          <button class="party-btn" id="countBtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/></svg><b>3 · 2 · 1</b></button>
-        </div>
-        <div class="party-rows">
-          <div class="toggle-row"><div><div class="t-title">Open with a countdown</div><div class="t-sub">3 · 2 · 1 for everyone when you start sharing</div></div><label class="switch"><input type="checkbox" data-key="countIn" aria-label="Open with a countdown"><span></span></label></div>
-          <div id="hostLook"></div>
-          <div class="toggle-row"><div><div class="t-title">Ambient light</div><div class="t-sub">The page glows with the picture's colours</div></div><label class="switch"><input type="checkbox" data-key="ambient" aria-label="Ambient light"><span></span></label></div>
-          <div class="toggle-row"><div><div class="t-title">Keep the last 30 seconds</div><div class="t-sub">So you can save a clip of what just happened</div></div><label class="switch"><input type="checkbox" id="setClips" data-key="clips" aria-label="Keep the last 30 seconds"><span></span></label></div>
-        </div>
-      </section>
-
-      <section class="card">
-        <div class="card-head"><h3>Viewers</h3><span class="count" id="viewerCount">0</span></div>
-        <div id="viewerList" class="viewer-list">
-          <div class="empty-small" id="viewerEmpty">Nobody yet. Send the link 💌</div>
-        </div>
-      </section>
-
-      <section class="card">
-        <details class="adv">
-          <summary><h3>Connection &amp; advanced</h3><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></summary>
-          <div class="adv-body">
-            <div class="field">
-              <label for="setName">Your name (shown to viewer)</label>
-              <input id="setName" data-key="hostName" maxlength="24" placeholder="e.g. Chintan">
-            </div>
-            <div class="sub-head">Relay (TURN)</div>
-            <div class="relay-state" id="relayState"><i class="dot"></i><span>No relay set up</span><button class="btn btn-ghost btn-sm" id="relayTest" hidden>Test</button></div>
-            <p class="hint">Only used when a viewer's network blocks a direct connection, e.g. on mobile data. The login is kept in this browser and never sent to viewers. Metered and ExpressTURN have free plans.</p>
-            <div class="field">
-              <label for="setTurnApi">Credentials API URL (Metered-style)</label>
-              <input id="setTurnApi" data-key="turnApi" placeholder="https://yourapp.metered.live/api/v1/turn/credentials?apiKey=…" spellcheck="false">
-            </div>
-            <div class="field">
-              <label for="setTurnUrl">…or TURN URL(s), comma separated</label>
-              <input id="setTurnUrl" data-key="turnUrl" placeholder="turn:host:3478, turns:host:443?transport=tcp" spellcheck="false">
-            </div>
-            <div class="settings-grid">
-              <div class="field"><label for="setTurnUser">Username</label><input id="setTurnUser" data-key="turnUser" spellcheck="false" autocomplete="off"></div>
-              <div class="field"><label for="setTurnPass">Password</label><input id="setTurnPass" data-key="turnPass" type="password" autocomplete="off"></div>
-            </div>
-            <div class="toggle-row">
-              <div><div class="t-title">Force relay</div><div class="t-sub">Testing only: always route through TURN</div></div>
-              <label class="switch"><input type="checkbox" data-key="forceRelay"><span></span></label>
-            </div>
-            <div class="sub-head">Signaling server</div>
-            <div class="field">
-              <label for="setSignal">Custom PeerJS server (blank = free public server)</label>
-              <input id="setSignal" data-key="signal" placeholder="https://my-peer-server.example.com:443/" spellcheck="false">
-            </div>
-            <button class="btn btn-ghost btn-sm" id="applyNetBtn">Apply connection settings</button>
-          </div>
-        </details>
-      </section>
+      </div>
     </aside>
-  </main>
+    <div class="rx-layer" id="pageFx"></div>
+    <div class="chat-floats" id="hostFloats"></div>
+  </div>
+
+  <!-- ===== Always there ===== -->
+  <footer class="ctl" id="stageBar">
+    <div class="ctl-l"><i class="ctl-dot"></i><div><b id="liveTitle">Not sharing</b><small id="liveSub"></small></div></div>
+    <div class="ctl-m">
+      <div class="ctl-split">
+        <button class="ctl-b mic-btn" id="hostMic" title="Tap to switch your mic, or hold to talk (M, or hold T)"><svg viewBox="0 0 24 24"><path d="M9 9v2a3 3 0 0 0 5 2.2M15 10V6a3 3 0 0 0-5.7-1.3M5 11a7 7 0 0 0 11.3 5.5M19 11a7 7 0 0 1-.6 2.8M12 18v3M4 4l16 16"/></svg><span>Mic off</span></button>
+        <button class="ctl-more" id="micMenu" title="Choose your microphone and speaker" aria-label="Choose your microphone and speaker"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
+      </div>
+      <button class="ctl-b" id="hostDraw" title="Draw or point on the picture (D)"><svg viewBox="0 0 24 24"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/></svg><span>Draw</span></button>
+      <button class="ctl-b" id="pauseBtn" title="Hide your screen and mute it for a moment"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><span>Pause</span></button>
+      <button class="ctl-b ctl-go" id="goBtn"><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>Start sharing</span></button>
+      <button class="ctl-b ctl-stop" id="stopBtn"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span>Stop</span></button>
+    </div>
+    <div class="ctl-r"><button class="ctl-b" id="hostChatBtn" title="Chat (C)"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/></svg><span>Chat</span><i class="badge" id="chatBadgeH" hidden></i></button></div>
+  </footer>
+
+  <div class="modal" id="qrModal" hidden><div class="modal-card qr-card" role="dialog" aria-label="QR code">
+    <div class="modal-head"><h3>Scan to watch</h3><button type="button" class="icon-btn" id="qrClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="qr" id="qrBox"></div>
+    <p class="hint">Point a phone's camera at it, or use “Scan QR code” in the Beam app.</p>
+  </div></div>
 </div>
 
 <!-- ============================ VIEWER (phone) ============================ -->
@@ -298,6 +350,9 @@
       <div class="v-top" id="vTop">
         <span class="pill" id="vStatus"><i class="dot"></i><span>Connecting…</span></span>
         <span class="chip" id="vChip" hidden></span>
+        <!-- Only there when two or more people share: pick whose screen you see -->
+        <div id="vScreens"></div>
+        <button type="button" class="v-share" id="vShare" hidden><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8.5 20.5h7M12 13.5v-6M9.3 10L12 7.3l2.7 2.7"/></svg><i></i><span>Share my screen</span></button>
       </div>
       <!-- Who's talking. Stays on screen (small) while the controls are hidden -->
       <div id="vFaces"></div>
@@ -314,13 +369,13 @@
         </div>
         <div id="viewStrip"></div>
         <div class="v-right">
-          <button class="icon-btn lg" id="toolsBtn" aria-label="More" title="Draw, snapshot, clip and more"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16v4M17 18h4"/></svg></button>
+          <button class="icon-btn lg" id="toolsBtn" aria-label="More" title="Draw, snapshot and more"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16v4M17 18h4"/></svg></button>
           <button class="icon-btn lg" id="chatBtn" aria-label="Chat" title="Chat">
             <svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/></svg>
             <span class="badge" id="chatBadge" hidden>0</span>
           </button>
-          <button class="icon-btn lg" id="fitBtn" aria-label="Fill screen" title="Fit / Fill (or pinch the video)">
-            <svg viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/><path d="M4 4l5 5M20 4l-5 5M4 20l5-5M20 20l-5-5"/></svg>
+          <button class="icon-btn lg" id="fitBtn" aria-label="Zoom" title="Zoom (or pinch the picture)">
+            <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M10.5 7.8v5.4M7.8 10.5h5.4"/></svg>
           </button>
           <button class="icon-btn lg" id="infoBtn" aria-label="Settings" title="Stream info &amp; settings">
             <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
@@ -334,7 +389,7 @@
 
       <div class="sheet" id="infoSheet" hidden>
         <div class="sheet-head"><h3>Settings</h3><button class="icon-btn" id="closeSheet" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-        <div class="sub-head">Voice</div>
+        <div class="sub-head">Mic and speaker</div>
         <div id="vVoice"></div>
         <div class="sub-head">Picture</div>
         <div class="field">
@@ -343,8 +398,16 @@
             <button data-v="low">⚡ Instant</button><button data-v="auto">Auto</button><button data-v="smooth">🌊 Smooth</button>
           </div>
         </div>
+        <div class="field">
+          <span class="lbl">Buttons stay on screen</span>
+          <div class="seg" id="holdSeg">
+            <button type="button" data-v="5">5 s</button><button type="button" data-v="10">10 s</button><button type="button" data-v="tap">Until I tap</button>
+          </div>
+        </div>
         <div class="sub-head">Reactions</div>
         <div id="vLook"></div>
+        <div class="sub-head">Sounds</div>
+        <div id="vSounds"></div>
         <div class="sub-head">Connection</div>
         <div class="stats-grid" id="vStatsGrid"></div>
         <button class="btn btn-ghost btn-block" id="reconnectBtn">
@@ -352,15 +415,28 @@
         </button>
       </div>
 
+      <!-- Your own screen, while you share it -->
+      <div class="sheet mine-sheet" id="mineSheet" hidden>
+        <div class="sheet-head"><h3>Your screen</h3><button type="button" class="icon-btn" id="mineClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <p class="hint" id="mineSub"></p>
+        <div class="tool-grid">
+          <button type="button" class="tool" id="minePause"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><b>Pause</b></button>
+          <button type="button" class="tool" id="mineChange"><svg viewBox="0 0 24 24"><path d="M4 7h11l-3-3M20 17H9l3 3"/></svg><b>Change</b></button>
+          <button type="button" class="tool stop" id="mineStop"><svg viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></svg><b>Stop</b></button>
+        </div>
+        <div class="field">
+          <span class="lbl">Quality</span>
+          <div class="seg" id="mineQ"><button type="button" data-v="smooth">Light</button><button type="button" data-v="high">High</button><button type="button" data-v="ultra">Max</button></div>
+        </div>
+      </div>
+
       <div class="sheet tools-sheet" id="toolsSheet" hidden>
         <div class="tool-grid">
           <button class="tool" id="vDraw"><svg viewBox="0 0 24 24"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/></svg><b>Draw</b></button>
           <button class="tool" id="vSnap"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg><b>Snapshot</b></button>
-          <button class="tool clip-btn" id="vClip"><svg viewBox="0 0 24 24"><circle class="cl-t" cx="12" cy="12" r="9"/><circle class="cl-f" cx="12" cy="12" r="9" pathLength="1"/><circle class="cl-d" cx="12" cy="12" r="3.4"/></svg><b>Clip 30 s</b></button>
           <button class="tool" id="vAsk"><svg viewBox="0 0 24 24"><path d="M8 12V6a1.5 1.5 0 0 1 3 0v5M11 10V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6c-3 0-4.3-1.5-6-5l-1.3-2.6a1.4 1.4 0 0 1 2.4-1.4L8 13.5"/></svg><b>Ask to pause</b></button>
         </div>
         <div class="toggle-row"><div><div class="t-title">Ambient light</div><div class="t-sub">Colours from the picture fill the black bars</div></div><label class="switch"><input type="checkbox" id="vAmbientT" aria-label="Ambient light"><span></span></label></div>
-        <div class="toggle-row"><div><div class="t-title">Keep the last 30 seconds</div><div class="t-sub">Ready to save as a clip. Uses more battery.</div></div><label class="switch"><input type="checkbox" id="vClips" aria-label="Keep the last 30 seconds"><span></span></label></div>
       </div>
 
       <!-- State screen (join / connecting / waiting / paused / ended) -->
@@ -379,6 +455,7 @@
           <button class="btn btn-ghost" id="retryBtn" hidden>Try again now</button>
           <div class="state-row">
             <button class="btn mic-btn" id="stateMicBtn" title="Tap to switch your mic, or hold to talk" hidden><svg viewBox="0 0 24 24"></svg><span>Mic off</span></button>
+            <button type="button" class="btn btn-ghost wide" id="stateShareBtn" hidden><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8.5 20.5h7M12 13.5v-6M9.3 10L12 7.3l2.7 2.7"/></svg>Share my screen</button>
             <button class="btn btn-ghost" id="stateChatBtn" hidden>
               <svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/></svg>Open chat
             </button>
@@ -407,11 +484,14 @@
 
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
-<script src="social.js?v=2"></script>
-<script src="link.js?v=2"></script>
-<script src="voice.js?v=2"></script>
-<script src="party.js?v=2"></script>
-<script src="clips.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script src="social.js?v=3"></script>
+<script src="link.js?v=3"></script>
+<script src="voice.js?v=3"></script>
+<script src="sound.js?v=3"></script>
+<script src="party.js?v=3"></script>
+<script src="snap.js?v=3"></script>
+<script src="zoom.js?v=3"></script>
+<script src="screens.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

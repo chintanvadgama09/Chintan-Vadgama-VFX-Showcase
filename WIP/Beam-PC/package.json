@@ -1,7 +1,7 @@
 {
   "name": "beam-pc",
   "productName": "Beam",
-  "version": "1.0.0",
+  "version": "1.3.0",
   "description": "Share your screen with friends, with reactions and chat only you can see",
   "main": "src/main.js",
   "private": true,
@@ -31,6 +31,7 @@
       "build/beam-input.exe",
       "package.json",
       "!src/ui/fonts/Inter-*.ttf",
+      "!web/clips.js",
       "!**/private/**"
     ],
     "asarUnpack": [

@@ -12,6 +12,10 @@
 'use strict';
 window.BeamLink = (function () {
   const FAST = { negotiated: true, id: 1, ordered: false, maxRetransmits: 0 };
+  const RES = {
+    '2160': [3840, 2160], '1440': [2560, 1440], '1080': [1920, 1080],
+    '720': [1280, 720], '540': [960, 540], '360': [640, 360]
+  };
 
   function rid() {
     const b = new Uint8Array(6);
@@ -122,7 +126,41 @@ window.BeamLink = (function () {
     };
   }
 
-  /* o: ice, tune(sdp, meta), send(msg), mic() → track or null,
+  // ---------- how the picture and sound are sent. q: { resolution, fps, videoBitrate, audioBitrate, degradation }
+  /** Safety net: if the capture comes in larger than the chosen resolution, let the encoder shrink it so the setting always holds */
+  function scale(track, resolution) {
+    const r = RES[resolution];
+    if (!r || !track || !track.getSettings) return 1;
+    const s = track.getSettings();
+    if (!s.width || !s.height) return 1;
+    // Long side against long side, so an upright phone or a tall window isn't shrunk to a stamp
+    const k = Math.max(1, Math.max(s.width, s.height) / r[0], Math.min(s.width, s.height) / r[1]);
+    return Math.round(k * 100) / 100;
+  }
+  const encoding = (q, by) => ({ maxBitrate: q.videoBitrate * 1000, maxFramerate: q.fps, scaleResolutionDownBy: by, priority: 'high', networkPriority: 'high' });
+  /** What the other side needs to know to tune its answer */
+  const meta = q => ({ codec: q.codec, stereo: q.stereo, sb: Math.round(Math.min(q.videoBitrate * 0.6, 6000)) });
+  /** Changes a running link, one change after the other */
+  function encode(link, q, by) {
+    link.q = (link.q || Promise.resolve()).then(() => apply(link, q, by)).catch(e => console.warn('[beam] encoding', e));
+  }
+  async function apply(link, q, by) {
+    if (link.pc.signalingState === 'closed') return;
+    const set = async (sender, edit) => {
+      for (const full of [true, false]) { // some browsers refuse the priority fields: try again without them
+        const p = sender.getParameters();
+        if (!p.encodings || !p.encodings.length) return;
+        edit(p, p.encodings[0]);
+        if (full) { p.encodings[0].priority = 'high'; p.encodings[0].networkPriority = 'high'; if (sender === link.senders.video) p.degradationPreference = q.degradation; }
+        try { await sender.setParameters(p); return; } catch (e) { if (!full) console.warn('[beam] setParameters', e.message); }
+      }
+    };
+    await set(link.senders.video, (p, enc) => { enc.maxBitrate = q.videoBitrate * 1000; enc.maxFramerate = q.fps; enc.scaleResolutionDownBy = by(); });
+    await set(link.senders.audio, (p, enc) => { enc.maxBitrate = q.audioBitrate * 1000; });
+    if (link.senders.voice) await set(link.senders.voice, (p, enc) => { enc.maxBitrate = 64000; });
+  }
+
+  /* o: ice (list, or a function that gives it), relayOnly(), tune(sdp, meta), send(msg), mic() → track or null,
         onTracks({video, audio, voice}), onState(), onFast(msg) */
   function Viewer(o) {
     let pc = null, sid = null, fast = null, cands = null, tm = null, mids = {}, chain = Promise.resolve();
@@ -136,7 +174,7 @@ window.BeamLink = (function () {
     function create(id) {
       reset();
       sid = id;
-      const p = new RTCPeerConnection(config(o.ice, false));
+      const p = new RTCPeerConnection(config(typeof o.ice === 'function' ? o.ice() : o.ice, !!(o.relayOnly && o.relayOnly())));
       pc = p;
       cands = Candidates(p);
       fast = openFast(p, m => { if (pc === p) o.onFast(m); });
@@ -192,5 +230,5 @@ window.BeamLink = (function () {
     };
   }
 
-  return { Host, Viewer };
+  return { Host, Viewer, RES, scale, encoding, meta, encode };
 })();

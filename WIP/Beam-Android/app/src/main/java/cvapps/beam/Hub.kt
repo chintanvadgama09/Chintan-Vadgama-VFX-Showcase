@@ -84,11 +84,13 @@ object Hub {
         }
     }
 
+    private val late = android.os.Handler(android.os.Looper.getMainLooper())
     /** One-app sharing: viewers see a still picture while that app is in the background */
     fun visible(on: Boolean) {
         if (hidden == !on) return
         hidden = !on
-        if (hidden) overlay?.note("You left the app you share. Viewers see a still picture.", 6000)
+        late.removeCallbacksAndMessages(null)
+        if (hidden) late.postDelayed({ if (hidden && live) overlay?.note("You left the app you share. Viewers see a still picture.", 6000) }, 1300) // not for a quick look
         overlay?.state()
     }
 
