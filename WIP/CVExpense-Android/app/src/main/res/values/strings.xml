@@ -8,4 +8,5 @@
     <string name="widget_name">This month</string>
     <string name="widget_about">What is left this month, and a button to add an entry</string>
     <string name="widget_left">Left this month</string>
+    <string name="ear_name">CV Expense: payment alerts</string>
 </resources>

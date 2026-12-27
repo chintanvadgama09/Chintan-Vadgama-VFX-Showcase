@@ -1,16 +1,21 @@
-// Lending — who owes you, whom you owe, due dates and settled people.
+// Friends — trips on top, lending below: who owes you, whom you owe, due dates and settled people.
 import { app } from "../ctx.js";
 import { esc, refs, odometer } from "../ui.js";
 import { icon } from "../icons.js";
 import { money, relDay } from "../data.js";
 import { lendTotals, loansOf, dueLabel, face, openLoan, openPerson, openSplit } from "../lend.js";
+import { standing, faces, scene, openTripEdit, openJoin } from "../trip.js";
 import { t } from "../i18n.js";
 
 export function mount(el) {
   let q = "", showDone = false;
   el.innerHTML = `
-    <header class="page-head lend-head reveal" style="--i:0">
-      <div><h1>${t("nav.lending")}</h1><p class="none" data-x="sub"></p></div>
+    <header class="page-head lend-head reveal" style="--i:0"><h1>${t("nav.friends")}</h1>
+      <div class="btn-row"><button type="button" class="btn" data-act="join">${icon("link")}${t("tr.join")}</button><button type="button" class="btn solid" data-act="trip">${icon("plus")}${t("tr.new")}</button></div>
+    </header>
+    <section class="trips reveal" style="--i:1" data-x="trips"></section>
+    <header class="page-head lend-head reveal" style="--i:2">
+      <div><h2>${t("nav.lending")}</h2><p class="none" data-x="sub"></p></div>
       <div class="btn-row"><button type="button" class="btn" data-act="split">${icon("split")}${t("ln.split")}</button><button type="button" class="btn solid" data-act="add">${icon("plus")}${t("ln.add")}</button></div>
     </header>
     <section class="sums lend-sums reveal" style="--i:1">
@@ -30,8 +35,17 @@ export function mount(el) {
       <b class="${b > 0 ? "ok" : b < 0 ? "bad" : "dim"}">${b === 0 ? icon("check") : money(Math.abs(b), c())}<small>${t(b === 0 ? "ln.settled" : b > 0 ? "ln.get" : "ln.owe")}</small></b></button></li>`;
   };
 
-  let first = true;
+  let first = true, sig = "";
+  function trips() {
+    const list = app.state.trips, s = JSON.stringify(list.map((T) => [T.id, T.name, T.look, T.my, T.done, T.shared, T.unclaimed, T.items.length, T.people.map((p) => p.name)]));
+    if (s === sig) return; // the pictures keep moving while something else changes
+    sig = s;
+    x.trips.innerHTML = !list.length ? `<article class="card trip0"><div class="trip-sc">${scene(0)}</div><div><h2>${t("tr.empty_t")}</h2><p>${t("tr.empty_b")}</p><button type="button" class="btn solid" data-act="trip">${icon("plus")}${t("tr.new")}</button></div></article>`
+      : list.map((T, i) => { const [say, cls] = standing(T); return `<a class="card trip ${T.done ? "off" : ""}" style="--i:${Math.min(i, 6)}" href="#/trip?id=${encodeURIComponent(T.id)}"><span class="trip-sc">${scene(T.look)}</span><span class="trip-m">${faces(T)}${T.shared ? icon("link") : ""}</span><b>${esc(T.name)}</b><small class="${cls}">${esc(say)}</small></a>`; }).join("")
+        + `<button type="button" class="card trip-new" data-act="trip"><span>${icon("plus")}</span>${t("tr.new")}</button>`;
+  }
   function render() {
+    trips();
     const L = lendTotals(app.state.people), s = q.trim().toLowerCase();
     const hit = (r) => !s || r.p.name.toLowerCase().includes(s) || r.p.phone.includes(s);
     odometer(o.get, money(L.get, c())); odometer(o.owe, money(L.owe, c()));
@@ -54,6 +68,8 @@ export function mount(el) {
     if (p) openPerson(p.dataset.p);
     if (act === "add") openLoan();
     if (act === "split") openSplit();
+    if (act === "trip") openTripEdit();
+    if (act === "join") openJoin();
     if (act === "done") { showDone = !showDone; render(); }
   });
   return { update: render };

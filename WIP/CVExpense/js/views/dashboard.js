@@ -4,6 +4,7 @@ import { $, $$, esc, refs, odometer, seg, delta } from "../ui.js";
 import { barChart, lineChart, dial, spark } from "../charts.js";
 import { icon } from "../icons.js";
 import { series, prevTotal, pace, insights, money, num, sym, catById, relDay, sortTx, change, methodName, monthOnly, monthStats, addMonths, fmtMonth } from "../data.js";
+import { standing, scene, live, tripOf } from "../trip.js";
 import { t } from "../i18n.js";
 
 const RANGES = [["7D", "7D"], ["30D", "30D"], ["6M", "6M"], ["12M", "12M"]];
@@ -34,6 +35,7 @@ export function mount(el) {
         <div class="btn-row"><button type="button" class="btn solid" data-action="add">${icon("plus")}${t("app.add_entry")}</button><button type="button" class="btn" data-x="sample">${t("l.sample")}</button></div>
       </article>
 
+      <div class="c12 trip-l reveal" style="--i:1" data-x="trip" hidden></div>
       ${kpi(1, t("d.k_spent"), "spent", foot("spent"))}
       ${kpi(2, t("d.k_in"), "in", foot("in"))}
       ${kpi(3, t("d.net"), "net", foot("net"))}
@@ -192,6 +194,11 @@ export function mount(el) {
 
     renderPace();
 
+    // the trip that is going on right now
+    const T = app.state.trips.find((k) => live(k) || k.unclaimed), ts = T ? [T.id, T.name, T.look, T.my, T.items.length, T.unclaimed].join() : "";
+    x.trip.hidden = !T;
+    if (T && x.trip.dataset.k !== ts) { const [say, cls] = standing(T); x.trip.dataset.k = ts; x.trip.innerHTML = `<a class="card" href="#/trip?id=${encodeURIComponent(T.id)}"><span class="trip-sc">${scene(T.look)}</span><span><b>${esc(T.name)}</b><small class="${cls}">${esc(say)}</small></span>${icon("arrow")}</a>`; }
+
     // recent
     const recent = [...txns].sort(sortTx).slice(0, 6);
     const rs = JSON.stringify(recent.map((k) => [k.id, k.amount, k.category, k.note, k.date, k.method])) + c;
@@ -199,7 +206,7 @@ export function mount(el) {
       recentSig = rs;
       x.recent.innerHTML = recent.length ? recent.map((k) => {
         const m = catById(S, k.category), inc = k.type === "income";
-        return `<button type="button" class="tr cells" data-id="${k.id}"><span class="cell-n"><span class="ci" style="--c:${m.color}">${icon(m.icon)}</span><span><b>${esc(k.note || m.name)}</b><small>${esc(relDay(k.date))} · ${esc(m.name)}</small></span></span><span>${esc(m.name)}</span><span>${esc(methodName(k.method))}</span><span>${esc(relDay(k.date))}</span><span class="amt ${inc ? "in" : ""}">${inc ? "+" : "−"}${money(k.amount, c)}</span></button>`;
+        return `<button type="button" class="tr cells" data-id="${k.id}"><span class="cell-n"><span class="ci" style="--c:${m.color}">${icon(m.icon)}</span><span><b>${esc(k.note || m.name)}</b><small>${k.trip ? icon("people") : ""}${esc(relDay(k.date))} · ${esc(m.name)}</small></span></span><span>${esc(m.name)}</span><span>${esc(k.trip ? tripOf(k.trip)?.name || "" : methodName(k.method))}</span><span>${esc(relDay(k.date))}</span><span class="amt ${inc ? "in" : ""}">${inc ? "+" : "−"}${money(k.amount, c)}</span></button>`;
       }).join("") : `<p class="none">${t("d.empty")}</p>`;
     }
 

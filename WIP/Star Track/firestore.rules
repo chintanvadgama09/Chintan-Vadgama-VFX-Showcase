@@ -1,6 +1,7 @@
 rules_version = '2';
-// Rules for the whole Firebase project: CVExpense first (unchanged), then Star Track.
+// Rules for the whole Firebase project: CVExpense first, then Star Track.
 // Firebase keeps one set of rules per project, so both apps have to be in this file.
+// The same file is in WIP/CVExpense and in WIP/Star Track. Change both together and always publish the whole file.
 service cloud.firestore {
   match /databases/{database}/documents {
     function isOwner(uid) {
@@ -23,6 +24,64 @@ service cloud.firestore {
     }
     match /users/{uid}/meta/{doc} {
       allow read, write: if isOwner(uid);
+    }
+
+    // ── CVExpense: trips shared with friends ──
+    // A trip is one document. Only the people in it can see or change it.
+    match /trips/{tid} {
+      function me() {
+        return request.auth.uid;
+      }
+      function validTrip() {
+        let d = request.resource.data;
+        return d.kind == 'trip'
+          && d.name is string && d.name.size() >= 1 && d.name.size() <= 60
+          && d.cur is string && d.cur.size() == 3
+          && d.code is string && d.code.size() <= 12
+          && d.people is map && d.people.size() <= 60
+          && d.items is map && d.items.size() <= 3000
+          && d.uids is list && d.uids.size() >= 1 && d.uids.size() <= 60 && d.owner in d.uids;
+      }
+      // You can take yourself out. Only whoever started the trip can take others out or change the invitation. Nobody can add somebody else.
+      function byMember() {
+        let was = resource.data;
+        let now = request.resource.data;
+        return me() in was.uids
+          && (now.uids == was.uids
+            || (me() != was.owner && now.uids == was.uids.removeAll([me()]))
+            || (me() == was.owner && was.uids.hasAll(now.uids)))
+          && (me() == was.owner || now.code == was.code);
+      }
+      // Joining: you add yourself, change nothing else, and show the code that belongs to this trip.
+      function byGuest() {
+        let was = resource.data;
+        let now = request.resource.data;
+        return !(me() in was.uids)
+          && now.diff(was).affectedKeys().hasOnly(['uids', 'via'])
+          && now.uids == was.uids.concat([me()])
+          && get(/databases/$(database)/documents/trip_codes/$(now.via)).data.trip == tid;
+      }
+      allow read: if request.auth != null && me() in resource.data.uids;
+      allow create: if request.auth != null && validTrip() && request.resource.data.owner == me() && request.resource.data.uids == [me()];
+      allow update: if request.auth != null && validTrip()
+        && request.resource.data.owner == resource.data.owner && request.resource.data.createdAt == resource.data.createdAt
+        && (byMember() || byGuest());
+      allow delete: if request.auth != null && me() == resource.data.owner;
+    }
+    // An invitation code leads to a trip. You can look one up if you know it, but nobody can list them.
+    match /trip_codes/{code} {
+      function tripOf(id) {
+        return /databases/$(database)/documents/trips/$(id);
+      }
+      allow get: if request.auth != null;
+      allow create: if request.auth != null
+        && code.matches('^[2-9A-HJKMNP-Z]{10}$')
+        && request.resource.data.keys().hasOnly(['trip', 'name', 'by'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 60
+        && request.resource.data.by is string && request.resource.data.by.size() <= 40
+        && getAfter(tripOf(request.resource.data.trip)).data.owner == request.auth.uid
+        && getAfter(tripOf(request.resource.data.trip)).data.code == code;
+      allow delete: if request.auth != null && get(tripOf(resource.data.trip)).data.owner == request.auth.uid;
     }
 
     // ── Star Track: the diary. Nobody but its owner, ever. ──

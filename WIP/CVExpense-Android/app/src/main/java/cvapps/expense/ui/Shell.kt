@@ -91,6 +91,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import cvapps.expense.Hub
 import cvapps.expense.data.Snap
+import cvapps.expense.data.Trip
 import cvapps.expense.data.t
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -114,13 +115,16 @@ fun Shell() {
     BackHandler(Nav.tab != Tab.Home) { if (Nav.tab == Tab.Ledger && Nav.ledger.day != null) Nav.ledger.day = null else Nav.go(Tab.Home) }
     LaunchedEffect(Hub.pendingShortcut) {
         val s = Hub.pendingShortcut ?: return@LaunchedEffect
-        when (s) {
-            "ledger" -> Nav.openMonth(Nav.ledger.month)
-            "lending" -> { Nav.stack.clear(); if (Nav.tab != Tab.Lending) Nav.go(Tab.Lending) }
+        when {
+            s.startsWith("join:") -> { delay(200); Nav.open(Page.Join(s.substring(5))) }
+            s.startsWith("pay:") -> Hub.snap?.let { sn -> val x = sn.own.firstOrNull { it.id == s.substring(4) }; delay(120); if (x != null) Nav.open(Page.Entry(x)) else Nav.openDay(sn.a.t) }
+            s == "ledger" -> Nav.openMonth(Nav.ledger.month)
+            s == "lending" -> { Nav.stack.clear(); if (Nav.tab != Tab.Lending) Nav.go(Tab.Lending) }
             else -> { delay(120); Nav.open(Page.Entry(null, s == "income", lend = s == "lend")) }
         }
         Hub.pendingShortcut = null // last: clearing it restarts this effect
     }
+    LaunchedEffect(Unit) { if (Hub.snap?.cloud == true) Trip.readCode(Hub.recall("join", ""))?.let { delay(600); Nav.open(Page.Join(it)) } } // an invitation that had to wait for signing in
     CompositionLocalProvider(LocalReveals provides reveals) {
         Box(Modifier.fillMaxSize().drawBehind { drawRect(p.bg) }) {
             val covered = Nav.stack.any { !it.leaving } // screen readers stay on the sheet that is open
@@ -150,6 +154,15 @@ private fun OverlayBody(page: Page) = when (page) {
     is Page.EditWho -> EditWhoSheet(page.id)
     is Page.Due -> DueSheet(page.id)
     Page.Split -> SplitSheet()
+    is Page.TripView -> TripPage(page.id)
+    is Page.Spend -> SpendSheet(page)
+    is Page.Settle -> SettleSheet(page)
+    is Page.EditTrip -> EditTripSheet(page)
+    is Page.Invite -> InviteSheet(page.id)
+    is Page.Join -> JoinSheet(page)
+    Page.AutoPay -> AutoPayPage()
+    Page.PastPays -> PastPaysSheet()
+    is Page.Recap -> RecapPage(page)
     Page.Search -> SearchSheet()
     Page.Settings -> SettingsPage()
     Page.Currency -> CurrencySheet()
@@ -460,7 +473,7 @@ fun BoxScope.ToastHost(above: Dp = BarH + 8.dp) {
     }
     val m = shown ?: return
     // clear of the tab bar, and of the buttons at the foot of a person's page
-    val lifted = Nav.stack.lastOrNull { !it.leaving }.let { it == null || it.page is Page.Who }
+    val lifted = Nav.stack.lastOrNull { !it.leaving }.let { it == null || it.page is Page.Who || it.page is Page.TripView }
     val lift by animateFloatAsState(if (lifted) 1f else 0f, snappy(), label = "lift")
     Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 14.dp)
         .graphicsLayer {

@@ -210,13 +210,23 @@ fun BottomGap(extra: Dp = 12.dp) {
 @Composable
 fun ChipRow(content: @Composable () -> Unit) = Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { content() }
 
+/** A row of chips that glides to the chosen one when it changes by itself. */
+@Composable
+fun OneRow(sel: Int, key: Any, content: @Composable () -> Unit) {
+    val st = rememberScrollState(); val xs = remember { ArrayList<Int>() }; val first = remember { booleanArrayOf(true) }
+    LaunchedEffect(key) { kotlinx.coroutines.yield(); val to = ((xs.getOrNull(sel) ?: 0) - 60).coerceAtLeast(0); if (first[0]) st.scrollTo(to) else st.animateScrollTo(to, spring(.9f, 300f)); first[0] = false }
+    Layout(content, Modifier.fillMaxWidth().horizontalScroll(st)) { ms, c ->
+        val g = 8.dp.roundToPx(); var x = 16.dp.roundToPx(); val ps = ms.map { it.measure(androidx.compose.ui.unit.Constraints()) }; xs.clear(); for (q in ps) { xs += x; x += q.width + g }
+        layout(maxOf(x - g + 16.dp.roundToPx(), c.minWidth), ps.maxOfOrNull { it.height } ?: 0) { ps.forEachIndexed { i, q -> q.place(xs[i], 0) } }
+    }
+}
 /** Two rows (one on short screens) that scroll sideways together; each chip goes to the shorter row. Starts with the chosen one in view. */
 @Composable
 private fun TwoRows(sel: Int, resetKey: Any, content: @Composable () -> Unit) {
     val st = rememberScrollState()
     val xs = remember { ArrayList<Int>() }
-    val one = shortScreen()
-    LaunchedEffect(resetKey) { kotlinx.coroutines.yield(); st.scrollTo(((xs.getOrNull(sel) ?: 0) - 60).coerceAtLeast(0)) }
+    val one = shortScreen(); val first = remember { booleanArrayOf(true) }
+    LaunchedEffect(resetKey) { kotlinx.coroutines.yield(); val to = ((xs.getOrNull(sel) ?: 0) - 60).coerceAtLeast(0); if (first[0]) st.scrollTo(to) else st.animateScrollTo(to, spring(.9f, 300f)); first[0] = false }
     Layout(content, Modifier.fillMaxWidth().horizontalScroll(st)) { ms, c ->
         val g = 8.dp.roundToPx(); val pad = 16.dp.roundToPx(); val w = intArrayOf(pad, pad)
         val ps = ms.map { it.measure(androidx.compose.ui.unit.Constraints()) }; val at = ArrayList<Pair<Int, Int>>(); xs.clear()
@@ -269,6 +279,9 @@ fun EntrySheet(pg: Page.Entry) {
     var method by remember { mutableStateOf(x?.method ?: Hub.recall("method", "upi")) }
     var note by remember { mutableStateOf(x?.note ?: "") }
     var monthly by remember { mutableStateOf(false) }
+    var chose by remember { mutableStateOf(x != null) } // once you pick a category yourself, nothing changes it
+    var trip by remember { mutableStateOf<String?>(null) }
+    val trips = remember(sn.live) { sn.live.filter { it.cur == cur }.take(3) }
     val draft = remember { LendDraft(null, null, !pg.got) }
     var typing by remember { mutableStateOf(false) }
     var pad by remember { mutableIntStateOf(0) }
@@ -277,13 +290,23 @@ fun EntrySheet(pg: Page.Entry) {
 
     fun save() {
         if (lend) { if (draft.save(ty, null, null)) { buzz.confirm(); close() } else buzz.reject(); return }
+        if (ty.expr.isEmpty()) Smart.split(note)?.let { (n, v) -> note = n; ty.expr = trimNum(v) } // "chai 20"
         val amount = ty.value
         if (amount <= 0) { ty.no(); buzz.reject(); return }
+        val to = trip?.let { id -> trips.firstOrNull { it.id == id } }
+        if (to != null && !income) {
+            val n = Txn(x?.id ?: "", false, amount, cat, str(day), method, note.trim(), x?.createdAt ?: System.currentTimeMillis(), x?.auto == true)
+            if (x != null) Hub.moveToTrip(n, to) else {
+                val c = Cost(Hub.newId(), false, amount, n.note, cat, n.date, to.me, "", evenSplit(amount, to.people.map { it.id }, cur), true, n.createdAt)
+                Hub.addCost(to, c, true)
+            }
+            buzz.confirm(); close(); return
+        }
         Hub.remember("cat:$income", cat); Hub.remember("method", method)
         val name = sn.s.cat(cat).name
         if (x != null) {
-            Hub.update(Txn(x.id, income, amount, cat, str(day), method, note.trim(), x.createdAt))
             Hub.toast = ToastMsg("${t("tx.updated")} · $name · ${money(amount, cur)}")
+            Hub.update(Txn(x.id, income, amount, cat, str(day), method, note.trim(), x.createdAt, x.auto)) // may answer with something better to say
         } else {
             val n = Txn(Hub.newId(), income, amount, cat, str(day), method, note.trim(), System.currentTimeMillis())
             Hub.addNew(n)
@@ -298,7 +321,7 @@ fun EntrySheet(pg: Page.Entry) {
     Column(Modifier.fillMaxWidth()) {
         SheetHead(if (x != null) t("tx.edit") else "") {
             val kinds = listOf(0 to t("tx.expense"), 1 to t("tx.income")) + if (x == null) listOf(2 to t("nav.lending")) else emptyList()
-            Seg(kinds, mode, if (x == null) Modifier.weight(1f, fill = false) else Modifier) { m -> mode = m; pad = 0; fm.clearFocus(); if (m < 2 && sn.s.cats(m == 1).none { c -> c.id == cat }) cat = usual(m == 1) }
+            Seg(kinds, mode, if (x == null) Modifier.weight(1f, fill = false) else Modifier) { m -> mode = m; if (m != 0) trip = null; pad = 0; fm.clearFocus(); if (m < 2 && sn.s.cats(m == 1).none { c -> c.id == cat }) cat = usual(m == 1) }
             Spacer(Modifier.width(2.dp))
         }
         AmountBox(ty, cur, lerp(p.text, p.ok, tint), !typing && pad == 0) { fm.clearFocus(); pad = 0 }
@@ -311,7 +334,7 @@ fun EntrySheet(pg: Page.Entry) {
                 else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     val inc = remember { arrayOf(income) }; if (mode < 2) inc[0] = income // sliding away: keep what was there
                     val cats = remember(inc[0], sn.s) { sn.s.cats(inc[0]) }
-                    Box(Modifier.rise(1)) { TwoRows(cats.indexOfFirst { it.id == cat }, inc[0]) { for (c in cats) key(c.id) { Chip(c.name, c.id == cat, c.icon, p.tint(c.color)) { cat = c.id; buzz.tick() } } } }
+                    Box(Modifier.rise(1)) { TwoRows(cats.indexOfFirst { it.id == cat }, if (chose) inc[0] else inc[0] to cat) { for (c in cats) key(c.id) { Chip(c.name, c.id == cat, c.icon, p.tint(c.color)) { cat = c.id; chose = true; buzz.tick() } } } }
                     Spacer(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(1.dp).drawBehind { drawRect(p.line) })
                     val td = today()
                     val short = shortScreen() // date and payment share one row there, so the note field still fits
@@ -324,14 +347,16 @@ fun EntrySheet(pg: Page.Entry) {
                     } }
                     if (!short) Box(Modifier.rise(3)) { ChipRow { for (m in METHODS) Chip(methodName(m), m == method) { method = m; buzz.tick() } } }
                     Column(Modifier.rise(4).padding(horizontal = 16.dp)) {
-                        Field(note, { note = it }, t("tx.note_ph"), Modifier.fillMaxWidth().semantics { contentDescription = t("tx.note") }, "edit", onFocus = { typing = it; if (it) pad = 0 })
+                        Field(note, { note = it; if (!chose && !income) Smart.cat(it, sn)?.let { g -> cat = g } }, t("tx.note_ph"), Modifier.fillMaxWidth().semantics { contentDescription = t("tx.note") }, "edit", onFocus = { typing = it; if (it) pad = 0 else if (ty.expr.isEmpty()) Smart.split(note)?.let { (n, v) -> note = n; ty.expr = trimNum(v) } })
                     }
+                    // on a trip: one tap shares it with everybody there
+                    if (trips.isNotEmpty() && !income) Box(Modifier.rise(4)) { ChipRow { for (r in trips) key(r.id) { Chip(t("tr.with", "n" to r.name), trip == r.id, "people", p.accent) { trip = if (trip == r.id) null else r.id; buzz.tick() } } } }
                     // what you wrote before comes back with its category and payment method
                     val old = remember(sn.txns, inc[0]) { sn.txns.asSequence().filter { it.note.isNotEmpty() && it.income == inc[0] }.distinctBy { it.note.lowercase() to it.category }.take(400).map { Hint(it.note, it.category, it.method, it.amount) }.toList() }
                     val q = note.trim().lowercase()
                     val hits = remember(q, old, cat) { old.filter { h -> if (q.isEmpty()) h.cat == cat else h.note.lowercase().let { q in it && q != it } }.take(8) }
                     AnimatedVisibility(typing && hits.isNotEmpty(), enter = expandVertically(spring(.9f, 500f)) + fadeIn(), exit = shrinkVertically(spring(1f, 600f)) + fadeOut(tween(90))) {
-                        ChipRow { for (h in hits) { val c = sn.s.cat(h.cat); Chip(h.note, false, c.icon, p.tint(c.color)) { note = h.note; cat = h.cat; if (h.method.isNotEmpty()) method = h.method; if (ty.expr.isEmpty()) ty.expr = trimNum(h.amount); buzz.tick(); fm.clearFocus() } } }
+                        ChipRow { for (h in hits) { val c = sn.s.cat(h.cat); Chip(h.note, false, c.icon, p.tint(c.color)) { note = h.note; cat = h.cat; chose = true; if (h.method.isNotEmpty()) method = h.method; if (ty.expr.isEmpty()) ty.expr = trimNum(h.amount); buzz.tick(); fm.clearFocus() } } }
                     }
                 }
             }
@@ -343,7 +368,7 @@ fun EntrySheet(pg: Page.Entry) {
         }
         Row(Modifier.rise(6).fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
             if (x != null) {
-                ArmedIcon { Hub.remove(x); Hub.toast = ToastMsg(t("tx.deleted"), t("c.undo")) { Hub.add(x) }; close() }
+                ArmedIcon { Hub.removeWithUndo(x); close() }
                 Box(Modifier.semantics { contentDescription = t("x.repeat") }.tap(deep = true) { Hub.repeatToday(x); buzz.confirm(); close() }.bg(p.card2, 14.dp).size(52.dp), Alignment.Center) { Icon("repeat", p.text, 19.dp) }
             }
             Btn(if (x != null) t("tx.save_ch") else t("tx.save"), look = Look.Solid, modifier = Modifier.weight(1f), h = 52.dp) { save() }
@@ -354,14 +379,14 @@ fun EntrySheet(pg: Page.Entry) {
 
 /** Delete as an icon; the first tap widens it into a question, the second does it. */
 @Composable
-fun ArmedIcon(onClick: () -> Unit) {
+fun ArmedIcon(ask: String = t("tx.confirm"), onClick: () -> Unit) {
     var armed by remember { mutableStateOf(false) }
     val buzz = rememberBuzz(); val p = pal
     LaunchedEffect(armed) { if (armed) { delay(3000); armed = false } }
     Row(Modifier.semantics { contentDescription = t("c.delete") }.tap(deep = true) { if (armed) { buzz.confirm(); onClick() } else { armed = true; buzz.armed() } }
         .drawBehind { rr(if (armed) p.danger else p.danger.copy(alpha = .14f), 14.dp.toPx()) }.height(52.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(52.dp), Alignment.Center) { Icon("trash", if (armed) Color.White else p.danger, 19.dp) }
-        AnimatedVisibility(armed, enter = androidx.compose.animation.expandHorizontally(spring(.8f, 500f)) + fadeIn(), exit = androidx.compose.animation.shrinkHorizontally(spring(1f, 600f)) + fadeOut()) { Tx(t("tx.confirm"), Ty.smM, Color.White, Modifier.padding(end = 16.dp), maxLines = 1) }
+        AnimatedVisibility(armed, enter = androidx.compose.animation.expandHorizontally(spring(.8f, 500f)) + fadeIn(), exit = androidx.compose.animation.shrinkHorizontally(spring(1f, 600f)) + fadeOut()) { Tx(ask, Ty.smM, Color.White, Modifier.padding(end = 16.dp), maxLines = 1) }
     }
 }
 

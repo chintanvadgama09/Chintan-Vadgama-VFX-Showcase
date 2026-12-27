@@ -108,6 +108,8 @@ export function money(v, cur, opts) {
   const s = num(v, cur, opts);
   return s[0] === "−" ? "−" + sym(cur) + s.slice(1) : sym(cur) + s;
 }
+/** Never rounded: for money that somebody actually has to hand over. */
+export const cash = (v, cur) => money(v, cur, { dec: Math.round(v * 100) % 100 ? 2 : 0 });
 export const pctStr = (r) => (r == null || !isFinite(r) ? "—" : `${r > 0 ? "+" : r < 0 ? "−" : ""}${Math.abs(r * 100).toFixed(1)}%`);
 export const change = (a, b) => (b ? (a - b) / b : a ? null : 0);
 

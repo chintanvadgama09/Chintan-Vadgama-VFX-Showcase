@@ -3,6 +3,7 @@ import { app } from "../ctx.js";
 import { esc, refs, odometer, seg, toast, haptic } from "../ui.js";
 import { icon } from "../icons.js";
 import { catById, catList, money, ym, today, addDays, addMonths, fmtMonth, longMonth, fmtDay, relDay, sortTx, methodName } from "../data.js";
+import { tripOf } from "../trip.js";
 import { t } from "../i18n.js";
 
 export function mount(el, params) {
@@ -61,8 +62,7 @@ export function mount(el, params) {
     if (!tx) return;
     row.classList.add("gone");
     haptic(15);
-    setTimeout(() => app.store.remove(tx.id), 280);
-    toast(t("l.deleted", { v: money(tx.amount, app.state.settings.currency) }), { action: t("c.undo"), onAction: () => app.store.add(tx) });
+    setTimeout(() => app.removeTxn(tx), 280);
   }
 
   // swipe-to-delete (touch / pen)
@@ -99,6 +99,7 @@ export function mount(el, params) {
     main.addEventListener("pointercancel", up, { once: true });
   });
 
+  const via = (k) => (k.trip ? tripOf(k.trip)?.name || "" : methodName(k.method));
   function render(animate) {
     const S = app.state.settings, c = S.currency;
     const all = app.state.txns;
@@ -143,8 +144,8 @@ export function mount(el, params) {
           const m = catById(S, k.category), isNew = !known.has(k.id), inc = k.type === "income";
           return `<li class="row${isNew ? " row-new" : ""}" data-id="${k.id}"><div class="row-in"><div class="row-del">${icon("trash")}<span>${esc(t("c.delete"))}</span></div>
             <div class="row-main cells" tabindex="0" role="button">
-              <span class="cell-n"><span class="ci" style="--c:${m.color}">${icon(m.icon)}</span><span><b>${esc(k.note || m.name)}</b><small>${[k.note && m.name, methodName(k.method)].filter(Boolean).map(esc).join(" · ")}</small></span></span>
-              <span>${esc(m.name)}</span><span>${esc(methodName(k.method))}</span>
+              <span class="cell-n"><span class="ci" style="--c:${m.color}">${icon(m.icon)}</span><span><b>${esc(k.note || m.name)}</b><small>${k.trip ? icon("people") : ""}${[k.note && m.name, via(k)].filter(Boolean).map(esc).join(" · ")}</small></span></span>
+              <span>${esc(m.name)}</span><span>${esc(via(k))}</span>
               <span class="amt ${inc ? "in" : ""}">${inc ? "+" : "−"}${money(k.amount, c)}</span>
               <button type="button" class="row-x icon-btn sm" aria-label="${esc(t("l.del_entry"))}">${icon("trash")}</button>
             </div></div></li>`;

@@ -14,7 +14,9 @@ import * as Analytics from "./views/analytics.js";
 import * as Lending from "./views/lending.js";
 import * as Budgets from "./views/budgets.js";
 import * as Settings from "./views/settings.js";
+import * as TripPage from "./views/trip.js";
 import { cleanPerson, mergePeople, openLoan } from "./lend.js";
+import { cleanTrip, shares, mergeTrips, sampleTrip, readCode, openJoin, openSpend, removeCost, tripOf } from "./trip.js";
 import { initAppearance, applyAccent } from "./appearance.js";
 
 initAppearance();
@@ -23,10 +25,11 @@ applyStatic();
 const ROUTES = {
   "": { v: Dashboard, i: "overview", get t() { return t("nav.overview"); } },
   ledger: { v: Ledger, i: "ledger", get t() { return t("nav.ledger"); } },
-  lending: { v: Lending, i: "lend", get t() { return t("nav.lending"); } },
+  lending: { v: Lending, i: "people", get t() { return t("nav.friends"); } },
   insights: { v: Analytics, i: "insights", get t() { return t("nav.insights"); } },
   budgets: { v: Budgets, i: "budgets", get t() { return t("nav.budgets"); } },
   settings: { v: Settings, i: "settings", get t() { return t("nav.settings"); } },
+  trip: { v: TripPage, i: "people", under: "lending", get t() { return t("nav.friends"); } },
 };
 const ORDER = ["", "ledger", "lending", "insights", "budgets", "settings"];
 const LS = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
@@ -46,6 +49,16 @@ function openPendingAdd() {
   history.replaceState(null, "", location.pathname + (location.hash || "#/"));
   setTimeout(() => app.openTxn(null, { type }), 250);
 }
+
+// An invitation: ./?trip=CODE. Remembered through the sign-in, whichever way that goes.
+app.pendingJoin = (c) => LS.set("cvx:join", c);
+(() => {
+  const c = readCode(new URLSearchParams(location.search).get("trip") || "");
+  if (!c) return;
+  app.pendingJoin(c);
+  history.replaceState(null, "", location.pathname + (location.hash || "#/"));
+})();
+const pendingCode = () => readCode(LS.get("cvx:join") || "");
 
 // ── theme ─────────────────────────────────────────────────────
 function applyTheme(t) {
@@ -106,9 +119,12 @@ function startSession(store, user) {
   app.state.user = user;
   app.state.mode = store.kind;
   unsub = store.subscribe((snap) => {
-    app.state.txns = snap.txns;
+    app.state.own = snap.txns;
+    app.state.trips = (snap.trips || []).map((r) => cleanTrip(r, r.shared ? user?.uid : null)).filter(Boolean).sort((a, b) => a.done - b.done || b.last - a.last);
     app.state.people = (snap.people || []).map(cleanPerson).filter(Boolean);
     app.state.settings = { ...DEFAULT_SETTINGS, ...snap.settings };
+    // your share of what a group spent counts like any other entry; what you paid for the others does not
+    app.state.txns = snap.txns.concat(...app.state.trips.map((T) => shares(T, app.state.settings.currency)));
     app.state.status = snap.status;
     if (snap.settings.accent) applyAccent(snap.settings.accent);
     const langChanged = snap.settings.lang && snap.settings.lang !== getLang();
@@ -116,7 +132,7 @@ function startSession(store, user) {
     app.A = compute(app.state.txns, app.state.settings);
     if (langChanged && shown) return app.relang();
     renderChrome();
-    if (!shown) { shown = true; showApp(); route(); openPendingAdd(); }
+    if (!shown) { shown = true; showApp(); route(); openPendingAdd(); if (pendingCode()) setTimeout(() => document.querySelector(".sheet-wrap") || openJoin(pendingCode()), 500); }
     else { current?.update?.(); dispatchEvent(new Event("cvx:people")); }
     if (store.kind === "cloud" && !offeredImport) offerImport();
   });
@@ -125,11 +141,11 @@ function startSession(store, user) {
 function offerImport() {
   offeredImport = true;
   const local = readLocal();
-  const n = local.txns.length + local.people.length;
+  const n = local.txns.length + local.people.length + local.trips.length;
   if (!n) return;
   toast(t("toast.found", { n }), {
     action: t("toast.move"), duration: 12000,
-    onAction: async () => { Settings.fillSettings(local.settings); await app.store.bulkAdd(local.txns); mergePeople(local.people, app.state.people); clearLocal(); toast(t("toast.moved", { n })); },
+    onAction: async () => { Settings.fillSettings(local.settings); await app.store.bulkAdd(local.txns); mergePeople(local.people, app.state.people); mergeTrips(local.trips); clearLocal(); toast(t("toast.moved", { n })); },
   });
 }
 
@@ -142,6 +158,11 @@ function showAuth() {
   a.hidden = false;
   doneBoot();
   $("#btn-google").disabled = !app.fb;
+  const code = pendingCode();
+  if (code) {
+    authNote(t("tr.auth"));
+    if (/Android/.test(navigator.userAgent) && !$("#btn-app")) $("#btn-local").insertAdjacentHTML("beforebegin", `<a id="btn-app" class="btn lg" href="cvexpense://join/${code}">${esc(t("tr.open_app"))}</a>`);
+  }
   const odo = $("#auth-odo"), vals = [1592.4, 12840, 642.75, 38210, 7.89, 24519];
   let i = 0;
   const tick = () => odometer(odo, new Intl.NumberFormat("en-US", { maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(vals[i++ % vals.length]));
@@ -200,7 +221,7 @@ function bindActions() {
     const a = e.target.closest("[data-action]");
     if (!a) return;
     const act = a.dataset.action;
-    if (act === "add") currentKey === "lending" && !a.dataset.type ? app.openLoan() : app.openTxn(null, { type: a.dataset.type || "expense" });
+    if (act === "add") !a.dataset.type && current?.add ? current.add() : currentKey === "lending" && !a.dataset.type ? app.openLoan() : app.openTxn(null, { type: a.dataset.type || "expense" });
     if (act === "palette") openPalette();
     if (act === "side") { LS.set("cvx:side", $("#app").classList.contains("slim") ? "open" : "slim"); applySide(); }
     if (act === "theme") { const r = a.getBoundingClientRect(); app.setTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light", [r.left + r.width / 2, r.top + r.height / 2]); }
@@ -224,7 +245,7 @@ function renderChrome() {
   const label = ["local", "synced", "pending", "offline", "error"].includes(s) ? t("sync." + s) : s;
   sy.dataset.s = s; sy.lastChild.textContent = label; sy.dataset.tip = t(s === "local" ? "sync.t_local" : "sync.t_cloud");
 
-  $("#page-meta").textContent = t("s.n_entries", { n: app.state.txns.length });
+  $("#page-meta").textContent = t("s.n_entries", { n: app.state.own.length });
   $("#tb-date").innerHTML = `${icon("calendar")}<span>${esc(longDay(A.t))}</span>`;
   $("#tb-date").href = "#/ledger?d=" + today();
 
@@ -269,15 +290,18 @@ function route(instant = false) {
     current.update();
     window.scrollTo(0, 0);
   };
-  $$("[data-route]").forEach((a) => { const on = a.dataset.route === key; a.classList.toggle("on", on); on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); });
-  moveIndicator(key);
+  const nav = ROUTES[key].under ?? key;
+  $$("[data-route]").forEach((a) => { const on = a.dataset.route === nav; a.classList.toggle("on", on); on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); });
+  moveIndicator(nav);
   $("#page-name").textContent = ROUTES[key].t;
   $("#page-ico").innerHTML = icon(ROUTES[key].i);
   document.title = `${ROUTES[key].t} — CV Expense`;
   if (currentKey === null || reduced() || instant) swap();
   else { view.classList.add("leaving"); setTimeout(swap, 140); }
 }
-function moveIndicator(key) {
+let indKey = null;
+function moveIndicator(key = indKey) {
+  indKey = key;
   const ind = $(".nav-ind"), a = $(`#side-nav [data-route="${key}"]`);
   if (!ind) return;
   if (!a) { ind.style.opacity = 0; return; }
@@ -285,13 +309,20 @@ function moveIndicator(key) {
   ind.style.transform = `translateY(${a.offsetTop}px)`;
 }
 window.addEventListener("hashchange", route);
+matchMedia("(max-width: 760px)").addEventListener("change", () => requestAnimationFrame(() => moveIndicator()));
 
 // ── actions exposed to views ──────────────────────────────────
-app.openTxn = (t, preset) => { if (!document.querySelector(".sheet-wrap")) openTxn(t, preset); };
+app.openTxn = (t, preset) => { if (!document.querySelector(".sheet-wrap")) t?.trip ? openSpend(t.trip, t.cost) : openTxn(t, preset); }; // a share opens the whole expense on its trip
+app.removeTxn = (x) => {
+  if (x.trip) { const T = tripOf(x.trip), c = T?.items.find((k) => k.id === x.cost); return c && removeCost(T, c); }
+  app.store.remove(x.id);
+  toast(t("l.deleted", { v: money(x.amount, app.state.settings.currency) }), { action: t("c.undo"), onAction: () => app.store.add(x) });
+};
 app.openLoan = (o) => { if (!document.querySelector(".sheet-wrap")) openLoan(o); };
 app.loadSample = async () => {
   const { txns, budget } = sampleData(app.state.settings.currency);
   await app.store.bulkAdd(txns);
+  if (!app.state.trips.length) app.store.putTrip(sampleTrip(app.state.settings.currency));
   if (!+app.state.settings.monthlyBudget) app.store.saveSettings({ monthlyBudget: budget });
   toast(t("toast.sample", { n: txns.length }));
 };

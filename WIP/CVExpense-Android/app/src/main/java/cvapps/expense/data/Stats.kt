@@ -226,3 +226,12 @@ fun sampleData(cur: String): Pair<List<Txn>, Double> {
     }
     return out to Math.round(60000 * rate).toDouble()
 }
+
+/** A finished-looking trip to play with. */
+fun sampleTrip(cur: String, id: String): Trip {
+    val t = today(); val now = System.currentTimeMillis(); val rate = currency(cur).rate
+    val who = listOf(t("ln.me"), "Asha", "Ravi", "Zoya").mapIndexed { i, n -> Mate("m$i", n, "", now + i) }; val all = who.map { it.id }; var n = 0
+    fun c(day: Int, by: Int, a: Double, cat: String, note: String, ids: List<String> = all): Cost { val v = Math.round(a * rate).toDouble().coerceAtLeast(1.0); return Cost("c${n++}", false, v, note, cat, str(day), "m$by", "", evenSplit(v, ids, cur), true, now - (t - day) * 86400000L + n) }
+    val items = listOf(c(t - 4, 0, 6400.0, "travel", "Hotel"), c(t - 4, 1, 1850.0, "food", "Beach dinner"), c(t - 3, 2, 1200.0, "transport", "Scooters", all.drop(1)), c(t - 3, 0, 960.0, "food", "Lunch"), c(t - 2, 3, 2400.0, "fun", "Boat ride"), c(t - 2, 1, 480.0, "food", "Ice cream"))
+    return Trip(id, "Goa", 0, cur, false, "", "", emptyList(), who, items, "m0", false, now)
+}

@@ -1,9 +1,23 @@
 package cvapps.expense.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +28,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -21,10 +39,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import cvapps.expense.Hub
 import cvapps.expense.data.*
+import cvapps.expense.pay.Pays
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalTime
@@ -33,14 +55,17 @@ import kotlin.math.abs
 @Composable
 fun HomeTab() {
     val sn = rememberSnap()
-    val stage = rememberStage(6)
+    val stage = rememberStage(8)
     TabPage(Tab.Home, t("nav.overview")) {
         Hello(sn)
-        if (sn.txns.isEmpty() && sn.lend.people.isEmpty() && sn.status != "pending") Seen("o.fresh", 1) { Fresh() }
+        val setup = Start(sn)
         Seen("o.left", 1) { Left(sn) }
-        if (stage > 2) Seen("o.now", 2) { Now(sn) }
-        if (stage > 3) Seen("o.lend", 3) { LendLine(sn) }
-        if (stage > 4) { Again(sn); Seen("o.recent", 5) { RecentCard(sn) } }
+        if (Pays.built && stage > 1) Caught(sn)
+        if (stage > 2) { RecapCard(sn); if (Pays.built && !setup) PayHint(sn) }
+        if (stage > 3) Seen("o.now", 2) { Now(sn) }
+        if (stage > 4) TripLine(sn)
+        if (stage > 5) Seen("o.lend", 3) { LendLine(sn) }
+        if (stage > 6) { Again(sn); Seen("o.recent", 5) { RecentCard(sn) } }
     }
 }
 
@@ -113,7 +138,7 @@ private fun LendLine(sn: Snap) {
 @Composable
 private fun Again(sn: Snap) {
     val p = pal; val buzz = rememberBuzz()
-    val list = remember(sn.txns, sn.a.t) { habits(sn.txns, sn.a.t) }
+    val list = remember(sn.own, sn.a.t) { habits(sn.own, sn.a.t) }
     if (list.isEmpty()) return
     Column(Modifier.reveal("o.again", 4)) {
         Tx(t("h.again"), Ty.sm, p.dim, Modifier.padding(start = 4.dp, bottom = 7.dp, top = 2.dp))
@@ -130,14 +155,74 @@ private fun Again(sn: Snap) {
     }
 }
 
+/** Three small steps for the first days. Goes away once they are done, or when you close it. Returns whether it is showing. */
 @Composable
-private fun Fresh() = Card {
-    val a = rememberAnchor()
-    Tx(t("d.fresh_t"), Ty.h3)
-    Tx(t("l.fresh"), Ty.body, pal.muted, Modifier.padding(top = 4.dp, bottom = 14.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Btn(t("app.add_entry"), "plus", Look.Solid, Modifier.anchor(a)) { Nav.open(Page.Entry(null), a.rect, 13.dp, Hub.accent) }
-        Btn(t("l.sample")) { Hub.loadSample() }
+private fun Start(sn: Snap): Boolean {
+    val p = pal; var hid by remember { mutableStateOf(Hub.recall("start", "") == "x") }
+    val steps = listOf(
+        Triple("st.entry", sn.own.isNotEmpty(), "plus" to { r: Rect? -> Nav.open(Page.Entry(null), r, 14.dp) }),
+        Triple("st.budget", sn.a.budget > 0, "budgets" to { r: Rect? -> Nav.open(budgetPage(sn), r, 14.dp) }),
+        if (Pays.built) Triple("st.auto", Pays.on, "bolt" to { r: Rect? -> Nav.open(Page.AutoPay, r, 14.dp) }) else Triple("st.trip", sn.trips.isNotEmpty() || sn.lend.people.isNotEmpty(), "people" to { r: Rect? -> Nav.open(Page.EditTrip(null), r, 14.dp) }))
+    val done = steps.count { it.second }; val show = !hid && sn.status != "pending" && sn.own.size < 40 && done < 3
+    // somebody who knows their way around never sees it; the last step still gets its tick before the card leaves
+    val was = remember { booleanArrayOf(false) }; if (show) was[0] = true
+    LaunchedEffect(done) { if (done == 3 && was[0]) Hub.remember("start", "x") }
+    AnimatedVisibility(show, enter = fadeIn(), exit = shrinkVertically(tween(420, 900)) + fadeOut(tween(260, 800))) {
+        Box(Modifier.reveal("o.start", 1)) { Column(Modifier.fillMaxWidth().card(p).padding(vertical = 6.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = dims.pad, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Tx(t("st.t"), Ty.h3, modifier = Modifier.weight(1f), maxLines = 1); Tx("$done/3", Ty.smM, p.dim); IconBtn("x", t("c.close"), size = 42.dp, iconSize = 17.dp) { hid = true; Hub.remember("start", "x") }
+            }
+            for ((k, ok, go) in steps) key(k) {
+                val a = rememberAnchor(); val q by animateFloatAsState(if (ok) 1f else 0f, tween(520, easing = EaseOut), label = "step")
+                Row(Modifier.anchor(a).tap(enabled = !ok) { go.second(a.rect) }.fillMaxWidth().padding(horizontal = dims.pad, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.size(34.dp).drawBehind { drawCircle(lerp(p.card2, p.ok, q)); val z = 17.dp.toPx(); val o = Offset((size.width - z) / 2, (size.height - z) / 2); icon(go.first, p.text, z, o, 1.9f, (1f - q * 2f).coerceIn(0f, 1f)); if (q > .1f) iconDrawn("check", p.bg, z, o, 2.8f, q) })
+                    Spacer(Modifier.width(13.dp)); Column(Modifier.weight(1f)) { Tx(t(k), Ty.bodyM, if (ok) p.dim else p.text, maxLines = 2); if (!ok) Tx(t("${k}_b"), Ty.xs, p.dim) }
+                    if (!ok) Icon("chevR", p.dim, 17.dp)
+                }
+            }
+            if (sn.own.isEmpty()) Box(Modifier.padding(horizontal = 4.dp)) { Link(t("st.sample")) { Hub.loadSample() } }
+        } }
+    }
+    return show
+}
+
+/** Offers the automatic part once, and speaks up when the phone has taken its permission away. */
+@Composable
+private fun PayHint(sn: Snap) {
+    val p = pal; val ctx = LocalContext.current; val back = Hub.resumes; var hid by remember { mutableStateOf(Hub.recall("payhint", "") == "x") }
+    val broken = remember(back, Pays.on) { Pays.on && !Pays.smsOk(ctx) && !Pays.noteOk(ctx) }
+    if (!broken && (Pays.on || hid || sn.own.size < 3)) return
+    val a = rememberAnchor(); val e = rememberEnter(ms = 1200, wait = 500)
+    Row(Modifier.reveal("o.pay", 1).anchor(a).tap { Nav.open(Page.AutoPay, a.rect, CardR) }.fillMaxWidth().card(p).padding(start = dims.pad, top = 12.dp, bottom = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.size(40.dp).drawBehind { rr((if (broken) p.danger else p.accent).copy(alpha = .16f), 13.dp.toPx()); val z = 20.dp.toPx(); iconDrawn("bolt", if (broken) p.danger else p.accent, z, Offset((size.width - z) / 2, (size.height - z) / 2), 2.1f, e.value) })
+        Column(Modifier.weight(1f).padding(horizontal = 13.dp)) { Tx(t(if (broken) "pay.broken" else "pay.hint"), Ty.bodyM); Tx(t(if (broken) "pay.broken_b" else "pay.hint_b"), Ty.xs, p.dim) }
+        if (broken) Icon("chevR", p.dim, 17.dp, Modifier.padding(end = 10.dp)) else IconBtn("x", t("c.close"), iconSize = 17.dp) { hid = true; Hub.remember("payhint", "x") }
+    }
+}
+
+/** Payments that came in by themselves and could be anything: one tap says what they were, and the next one follows. */
+@Composable
+private fun Caught(sn: Snap) {
+    val p = pal; val buzz = rememberBuzz(); val list = remember(sn.own, Pays.log) { Pays.open(sn) }; val keep = remember { arrayOfNulls<Txn>(1) }
+    list.firstOrNull()?.let { keep[0] = it }
+    AnimatedVisibility(list.isNotEmpty(), enter = expandVertically(spring(.8f, 320f)) + fadeIn(), exit = shrinkVertically(spring(1f, 380f)) + fadeOut(tween(160))) {
+        Column(Modifier.fillMaxWidth().card(p).padding(top = 14.dp, bottom = dims.pad)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = dims.pad), Arrangement.SpaceBetween) { Tx(t("pay.what"), Ty.body, p.muted); if (list.size > 1) Tx(t("pay.more", "n" to list.size - 1), Ty.sm, p.dim) }
+            AnimatedContent(list.firstOrNull() ?: keep[0]!!, contentKey = { it.id }, transitionSpec = { (slideInVertically(spring(.78f, 300f)) { it / 2 } + fadeIn(tween(240, 90)) + scaleIn(spring(.78f, 300f), .94f)) togetherWith (slideOutHorizontally(tween(260)) { it } + fadeOut(tween(200))) }, label = "caught") { x ->
+                Column {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = dims.pad, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.bg(p.accent.copy(alpha = .16f), 13.dp).size(44.dp), Alignment.Center) { Icon("bolt", p.accent, 21.dp, weight = 2f) }
+                        Column(Modifier.weight(1f).padding(horizontal = 13.dp)) { Tx(x.note, Ty.bodyM, maxLines = 1); Tx(relDay(x.day), Ty.xs, p.dim) }; Tx(money(x.amount, sn.cur), Ty.h3, maxLines = 1)
+                    }
+                    ChipRow {
+                        val used = remember(sn.own) { sn.own.asSequence().filter { !it.income && it.category != "other" }.take(200).groupingBy { it.category }.eachCount() }
+                        for (r in sn.live.filter { it.cur == sn.cur }.take(1)) key(r.id) { Chip(r.name, false, "people", p.accent) { buzz.confirm(); Hub.moveToTrip(x, r) } }
+                        for (c in sn.s.cats(false).filter { it.id != "other" }.sortedByDescending { used[it.id] ?: 0 }) key(c.id) { Chip(c.name, false, c.icon, p.tint(c.color)) { buzz.confirm(); Hub.update(x.copy(category = c.id)) } }
+                        Chip(sn.s.cat("other").name, false) { buzz.tick(); Pays.settled(x.id) }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -149,7 +234,10 @@ fun EntryRow(x: Txn, sn: Snap, sub: String, modifier: Modifier = Modifier) {
         CatIcon(c); Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Tx(x.note.ifEmpty { c.name }, Ty.bodyM, maxLines = 1)
-            Tx(sub, Ty.xs, pal.dim, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (x.auto || x.trip.isNotEmpty()) { Icon(if (x.auto) "bolt" else "people", pal.dim, 12.dp, weight = 2f); Spacer(Modifier.width(4.dp)) } // came by itself, or is a share of a trip
+                Tx(sub, Ty.xs, pal.dim, maxLines = 1)
+            }
         }
         Spacer(Modifier.width(10.dp))
         Tx((if (x.income) "+" else "−") + money(x.amount, sn.cur), Ty.bodyM, if (x.income) pal.ok else pal.text, maxLines = 1)
@@ -161,11 +249,17 @@ private fun RecentCard(sn: Snap) = Column(Modifier.fillMaxWidth().card(pal).padd
     Row(Modifier.fillMaxWidth().padding(horizontal = dims.pad), Arrangement.SpaceBetween) { Tx(t("d.recent_t"), Ty.body, pal.muted); Link(t("d.view_all")) { Nav.openMonth(sn.a.m) } }
     Spacer(Modifier.height(4.dp))
     if (sn.txns.isEmpty()) None(t("d.empty"), Modifier.padding(horizontal = dims.pad))
+    val known = remember { sn.txns.take(5).mapTo(HashSet()) { it.id } }
     for (x in sn.txns.take(5)) key(x.id) {
-        val a = rememberAnchor()
-        EntryRow(x, sn, subOf(x, sn), Modifier.anchor(a).tap { Nav.open(Page.Entry(x), a.rect, 14.dp, null) })
+        val a = rememberAnchor(); val fresh = remember { x.id !in known }; val glow = remember { Animatable(if (fresh) 1f else 0f) }; val open = remember { MutableTransitionState(!fresh) }
+        // something new makes room for itself and glows for a moment
+        LaunchedEffect(Unit) { if (fresh) { known += x.id; delay(260); open.targetState = true; delay(700); glow.animateTo(0f, tween(900)) } }
+        val c = pal.accent
+        AnimatedVisibility(open, enter = expandVertically(spring(.76f, 330f)) + fadeIn(tween(260, 60))) {
+            EntryRow(x, sn, subOf(x, sn), Modifier.anchor(a).tap { Nav.openEntry(x, sn, a.rect) }.drawBehind { if (glow.value > 0f) rr(c, 12.dp.toPx(), Offset(6.dp.toPx(), 0f), Size(size.width - 12.dp.toPx(), size.height), .16f * glow.value) })
+        }
     }
 }
 
 /** The line under an entry: the category, unless that is already the title because there is no note. */
-fun subOf(x: Txn, sn: Snap): String { val more = if (x.note.isNotEmpty()) sn.s.cat(x.category).name else methodName(x.method); return if (more.isEmpty()) relDay(x.day) else "${relDay(x.day)} · $more" }
+fun subOf(x: Txn, sn: Snap): String { val more = if (x.trip.isNotEmpty()) sn.trip(x.trip)?.name ?: "" else if (x.note.isNotEmpty()) sn.s.cat(x.category).name else methodName(x.method); return if (more.isEmpty()) relDay(x.day) else "${relDay(x.day)} · $more" }

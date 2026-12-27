@@ -4,6 +4,8 @@ import { $, $$, h, esc, openSheet, seg, toast, haptic, armed, isPhone } from "./
 import { icon } from "./icons.js";
 import { catList, catById, METHODS, methodName, money, today, addDays, fmtDay, relDay } from "./data.js";
 import { amtHtml, padHtml, amountPad } from "./pad.js";
+import { addCost, evenSplit, moveToTrip, live, tripOf } from "./trip.js";
+import { guessCat, splitNote } from "./guess.js";
 import { t } from "./i18n.js";
 
 const mem = { get: (k, d) => { try { return localStorage.getItem("cvx:" + k) || d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem("cvx:" + k, v); } catch {} } };
@@ -14,6 +16,8 @@ export function openTxn(existing = null, preset = {}) {
   let category = existing?.category || preset.category || null;
   let date = existing?.date || preset.date || today();
   let method = existing?.method || mem.get("method", "upi");
+  let chose = !!(existing || preset.category), trip = null; // once you pick a category yourself, nothing changes it
+  const trips = app.state.trips.filter((T) => live(T) && T.me && T.cur === cur).slice(0, 3);
 
   const el = h(`<form class="tx" autocomplete="off" novalidate>
     <header class="tx-head sheet-drag">
@@ -35,6 +39,7 @@ export function openTxn(existing = null, preset = {}) {
       <div class="chips" data-methods>${METHODS.map((id) => `<button type="button" class="chip" data-m="${id}">${methodName(id)}</button>`).join("")}</div>
       <p class="lab">${t("tx.note")}</p>
       <input class="field" data-note maxlength="80" placeholder="${esc(t("tx.note_ph"))}" value="${esc(existing?.note || "")}" enterkeyhint="done">
+      ${trips.length ? `<div class="chips tx-trips" data-trips>${trips.map((T) => `<button type="button" class="chip" data-t="${esc(T.id)}" aria-pressed="false">${icon("people")}${esc(t("tr.with", { n: T.name }))}</button>`).join("")}</div>` : ""}
     </div>
     ${padHtml()}
     <footer class="tx-foot">
@@ -65,13 +70,18 @@ export function openTxn(existing = null, preset = {}) {
   }
 
   // ── events
-  const typeSeg = seg(q('[data-x="type"]'), [["expense", t("tx.expense")], ["income", t("tx.income")]], type, (v) => { type = v; renderCats(true); pad.tint(v === "income"); });
+  const typeSeg = seg(q('[data-x="type"]'), [["expense", t("tx.expense")], ["income", t("tx.income")]], type, (v) => { type = v; renderCats(true); pad.tint(v === "income"); const r = q("[data-trips]"); if (r) r.hidden = v === "income"; });
   q('[data-x="type"]').classList.add("seg-type");
-  catsEl.addEventListener("click", (e) => { const b = e.target.closest("[data-c]"); if (!b) return; category = b.dataset.c; $$("[data-c]", catsEl).forEach((x) => { x.setAttribute("aria-pressed", x === b); x.setAttribute("aria-checked", x === b); }); haptic(); });
+  catsEl.addEventListener("click", (e) => { const b = e.target.closest("[data-c]"); if (!b) return; category = b.dataset.c; chose = true; $$("[data-c]", catsEl).forEach((x) => { x.setAttribute("aria-pressed", x === b); x.setAttribute("aria-checked", x === b); }); haptic(); });
   q("[data-dates]").addEventListener("click", (e) => { const b = e.target.closest("[data-d]"); if (b) { date = b.dataset.d; renderDate(); haptic(); } });
   q("[data-dpick]").addEventListener("click", () => { try { dinput.showPicker(); } catch {} });
   dinput.addEventListener("change", () => { if (dinput.value) { date = dinput.value; renderDate(); } });
   q("[data-methods]").addEventListener("click", (e) => { const b = e.target.closest("[data-m]"); if (b) { method = b.dataset.m; pressMark(q("[data-methods]"), "data-m", method); haptic(); } });
+  noteEl.addEventListener("input", () => {
+    const g = !chose && type === "expense" && guessCat(noteEl.value);
+    if (g && g !== category && catList(S, type).some((c) => c.id === g)) { category = g; renderCats(false); $('[aria-pressed="true"]', catsEl)?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" }); }
+  });
+  q("[data-trips]")?.addEventListener("click", (e) => { const b = e.target.closest("[data-t]"); if (b) { trip = trip === b.dataset.t ? null : b.dataset.t; pressMark(q("[data-trips]"), "data-t", trip || ""); haptic(); } });
   q("[data-close]").addEventListener("click", () => sheet.close());
   el.addEventListener("submit", (e) => { e.preventDefault(); save(); });
   el.addEventListener("keydown", (e) => {
@@ -80,8 +90,16 @@ export function openTxn(existing = null, preset = {}) {
   });
 
   function save() {
-    const amount = pad.value;
+    const two = !(pad.value > 0) && splitNote(noteEl.value); // "chai 20"
+    if (two) noteEl.value = two[0];
+    const amount = two ? two[1] : pad.value;
     if (!(amount > 0)) return pad.nudge();
+    const T = trip && type === "expense" && tripOf(trip);
+    if (T) { // everybody on the trip shares it equally; to change that, open it there
+      if (existing) moveToTrip({ ...existing, amount, category, date, note: noteEl.value.trim() }, T);
+      else addCost(T, { id: app.store.newId(), pay: false, amount, note: noteEl.value.trim(), category, date, by: T.me, to: "", split: evenSplit(amount, T.people.map((p) => p.id), cur), even: true, at: Date.now() });
+      haptic(18); return sheet.close();
+    }
     const fields = { type, amount, category, date, method, note: noteEl.value.trim() };
     const c = catById(S, category);
     mem.set("cat:" + type, category); mem.set("method", method);

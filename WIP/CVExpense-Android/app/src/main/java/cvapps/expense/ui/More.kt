@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import cvapps.expense.Hub
 import cvapps.expense.ToastMsg
 import cvapps.expense.data.*
+import cvapps.expense.pay.Pays
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -205,6 +206,7 @@ fun SettingsPage() {
                 }
             }
 
+            if (stage > 1) AutoPayRow()
             if (stage > 2) Card {
                 val ask = rememberNotifyAsk { ok -> if (ok) Hub.chooseBell(21) }
                 SetRow(t("bell.t"), t("bell.s")) { Toggle(Hub.bellHour >= 0, t("bell.t")) { if (it) ask() else Hub.chooseBell(-1) } }
@@ -227,7 +229,7 @@ fun SettingsPage() {
                 SetRow(t("s.backup"), t("s.backup_sub")) { Btn(t("s.backup_btn"), "download") { runCatching { json.launch("expense-backup-${str(today())}.json") } } }
                 SetRow(t("s.restore"), t("s.restore_sub")) { Btn(t("s.import"), "upload") { runCatching { open.launch(arrayOf("application/json", "text/*", "application/octet-stream")) } } }
                 SetRow(t("s.sample"), t("s.sample_sub")) { Btn(t("s.load")) { Hub.loadSample() } }
-                if (sn.txns.isNotEmpty()) { Spacer(Modifier.height(6.dp)); ArmedBtn("${t("s.wipe")} · ${t("s.n_entries", "n" to sn.txns.size)}", t("s.wipe_confirm"), modifier = Modifier.fillMaxWidth()) { Hub.wipe() } }
+                if (sn.own.isNotEmpty()) { Spacer(Modifier.height(6.dp)); ArmedBtn("${t("s.wipe")} · ${t("s.n_entries", "n" to sn.own.size)}", t("s.wipe_confirm"), modifier = Modifier.fillMaxWidth()) { Hub.wipe() } }
             }
             if (stage > 4) Seen("s.coffee") { Coffee() }
             Tx("Expense ${remember { runCatching { Hub.ctx.packageManager.getPackageInfo(Hub.ctx.packageName, 0).versionName }.getOrNull() ?: "" }}", Ty.mono, p.dim, Modifier.fillMaxWidth().padding(vertical = 10.dp), align = TextAlign.Center)
@@ -236,6 +238,16 @@ fun SettingsPage() {
     }
 }
 
+/** Payments that add themselves. The plain copy of the app only says where to find them. */
+@Composable
+private fun AutoPayRow() {
+    val p = pal; val a = rememberAnchor()
+    Row((if (Pays.built) Modifier.anchor(a).tap { Nav.open(Page.AutoPay, a.rect, CardR) } else Modifier).fillMaxWidth().card(p).padding(dims.pad), verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.size(42.dp).drawBehind { rr(if (Pays.on) p.accent else p.card2, 13.dp.toPx()); val z = 20.dp.toPx(); icon("bolt", if (Pays.on) p.accentInk else p.muted, z, Offset((size.width - z) / 2, (size.height - z) / 2), 2f) })
+        Column(Modifier.weight(1f).padding(horizontal = 13.dp)) { Tx(t("pay.main"), Ty.bodyM); Tx(t(if (!Pays.built) "pay.not_here" else if (Pays.on) "pay.row_on" else "pay.row_off"), Ty.xs, p.dim) }
+        if (Pays.built) Icon("chevR", p.dim, 17.dp)
+    }
+}
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Account(sn: Snap, onSignIn: () -> Unit) = Card {
@@ -409,7 +421,7 @@ fun SearchSheet() {
     val cmds = remember(Lang.idx, dark) {
         listOf(
             Cmd(t("pal.add_exp"), "up") { Nav.open(Page.Entry(null, false)) }, Cmd(t("pal.add_inc"), "down") { Nav.open(Page.Entry(null, true)) },
-            Cmd(t("ln.add"), "lend") { Nav.open(Page.Entry(null, lend = true)) }, Cmd(t("ln.split"), "split") { Nav.open(Page.Split) },
+            Cmd(t("ln.add"), "lend") { Nav.open(Page.Entry(null, lend = true)) }, Cmd(t("ln.split"), "split") { Nav.open(Page.Split) }, Cmd(t("tr.new"), "people") { Nav.open(Page.EditTrip(null)) },
         ) + Tab.entries.map { tab -> Cmd(tab.label, tab.icon) { if (Nav.tab != tab) Nav.go(tab) } } + listOf(
             Cmd(t("in.budget"), "budgets") { Nav.openPart(1) },
             Cmd(t("nav.settings"), "settings") { Nav.open(Page.Settings) },
@@ -431,7 +443,7 @@ fun SearchSheet() {
                     Tx(c.text, Ty.body, modifier = Modifier.weight(1f).padding(start = 12.dp), maxLines = 1); Icon("chevR", p.dim, 16.dp)
                 }
             }
-            items(hits, { it.id }) { x -> val a = rememberAnchor(); EntryRow(x, sn, subOf(x, sn), Modifier.animateItem().anchor(a).tap { Nav.open(Page.Entry(x), a.rect, 14.dp) }) }
+            items(hits, { it.id }) { x -> val a = rememberAnchor(); EntryRow(x, sn, subOf(x, sn), Modifier.animateItem().anchor(a).tap { Nav.openEntry(x, sn, a.rect) }) }
             if (shown.isEmpty() && hits.isEmpty() && who.isEmpty()) item { None(t("pal.none"), Modifier.padding(horizontal = 18.dp)) }
         }
         BottomGap(0.dp)

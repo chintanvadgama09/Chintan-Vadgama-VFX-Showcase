@@ -19,20 +19,30 @@ import androidx.core.content.edit
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
 import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.firestore.FirebaseFirestoreException
 import cvapps.expense.data.*
+import cvapps.expense.pay.Pay
+import cvapps.expense.pay.Pays
 import cvapps.expense.ui.Fonts
 import cvapps.expense.ui.Nav
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
         Hub.init(this)
+        Pays.init(this)
     }
 }
 
@@ -60,8 +70,12 @@ object Hub {
     var savedPulse by mutableIntStateOf(0); private set
     /** Goes up when someone is fully paid off; the screen answers with confetti. */
     var party by mutableIntStateOf(0); private set
-    /** A shortcut tapped before the ledger was ready ("expense", "income", "lend", "ledger", "lending"). */
+    /** A shortcut tapped before the ledger was ready ("expense", "income", "lend", "ledger", "lending", "pay:<entry>", "join:<code>"). */
     var pendingShortcut by mutableStateOf<String?>(null)
+    /** Waiting for an invitation to be made or accepted. */
+    var linking by mutableStateOf(false); private set
+    /** The app is on screen right now. */
+    var visible = false; private set
 
     // ── appearance (this phone), accent also synced to the account ──
     var theme by mutableStateOf("dark"); private set
@@ -99,33 +113,47 @@ object Hub {
         if (booted) return
         booted = true
         Fonts.load(ctx)
-        if (prefs.getString("mode", null) == "local") { begin(LocalStore(ctx), null); return }
-        scope.launch {
-            val u = withContext(Dispatchers.IO) { runCatching { Cloud.user(ctx) }.getOrNull() }
-            if (u != null) begin(CloudStore(ctx, Cloud.db(ctx), u.uid, ::cloudError), u) else phase = Phase.Auth
-        }
+        scope.launch { open() }
     }
+
+    private val opening = Mutex()
+    private suspend fun open() = opening.withLock {
+        if (store != null) return@withLock
+        if (prefs.getString("mode", null) == "local") { begin(LocalStore(ctx), null); return@withLock }
+        val u = withContext(Dispatchers.IO) { runCatching { Cloud.user(ctx) }.getOrNull() }
+        if (store == null) { if (u != null) begin(CloudStore(ctx, Cloud.db(ctx), u.uid, ::cloudError), u) else phase = Phase.Auth }
+    }
+    private val ready = MutableStateFlow<Snap?>(null)
+    /** The entries, also when a payment arrives while the app is closed. There is only ever one store, whoever asked first. */
+    suspend fun wake(): Snap? = withContext(Dispatchers.Main) {
+        if (store == null) open()
+        if (store == null) null else withTimeoutOrNull(8000) { ready.filterNotNull().first() }
+    }
+    suspend fun flush() { runCatching { store?.flush() } }
+    fun say(m: ToastMsg) { toast = m }
 
     private fun begin(s: Store, u: User?) {
         end()
         store = s; user = u
         s.start { raw -> build(s, raw) }
     }
-    private fun end() { store?.stop(); store = null; lastRaw = null; offeredImport = false; ranRules.clear() }
+    private fun end() { store?.stop(); store = null; ready.value = null; lastRaw = null; offeredImport = false; ranRules.clear() }
 
     /** Runs on the store's background thread: sort, total and rate everything before the UI sees it. */
     private fun build(s: Store, raw: Raw) {
         lastRaw = raw
         val st = Settings.from(raw.settings)
-        val sorted = raw.txns.sortedWith(BY_DATE)
-        val agg = compute(sorted, st)
-        val sn = Snap(sorted, st, raw.status, s.cloud, user, agg, Lend(raw.people, agg.t))
+        val own = raw.txns.sortedWith(BY_DATE)
+        val shares = raw.trips.flatMap { it.shares(st.currency) }
+        val all = if (shares.isEmpty()) own else (own + shares).sortedWith(BY_DATE)
+        val agg = compute(all, st)
+        val sn = Snap(all, st, raw.status, s.cloud, user, agg, Lend(raw.people, agg.t), own, raw.trips.sortedWith(compareBy<Trip> { it.done }.thenByDescending { maxOf(it.last, it.createdAt) }))
         scope.launch(Dispatchers.Main) {
             if (store !== s) return@launch
             st.lang?.let { if (it != Lang.code && LANGS.any { l -> l.first == it }) applyLang(it) }
             parseHex(st.accent)?.let { if (it != accent) applyAccent(LEGACY[st.accent!!.lowercase()] ?: it) }
-            snap = sn
-            if (phase != Phase.App) phase = Phase.App
+            snap = sn; ready.value = sn
+            if (phase != Phase.App) { phase = Phase.App; Pays.catchUp() }
             if (s.cloud && !offeredImport) offerImport()
             runRules(sn)
         }
@@ -152,7 +180,11 @@ object Hub {
     fun setRules(list: List<Rule>) = save("recurring" to list.map { it.toMap() })
 
     /** "Today" moved on while the app was in the background. */
+    /** Goes up each time the app comes to the front, for screens that show what the phone allows. */
+    var resumes by mutableIntStateOf(0); private set
+    fun seen() { resumes++ }
     fun resumed() {
+        resumes++
         val s = store ?: return
         val r = lastRaw ?: return
         if (snap?.a?.t != today()) scope.launch(Dispatchers.Default) { build(s, r) }
@@ -160,9 +192,9 @@ object Hub {
 
     // ── app lock ──────────────────────────────────────────────
     private var leftAt = 0L
-    fun left() { leftAt = SystemClock.elapsedRealtime() }
+    fun left() { visible = false; leftAt = SystemClock.elapsedRealtime() }
     /** Coming back within a minute (picking a contact, sharing a reminder) does not ask again. */
-    fun back() { if (lock && leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > 60_000) locked = true }
+    fun back() { visible = true; if (lock && leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > 60_000) locked = true }
     fun unlock() { locked = false }
     fun chooseLock(v: Boolean) { lock = v; prefs.edit { putBoolean("lock", v) }; snap?.let { Widget.sync(ctx, it, accent.toArgb(), v) } }
     fun chooseBell(h: Int) { bellHour = h; Bell.setHour(ctx, h) }
@@ -217,11 +249,11 @@ object Hub {
         scope.launch {
             val local = LocalStore(ctx)
             val raw = withContext(Dispatchers.IO) { local.read() } ?: return@launch
-            val n = raw.txns.size + raw.people.sumOf { it.loans.size }
+            val n = raw.txns.size + raw.people.sumOf { it.loans.size } + raw.trips.sumOf { it.items.size.coerceAtLeast(1) }
             if (n > 0) toast = ToastMsg(t("toast.found", "n" to n), t("toast.move"), ms = 12000) {
                 val s = store ?: return@ToastMsg
                 snap?.let { sn -> fillFrom(raw.settings, sn).let { if (it.isNotEmpty()) s.save(it) } }
-                s.put(raw.txns); raw.people.forEach(s::putPerson); local.erase(); toast = ToastMsg(t("toast.moved", "n" to n))
+                s.put(raw.txns); raw.people.forEach(s::putPerson); raw.trips.forEach(s::putTrip); local.erase(); toast = ToastMsg(t("toast.moved", "n" to n))
             }
         }
     }
@@ -229,26 +261,51 @@ object Hub {
     // ── entries ───────────────────────────────────────────────
     fun newId() = store?.newId() ?: System.nanoTime().toString(36)
     fun add(x: Txn) { store?.put(listOf(x)) }
+    fun addMany(list: List<Txn>, undone: () -> Unit) {
+        store?.put(list); savedPulse++
+        toast = ToastMsg(t("pay.added_n", "n" to list.size), t("c.undo"), ms = 9000) { store?.remove(list.map { it.id }); undone() }
+    }
     fun addNew(x: Txn) { add(x); savedPulse++ }
-    fun update(x: Txn) { store?.update(x) }
+    fun update(x: Txn) { store?.update(x); snap?.own?.firstOrNull { it.id == x.id }?.let { if (it.auto) learn(it, x) } }
+    /** A change the app makes by itself: nothing to learn from it. */
+    fun fix(x: Txn) { store?.update(x) }
     fun remove(x: Txn) { store?.remove(listOf(x.id)) }
     fun removeWithUndo(x: Txn) {
-        remove(x)
-        toast = ToastMsg(t("l.deleted", "v" to money(x.amount, snap?.cur ?: "INR")), t("c.undo")) { add(x) }
+        if (x.trip.isNotEmpty()) { val tr = snap?.trip(x.trip) ?: return; removeCost(tr, tr.item(x.cost) ?: return); return }
+        remove(x); if (x.auto) Pays.gone(x.id)
+        toast = ToastMsg(t("l.deleted", "v" to money(x.amount, snap?.cur ?: "INR")), t("c.undo")) { add(x); if (x.auto) Pays.undone(x.id) }
     }
+    /** You put an automatic entry somewhere else: the next payment to the same shop goes there by itself. */
+    private fun learn(old: Txn, new: Txn) {
+        val sn = snap ?: return; val pay = Pays.seenFor(old.id)?.pay
+        Pays.settled(old.id)
+        val key = pay?.key ?: Pay.key(old.note); val was = sn.s.payees[key]
+        if (key.length < 3 || old.category == new.category && old.note == new.note) return
+        // a shop that came without a name keeps the one you gave it; elsewhere a note may just be about this one time
+        val name = if (pay != null && pay.payee.isEmpty() && new.note != old.note) new.note else was?.name.orEmpty()
+        val cat = if (old.category != new.category) new.category else was?.cat.orEmpty()
+        if (cat.isEmpty() && name.isEmpty()) return
+        setPayee(key, Payee(cat, name))
+        if (cat.isNotEmpty() && was?.cat != cat) toast = ToastMsg(t("pay.learned", "n" to new.note.ifEmpty { old.note }, "c" to sn.s.cat(cat).name), ms = 5000)
+    }
+    fun setPayee(key: String, p: Payee) = save("payees" to ((snap?.s?.payees.orEmpty() + (key to p)).mapValues { it.value.toMap() }))
     fun repeatToday(x: Txn) {
+        if (x.trip.isNotEmpty()) {
+            val tr = snap?.trip(x.trip) ?: return; val c = tr.item(x.cost) ?: return
+            addCost(tr, Cost(newId(), false, c.amount, c.note, c.category, str(today()), c.by, "", c.split, c.even, System.currentTimeMillis()), true); return
+        }
         val n = x.copy(id = newId(), date = str(today()), createdAt = System.currentTimeMillis())
         addNew(n)
         toast = ToastMsg("${t("x.repeated")} · ${money(x.amount, snap?.cur ?: "INR")}", t("c.undo")) { remove(n) }
     }
     fun wipe() {
-        val n = snap?.txns.orEmpty()
+        val n = snap?.own.orEmpty()
         store?.remove(n.map { it.id }); toast = ToastMsg(t("s.deleted", "n" to n.size))
     }
     fun loadSample() {
         val sn = snap ?: return
         val (list, budget) = sampleData(sn.cur)
-        store?.put(list)
+        store?.put(list); store?.putTrip(sampleTrip(sn.cur, newId()))
         if (sn.s.monthlyBudget == 0.0) save("monthlyBudget" to budget)
         toast = ToastMsg(t("toast.sample", "n" to list.size))
     }
@@ -291,9 +348,82 @@ object Hub {
         store?.dropLoan(p.id, l.id)
         toast = ToastMsg(t("l.deleted", "v" to money(l.amount, snap?.cur ?: "INR")), t("c.undo")) { store?.putLoan(p.id, l) }
     }
+    fun cheer() { party++ }
     fun removePerson(p: Person) { store?.dropPerson(p.id); toast = ToastMsg(t("s.removed", "n" to p.name), t("c.undo"), ms = 8000) { store?.putPerson(p) } }
     fun editPerson(p: Person, name: String, phone: String) { store?.patchPerson(p.id, mapOf("name" to name.trim().take(60), "phone" to phone)) }
     fun setDue(p: Person, due: String) { store?.patchPerson(p.id, mapOf("due" to due)) }
+
+    // ── trips ─────────────────────────────────────────────────
+    private val myName get() = user?.name?.trim()?.substringBefore(' ')?.take(40)?.ifEmpty { null } ?: t("ln.me")
+    val uid get() = user?.uid
+
+    fun newTrip(name: String, look: Int, people: List<String>): Trip {
+        val now = System.currentTimeMillis()
+        val all = listOf(myName) + people
+        val mates = all.mapIndexed { i, n -> Mate(newId(), n.trim().take(40), "", now + i) }
+        val tr = Trip(newId(), name.trim().take(60), look, snap?.cur ?: "INR", false, "", "", emptyList(), mates, emptyList(), mates[0].id, false, now)
+        store?.putTrip(tr); savedPulse++
+        return tr
+    }
+    fun editTrip(tr: Trip, name: String, look: Int) { store?.patchTrip(tr, mapOf("name" to name.trim().take(60), "look" to look)) }
+    fun closeTrip(tr: Trip, done: Boolean) {
+        store?.patchTrip(tr, mapOf("done" to done)); if (done && tr.settled) party++
+        toast = ToastMsg(t(if (done) "tr.closed" else "tr.reopened", "n" to tr.name), t("c.undo")) { store?.patchTrip(tr, mapOf("done" to !done)) }
+    }
+    /** Your own trip can come back; one that others are in is really gone (or left), so that is asked twice beforehand. */
+    fun removeTrip(tr: Trip) {
+        store?.dropTrip(tr)
+        toast = if (tr.shared) ToastMsg(t(if (tr.owner == uid) "s.removed" else "tr.left", "n" to tr.name)) else ToastMsg(t("s.removed", "n" to tr.name), t("c.undo"), ms = 8000) { store?.putTrip(tr) }
+    }
+    fun addMate(tr: Trip, name: String) { store?.putMate(tr, Mate(newId(), name.trim().take(40), "", System.currentTimeMillis())) }
+    fun renameMate(tr: Trip, m: Mate, name: String) { store?.putMate(tr, Mate(m.id, name.trim().take(40), m.uid, m.at)) }
+    fun removeMate(tr: Trip, m: Mate) {
+        store?.dropMate(tr, m)
+        toast = if (tr.shared && m.uid.isNotEmpty()) ToastMsg(t("s.removed", "n" to m.name)) else ToastMsg(t("s.removed", "n" to m.name), t("c.undo")) { store?.putMate(tr, m) }
+    }
+    /** After joining: this is me. [m] null: I wasn't in the list yet. */
+    fun claim(tr: Trip, m: Mate?) { val u = uid ?: return; store?.putMate(tr, if (m == null) Mate(newId(), myName, u, System.currentTimeMillis()) else Mate(m.id, m.name, u, m.at)) }
+
+    fun addCost(tr: Trip, c: Cost, isNew: Boolean, quiet: Boolean = false) {
+        val old = tr.item(c.id); store?.putCost(tr, c); if (isNew) savedPulse++
+        val after = tr.copy(items = tr.items.filter { it.id != c.id } + c)
+        if (c.pay && after.settled && !tr.settled) party++
+        if (quiet) return
+        val v = cash(c.amount, tr.cur)
+        val what = if (!c.pay) "${tr.name} · $v" else if (c.by == tr.me) t("tr.paid_to", "v" to v, "n" to (tr.mate(c.to)?.name ?: "?")) else t("tr.paid_by", "v" to v, "n" to (tr.mate(c.by)?.name ?: "?"), "m" to (if (c.to == tr.me) t("tr.you_obj") else tr.mate(c.to)?.name ?: "?"))
+        toast = ToastMsg(what, t("c.undo")) { if (old != null) store?.putCost(tr, old) else store?.dropCost(tr, c.id) }
+    }
+    fun removeCost(tr: Trip, c: Cost) {
+        store?.dropCost(tr, c.id)
+        toast = ToastMsg(t("l.deleted", "v" to cash(c.amount, tr.cur)), t("c.undo")) { store?.putCost(tr, c) }
+    }
+    /** An entry of yours was for the whole group: from now on it is in the trip, paid by you, and only your share counts. */
+    fun moveToTrip(x: Txn, tr: Trip, quiet: Boolean = false) {
+        val s = store ?: return; if (tr.me.isEmpty()) return
+        val c = Cost(newId(), false, x.amount, x.note, x.category, x.date, tr.me, "", evenSplit(x.amount, tr.people.map { it.id }, tr.cur), true, x.createdAt)
+        s.putCost(tr, c); remove(x)
+        if (!quiet) toast = ToastMsg(t("tr.moved", "n" to tr.name, "v" to cash(c.split[tr.me] ?: 0.0, tr.cur)), t("c.undo"), ms = 6000) { s.dropCost(tr, c.id); add(x) }
+    }
+
+    private fun link(go: suspend (CloudStore) -> Unit) {
+        val s = store as? CloudStore ?: run { toast = ToastMsg(t("tr.need_acc"), error = true, ms = 6000); return }
+        if (linking) return
+        linking = true
+        scope.launch {
+            try { if (withTimeoutOrNull(20_000) { go(s); true } == null) toast = ToastMsg(t("auth.network"), error = true) }
+            catch (e: NoSuchElementException) { toast = ToastMsg(t("tr.no_code"), error = true, ms = 6000) }
+            catch (e: FirebaseFirestoreException) {
+                toast = ToastMsg(when (e.code) {
+                    FirebaseFirestoreException.Code.PERMISSION_DENIED -> t("tr.no_rules")
+                    FirebaseFirestoreException.Code.UNAVAILABLE -> t("auth.network")
+                    else -> t("err.sync", "e" to e.code.name)
+                }, error = true, ms = 8000)
+            } finally { linking = false }
+        }
+    }
+    /** From here on friends can join. Needs a connection, because the trip moves to a place everybody in it can reach. */
+    fun invite(tr: Trip, done: () -> Unit) = link { it.share(tr, tr.mate(tr.me)?.name?.takeIf { n -> !isMe(n) } ?: myName); done() }
+    fun join(code: String, done: (String) -> Unit) = link { val id = it.join(code); done(id) }
 
     // ── settings ──────────────────────────────────────────────
     fun save(vararg patch: Pair<String, Any?>) { store?.save(mapOf(*patch)) }
@@ -320,7 +450,7 @@ object Hub {
         listOf(it.date, if (it.income) "income" else "expense", q(sn.s.cat(it.category).name), trimNum(it.amount), methodName(it.method), q(it.note)).joinToString(",")
     }).joinToString("\n")
     fun json(sn: Snap): String = JSONObject(mapOf("app" to "cv-expense", "v" to 1, "exportedAt" to java.time.Instant.now().toString(),
-        "settings" to sn.s.raw, "txns" to sn.txns.map { it.toMap(true) }, "people" to sn.lend.people.map { it.toMap(true) })).toString(1)
+        "settings" to sn.s.raw, "txns" to sn.own.map { it.toMap(true) }, "people" to sn.lend.people.map { it.toMap(true) }, "trips" to sn.trips.map { it.toMap(true) })).toString(1)
 
     fun export(uri: Uri, asCsv: Boolean) {
         val sn = snap ?: return
@@ -340,21 +470,23 @@ object Hub {
             val cats = old.customCats.filter { c -> s.customCats.none { it.id == c.id } }; if (cats.isNotEmpty()) put("customCats", (s.customCats + cats).map { it.toMap() })
             val rules = old.rules.filter { r -> s.rules.none { it.id == r.id } }; if (rules.isNotEmpty()) put("recurring", (s.rules + rules).map { it.toMap() })
             val limits = old.catBudgets.filter { (k, v) -> v > 0 && (s.catBudgets[k] ?: 0.0) <= 0 }; if (limits.isNotEmpty()) put("catBudgets", s.catBudgets + limits)
+            val known = old.payees.filter { (k, _) -> k !in s.payees }; if (known.isNotEmpty()) put("payees", (s.payees + known).mapValues { it.value.toMap() })
             if (s.monthlyBudget <= 0 && old.monthlyBudget > 0) put("monthlyBudget", old.monthlyBudget)
             if (s.maxLimit <= 0 && old.maxLimit > 0) put("maxLimit", old.maxLimit)
             if (sn.txns.isEmpty() && sn.lend.people.isEmpty() && from["currency"] != null) put("currency", old.currency)
         }
     }
 
+    private data class Found(val txns: List<Txn>, val fill: Map<String, Any?>, val people: List<Person>, val trips: List<Trip>, val costs: List<Pair<Trip, Cost>>)
     fun import(uri: Uri) {
         val sn = snap ?: return
         scope.launch {
             val res = withContext(Dispatchers.IO) {
                 runCatching {
                     val o = JSONObject(ctx.contentResolver.openInputStream(uri)!!.use { String(it.readBytes()) }.removePrefix("\uFEFF")).toMap()
-                    val have = sn.txns.mapTo(HashSet()) { it.id }
+                    val have = sn.own.mapTo(HashSet()) { it.id }
                     val list = (o["txns"] as List<*>).mapNotNull { e -> @Suppress("UNCHECKED_CAST") Txn.from((e as? Map<String, Any?>) ?: return@mapNotNull null) }.filter { it.id !in have }
-                        .map { Txn(it.id, it.income, it.amount, it.category.take(63), it.date, it.method, it.note.take(80), if (it.createdAt > 0) it.createdAt else System.currentTimeMillis()) }
+                        .map { Txn(it.id, it.income, it.amount, it.category.take(63), it.date, it.method, it.note.take(80), if (it.createdAt > 0) it.createdAt else System.currentTimeMillis(), it.auto) }
                     @Suppress("UNCHECKED_CAST") val fill = fillFrom((o["settings"] as? Map<String, Any?>).orEmpty(), sn)
                     // people you still have keep their own details and only gain the entries they are missing
                     val people = (o["people"] as? List<*>).orEmpty().mapNotNull { e -> @Suppress("UNCHECKED_CAST") (e as? Map<String, Any?>)?.let { Person.from(it) } }.mapNotNull { p ->
@@ -362,15 +494,18 @@ object Hub {
                         val known = now.loans.mapTo(HashSet()) { it.id }; val miss = p.loans.filter { it.id !in known }
                         if (miss.isEmpty()) null else now.copy(loans = now.loans + miss)
                     }
-                    Triple(list, fill, people)
+                    // a trip that is still there only gains what it is missing; one that is gone comes back as your own
+                    val trips = (o["trips"] as? List<*>).orEmpty().mapNotNull { e -> @Suppress("UNCHECKED_CAST") (e as? Map<String, Any?>)?.let { Trip.from(it, it["id"] as? String, null) } }
+                    Found(list, fill, people, trips.filter { sn.trip(it.id) == null }.map { x -> x.copy(people = x.people.map { Mate(it.id, it.name, "", it.at) }) },
+                        trips.flatMap { x -> sn.trip(x.id)?.let { now -> x.items.filter { now.item(it.id) == null && now.mate(it.by) != null }.map { now to it } }.orEmpty() })
                 }.getOrNull()
             }
             if (res == null) { toast = ToastMsg(t("s.bad"), error = true); return@launch }
-            val (list, fill, people) = res
+            val (list, fill, people, trips, costs) = res
             if (fill.isNotEmpty()) store?.save(fill)
             if (list.isNotEmpty()) store?.put(list)
-            people.forEach { store?.putPerson(it) }
-            val n = list.size + people.sumOf { p -> p.loans.size - (sn.lend.find(p.id)?.loans?.size ?: 0) }
+            people.forEach { store?.putPerson(it) }; trips.forEach { store?.putTrip(it) }; costs.forEach { (tr, c) -> store?.putCost(tr, c) }
+            val n = list.size + costs.size + trips.sumOf { it.items.size.coerceAtLeast(1) } + people.sumOf { p -> p.loans.size - (sn.lend.find(p.id)?.loans?.size ?: 0) }
             toast = ToastMsg(if (n == 0) t("s.nothing") else t("s.imported", "n" to n))
         }
     }

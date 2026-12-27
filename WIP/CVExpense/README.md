@@ -20,9 +20,11 @@ js/appearance.js      accent colour, text size, spacing, light/dark
 js/txn-sheet.js       add/edit entry
 js/pad.js             the amount with its calculator keypad
 js/lend.js            lending: balances, add/settle/split sheets, person sheet
+js/trip.js            trips: sums, pictures, sheets (expense, settle up, invite, join)
+js/guess.js           shop names → category, "chai 20" (generated from the Android app)
 js/palette.js         Ctrl/⌘ K command palette
-js/views/*.js         Overview, Ledger, Lending, Analytics, Budgets, Settings
-firestore.rules       security rules (each user can only touch their own data)
+js/views/*.js         Overview, Ledger, Friends (lending.js), Trip, Analytics, Budgets, Settings
+firestore.rules       security rules for the whole Firebase project (CVExpense and Star Track)
 firebase.json         Firebase Hosting + rules config
 sw.js, manifest.webmanifest, icon.svg   offline + installable app
 ```
@@ -50,6 +52,8 @@ device**: entries are saved in the browser only.
 5. In Firestore, open the **Rules** tab, paste the contents of
    [`firestore.rules`](firestore.rules), then **Publish**.
 6. Reload the app and click **Continue with Google**.
+
+> `firestore.rules` is also used by Star Track, which shares this Firebase project. Always publish the whole file.
 
 `localhost` is authorised by default. When you deploy somewhere else, add that domain under
 **Authentication → Settings → Authorised domains**.
@@ -114,6 +118,10 @@ Every delete shows an **Undo** toast.
 
 **Lending** — who owes you and whom you owe, with due dates, settle up and split a bill. It never touches your spending, budget or rating. The Android app shows the same people.
 
+**Trips** — add people, note who paid, split equally or by amount, and see the fewest payments that settle everything. Only your own share counts as your spending. Invite friends with a link (`?trip=CODE`) or a code; that needs Google sign-in and the published rules.
+
+**Quick add** — type `chai 20` as the note and leave the amount empty: both the amount and the category fill in.
+
 **Spend rating (0–5)** — set a monthly budget (and optionally a max limit) on the Budgets page. The rating projects your month-end spend from your recent daily pace (one-off big days are smoothed out):
 up to 60% of budget = 5 · up to the budget slides to 3 · budget → max limit falls to 1 · past the max heads to 0.
 Already over budget caps it at 2.5; already past the max is a flat 0. A tighter max limit makes the score fall faster.
@@ -127,4 +135,10 @@ users/{uid}/meta/settings      { currency, monthlyBudget, maxLimit, lang, accent
                                  recurring: [...] }   // monthly repeats, added by the Android app
 users/{uid}/meta/person_{id}   { kind: "person", name, phone, due, createdAt,
                                  entries: { id: { dir: "gave"|"got", amount, date, note, createdAt } } }
+users/{uid}/meta/trip_{id}     { kind: "trip", … }   // a trip that is not shared yet, plus me: personId
+trips/{id}                     { kind: "trip", name, look, cur, done, createdAt, owner, code, uids: [...],
+                                 people: { id: { name, at, uid? } },
+                                 items: { id: { kind: "spend", amount, note, date, by, createdAt, category, mode, split: { personId: amount } }
+                                            | { kind: "pay", amount, note, date, by, to, createdAt } } }
+trip_codes/{code}              { trip, name, by }    // the invitation
 ```

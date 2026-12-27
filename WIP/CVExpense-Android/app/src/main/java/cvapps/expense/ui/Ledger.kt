@@ -181,7 +181,7 @@ private fun SwipeRow(x: Txn, sn: Snap, last: Boolean, modifier: Modifier) {
             if (w > 130.dp.toPx()) { val g = lab(if (del) delete else repeat, Ty.smM); drawText(g, ink, Offset(if (del) cx - 20.dp.toPx() - g.size.width else cx + 20.dp.toPx(), cy - g.size.height / 2f)) }
         }
     }) {
-        EntryRow(x, sn, listOf(if (x.note.isNotEmpty()) c.name else "", methodName(x.method)).filter { it.isNotEmpty() }.joinToString(" · "), Modifier.anchor(a)
+        EntryRow(x, sn, listOf(if (x.note.isNotEmpty()) c.name else "", if (x.trip.isNotEmpty()) sn.trip(x.trip)?.name ?: "" else methodName(x.method)).filter { it.isNotEmpty() }.joinToString(" · "), Modifier.anchor(a)
             .semantics { customActions = listOf(CustomAccessibilityAction(delete) { Hub.removeWithUndo(now); true }, CustomAccessibilityAction(repeat) { Hub.repeatToday(now); true }) }
             .pointerInput(x.id) {
                 val arm = 88.dp.toPx()
@@ -202,7 +202,7 @@ private fun SwipeRow(x: Txn, sn: Snap, last: Boolean, modifier: Modifier) {
             }
             .graphicsLayer { translationX = dx }
             .drawWithContent { if (dx != 0f) drawRect(p.card, Offset(1.dp.toPx(), 0f), Size(size.width - 2.dp.toPx(), size.height - if (last) 1.dp.toPx() else 0f)); drawContent() }
-            .tap { Nav.open(Page.Entry(x), a.rect, 14.dp, null) })
+            .tap { Nav.openEntry(x, sn, a.rect) })
     }
 }
 

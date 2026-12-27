@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import cvapps.expense.Hub
 import cvapps.expense.data.Agg
+import cvapps.expense.data.Cost
 import cvapps.expense.data.Lend
 import cvapps.expense.data.Loan
 import cvapps.expense.data.Settings
@@ -93,7 +94,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 enum class Tab(private val key: String, val icon: String) {
-    Home("overview", "home"), Ledger("ledger", "ledger"), Lending("lending", "lend"), Insights("insights", "insights");
+    Home("overview", "home"), Ledger("ledger", "ledger"), Lending("friends", "people"), Insights("insights", "insights");
     val label get() = t("nav.$key")
 }
 
@@ -117,6 +118,20 @@ sealed interface Page {
     class Due(val id: String) : Page
     data object Split : Page
     class Limit(val title: String, val sub: String, val value: Double, val hints: List<Pair<String, Double>>, val onSave: (Double) -> Unit) : Page
+    // trips
+    class TripView(val id: String) : Page
+    /** Something somebody paid for on a trip. */
+    class Spend(val trip: String, val cost: Cost? = null) : Page
+    class Settle(val trip: String, val from: String, val to: String, val amount: Double, val cost: Cost? = null) : Page
+    /** Null: a new one. */
+    class EditTrip(val id: String?) : Page
+    class Invite(val id: String) : Page
+    class Join(val code: String = "") : Page
+    // payments that add themselves
+    data object AutoPay : Page
+    data object PastPays : Page
+    /** Looking back on a month, or with [year] on the whole year [month] is in. */
+    class Recap(val month: Int, val year: Boolean = false) : Page
     data object Search : Page
     data object Settings : Page
     data object Currency : Page
@@ -127,7 +142,7 @@ sealed interface Page {
 /** Something open on top of the tabs. It grows out of [from] and goes back there when closed. */
 @Stable
 class Overlay(val page: Page, val from: Rect?, val fromR: Dp, val fill: Color?, val icon: String?) {
-    val full = page === Page.Settings || page is Page.Who
+    val full = page === Page.Settings || page is Page.Who || page is Page.TripView || page === Page.AutoPay || page is Page.Recap
     val p = Animatable(0f)
     var dy by mutableFloatStateOf(0f)
     var leaving by mutableStateOf(false)
@@ -152,6 +167,10 @@ object Nav {
     fun open(page: Page, from: Rect? = null, fromR: Dp = 18.dp, fill: Color? = null, icon: String? = null) {
         if (stack.lastOrNull()?.let { !it.leaving && it.page::class == page::class } == true) return
         stack += Overlay(page, from, fromR, fill, icon)
+    }
+    /** An entry opens as itself; your share of something on a trip opens the whole expense there. */
+    fun openEntry(x: Txn, sn: Snap, from: Rect?) {
+        if (x.trip.isEmpty()) open(Page.Entry(x), from, 14.dp) else sn.trip(x.trip)?.item(x.cost)?.let { open(Page.Spend(x.trip, it), from, 14.dp) }
     }
     fun openDay(d: Int) { ledger.clear(); ledger.month = monthOf(d); ledger.day = d; goLedger() }
     fun openMonth(m: Int, cat: String? = null, type: String = "all") { ledger.clear(); ledger.month = m; ledger.cat = cat; ledger.type = type; goLedger() }

@@ -4,6 +4,7 @@ import { $, $$, h, esc, openSheet } from "./ui.js";
 import { icon } from "./icons.js";
 import { catById, money, relDay, sortTx } from "./data.js";
 import { balance, openPerson, openSplit } from "./lend.js";
+import { openTripEdit, openJoin, standing } from "./trip.js";
 import { exportCSV, exportJSON } from "./views/settings.js";
 import { t, LANGS, getLang } from "./i18n.js";
 
@@ -15,9 +16,11 @@ export function openPalette() {
     { t: t("pal.add_inc"), k: "I", i: "plus", run: () => app.openTxn(null, { type: "income" }) },
     { t: t("ln.add"), k: "L", i: "lend", run: () => app.openLoan() },
     { t: t("ln.split"), i: "split", run: openSplit },
+    { t: t("tr.new"), i: "people", run: () => openTripEdit() },
+    { t: t("tr.join"), i: "link", run: () => openJoin() },
     { ...go("overview", "overview", ""), k: "1" },
     { ...go("ledger", "ledger", "ledger"), k: "2" },
-    { ...go("lending", "lend", "lending"), k: "3" },
+    { ...go("friends", "people", "lending"), k: "3" },
     { ...go("insights", "insights", "insights"), k: "4" },
     { ...go("budgets", "budgets", "budgets"), k: "5" },
     { ...go("settings", "settings", "settings"), k: "6" },
@@ -37,6 +40,7 @@ export function openPalette() {
     const q = input.value.trim().toLowerCase(), S = app.state.settings;
     items = cmds.filter((c) => !q || c.t.toLowerCase().includes(q));
     if (q.length >= 2) {
+      items = items.concat(app.state.trips.filter((T) => T.name.toLowerCase().includes(q)).slice(0, 4).map((T) => ({ t: T.name, sub: standing(T)[0], i: "people", run: () => app.go("trip?id=" + T.id) })));
       items = items.concat(app.state.people.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 4).map((p) => { const b = balance(p); return { t: p.name, sub: b === 0 ? t("ln.settled") : `${t(b > 0 ? "ln.get" : "ln.owe")} ${money(Math.abs(b), S.currency)}`, i: "lend", run: () => openPerson(p.id) }; }));
       const hits = app.state.txns.filter((x) => (x.note || "").toLowerCase().includes(q) || catById(S, x.category).name.toLowerCase().includes(q)).sort(sortTx).slice(0, 6);
       items = items.concat(hits.map((x) => ({ t: `${x.note || catById(S, x.category).name}`, sub: `${relDay(x.date)} · ${money(x.amount, S.currency)}`, i: catById(S, x.category).icon, run: () => app.openTxn(x) })));

@@ -73,6 +73,8 @@ fun num(v: Double, cur: String, compact: Boolean = false, dec: Int? = null): Str
     return if (v <= -0.005) "−$s" else s
 }
 
+/** Never rounded: for money that somebody actually has to hand over. */
+fun cash(v: Double, cur: String): String = money(v, cur, dec = if (Math.round(v * 100) % 100 == 0L) 0 else 2)
 fun money(v: Double, cur: String, compact: Boolean = false, dec: Int? = null): String {
     val s = num(v, cur, compact, dec)
     return if (s[0] == '−') "−" + sym(cur) + s.substring(1) else sym(cur) + s

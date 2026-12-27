@@ -84,10 +84,12 @@ fun LendingTab() {
     var q by remember { mutableStateOf("") }
     var folded by remember { mutableStateOf(true) }
     val stage = rememberStage(5)
-    TabPage(Tab.Lending, t("nav.lending")) {
-        Column(Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 8.dp).reveal("n.h")) {
-            Tx(t("nav.lending"), Ty.h1, maxLines = 1)
-            Tx(if (l.people.isEmpty()) t("ln.sub") else if (l.open.isEmpty()) t("ln.all_even") else t(if (l.open.size == 1) "ln.open1" else "ln.open", "n" to l.open.size), Ty.body, p.muted)
+    TabPage(Tab.Lending, t("nav.friends")) {
+        Tx(t("nav.friends"), Ty.h1, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 4.dp).reveal("n.h"), maxLines = 1)
+        Seen("n.trips", 1) { TripStrip(sn) }
+        Column(Modifier.padding(start = 4.dp, end = 4.dp, top = 14.dp).reveal("n.l", 2)) {
+            Tx(t("nav.lending"), Ty.h3, maxLines = 1)
+            Tx(if (l.people.isEmpty()) t("ln.sub") else if (l.open.isEmpty()) t("ln.all_even") else t(if (l.open.size == 1) "ln.open1" else "ln.open", "n" to l.open.size), Ty.sm, p.muted)
         }
         if (l.people.isEmpty()) { Seen("n.empty", 1) { LendEmpty() }; return@TabPage }
         Seen("n.sum", 1) { Totals(sn) }
@@ -267,7 +269,7 @@ fun WhoPage(id: String) {
     }
 }
 
-private fun Context.shareText(s: String) { runCatching { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, s), null)) } }
+fun Context.shareText(s: String) { runCatching { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, s), null)) } }
 /** The history in words the other person can read, written from your side ("I gave…"). */
 private fun statement(x: Person, c: String) = buildString {
     append(x.name).append('\n')
@@ -437,7 +439,7 @@ fun SplitSheet() {
         SheetTitle(t("ln.split"))
         AmountBox(ty, c, p.text, !typing) { fm.clearFocus() }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
-            WhoField(typed, miss, { typing = it; if (!it) { add(typed, ""); typed = "" } }, { v -> if (v.endsWith(",")) { add(v.dropLast(1), ""); typed = "" } else typed = v }) { n, ph -> add(n, ph); buzz.tick() }
+            WhoField(typed, miss, { typing = it; if (!it) { add(typed, ""); typed = "" } }, { v -> val q = v.split(','); q.dropLast(1).forEach { add(it, "") }; typed = if (q.size > 1) q.last().trimStart() else v }) { n, ph -> add(n, ph); buzz.tick() }
             FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
                 Chip(t("ln.me"), me) { me = !me; buzz.tick() }
                 for ((n, ph) in picked.toList()) key(n) { Chip(n, true) { picked.remove(n to ph); buzz.tick() } }

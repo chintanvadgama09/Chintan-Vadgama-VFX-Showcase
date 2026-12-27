@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import cvapps.expense.data.Trip
 import cvapps.expense.ui.AuthScreen
 import cvapps.expense.ui.ExpenseTheme
 import cvapps.expense.ui.LockScreen
@@ -78,6 +79,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun shortcut(i: Intent?) {
+        val u = i?.data
+        if (i?.action == Intent.ACTION_VIEW && u?.scheme == "cvexpense") { Hub.pendingShortcut = Trip.readCode(u.lastPathSegment.orEmpty())?.let { "join:$it" }; return }
+        if (i?.action == "cvapps.expense.PAY") { Hub.pendingShortcut = "pay:" + i.getStringExtra("txn").orEmpty(); return }
         Hub.pendingShortcut = when (i?.action) { "cvapps.expense.ADD_EXPENSE" -> "expense"; "cvapps.expense.ADD_INCOME" -> "income"; "cvapps.expense.ADD_LEND" -> "lend"
             "cvapps.expense.LEDGER" -> "ledger"; "cvapps.expense.LENDING" -> "lending"; else -> return }
     }

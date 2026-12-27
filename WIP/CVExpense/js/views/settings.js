@@ -7,6 +7,7 @@ import { isConfigured } from "../config.js";
 import { newLocalId } from "../store.js";
 import { ACCENTS, SIZES, DENSITIES, getAccent, applyAccent, getScale, applyScale, getDensity, applyDensity } from "../appearance.js";
 import { mergePeople } from "../lend.js";
+import { mergeTrips, rawTrip } from "../trip.js";
 import { t, LANGS, getLang } from "../i18n.js";
 
 export function exportCSV() {
@@ -16,7 +17,7 @@ export function exportCSV() {
   download(`expenses-${today()}.csv`, ["date,type,category,amount,method,note", ...rows].join("\n"), "text/csv");
 }
 export function exportJSON() {
-  download(`expense-backup-${today()}.json`, JSON.stringify({ app: "cv-expense", v: 1, exportedAt: new Date().toISOString(), settings: app.state.settings, txns: app.state.txns, people: app.state.people }, null, 1), "application/json");
+  download(`expense-backup-${today()}.json`, JSON.stringify({ app: "cv-expense", v: 1, exportedAt: new Date().toISOString(), settings: app.state.settings, txns: app.state.own, people: app.state.people, trips: app.state.trips.map((T) => rawTrip(T, true)) }, null, 1), "application/json");
 }
 
 /** Brings over budgets, limits, repeats and categories from a backup or another place. Only fills what is still empty here: nothing already set is replaced. */
@@ -29,7 +30,7 @@ export function fillSettings(from) {
   const limits = Object.entries(old.catBudgets || {}).filter(([k, v]) => +v > 0 && !(+(now.catBudgets || {})[k] > 0));
   if (limits.length) fill.catBudgets = { ...now.catBudgets, ...Object.fromEntries(limits.map(([k, v]) => [k, +v])) };
   for (const k of ["monthlyBudget", "maxLimit"]) if (!(+now[k] > 0) && +old[k] > 0) fill[k] = +old[k];
-  if (!app.state.txns.length && !app.state.people.length && CURRENCIES.some(([c]) => c === old.currency)) fill.currency = old.currency;
+  if (!app.state.own.length && !app.state.people.length && CURRENCIES.some(([c]) => c === old.currency)) fill.currency = old.currency;
   if (Object.keys(fill).length) app.store.saveSettings(fill);
 }
 
@@ -127,7 +128,7 @@ export function mount(el) {
     if (!b) return;
     const S = app.state.settings, c = (S.customCats || []).find((k) => k.id === b.dataset.rm);
     if (!c) return;
-    const used = app.state.txns.filter((k) => k.category === c.id).length;
+    const used = app.state.own.filter((k) => k.category === c.id).length;
     app.store.saveSettings({ customCats: (S.customCats || []).filter((k) => k.id !== c.id) });
     toast(t("s.removed", { n: c.name }) + (used ? t("s.uncat", { n: used }) : ""), { action: t("c.undo"), onAction: () => app.store.saveSettings({ customCats: [...(app.state.settings.customCats || []), c] }) });
   });
@@ -141,19 +142,19 @@ export function mount(el) {
     if (!f) return;
     try {
       const d = JSON.parse(await f.text());
-      const have = new Set(app.state.txns.map((k) => k.id));
+      const have = new Set(app.state.own.map((k) => k.id));
       const list = (d.txns || []).filter((k) => k && k.id && !have.has(k.id) && (k.type === "expense" || k.type === "income") && +k.amount > 0 && /^\d{4}-\d{2}-\d{2}$/.test(k.date))
         .map((k) => ({ id: String(k.id), type: k.type, amount: +k.amount, category: String(k.category || "other"), date: k.date, method: k.method || "", note: String(k.note || "").slice(0, 80), createdAt: +k.createdAt || Date.now() }));
       fillSettings(d.settings);
       if (list.length) await app.store.bulkAdd(list);
-      const n = list.length + mergePeople(d.people, app.state.people);
+      const n = list.length + mergePeople(d.people, app.state.people) + mergeTrips(d.trips);
       toast(n ? t("s.imported", { n }) : t("s.nothing"));
     } catch (err) {
       toast(t("s.bad"), { kind: "err" });
     }
   });
   armed(x.wipe, t("s.wipe_confirm"), async () => {
-    const n = app.state.txns.length;
+    const n = app.state.own.length;
     await app.store.clearAll();
     toast(t("s.deleted", { n }));
   });
@@ -170,7 +171,7 @@ export function mount(el) {
         <span class="avatar lg">${u && u.photoURL ? `<img src="${esc(u.photoURL)}" alt="" referrerpolicy="no-referrer">` : esc((name || "G")[0].toUpperCase())}</span>
         <span class="acc-name"><b>${esc(name)}</b><small>${cloud ? esc(u.email || "") : t("s.local_only")}</small></span>
       </div>
-      <p class="acc-meta">${t("s.n_entries", { n: app.state.txns.length })} · ${cloud ? t("s.synced_g") : isConfigured() ? t("s.sign_hint") : t("s.not_conf")}</p>
+      <p class="acc-meta">${t("s.n_entries", { n: app.state.own.length })} · ${cloud ? t("s.synced_g") : isConfigured() ? t("s.sign_hint") : t("s.not_conf")}</p>
       <div class="btn-row">
         ${cloud ? `<button type="button" class="btn" data-out>${icon("logout")}${t("s.sign_out")}</button>`
           : `${isConfigured() ? `<button type="button" class="btn solid" data-in>${icon("login")}${t("s.sign_in")}</button>` : ""}<button type="button" class="btn" data-out>${icon("logout")}${t("s.exit")}</button>`}

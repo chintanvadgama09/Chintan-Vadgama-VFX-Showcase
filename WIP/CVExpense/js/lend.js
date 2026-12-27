@@ -311,13 +311,13 @@ export function openPerson(id) {
 }
 
 /** The phone's share menu where there is one, otherwise the clipboard. */
-async function send(text) {
+export async function send(text) {
   if (navigator.share && isPhone()) { try { await navigator.share({ text }); } catch {} return; }
   try { await navigator.clipboard.writeText(text); toast(t("ln.copied")); } catch { toast(text, { duration: 9000 }); }
 }
 
 /** A short burst when someone is fully paid off. */
-function confetti() {
+export function confetti() {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const box = h(`<div class="party" aria-hidden="true"></div>`), cols = ["var(--accent)", "var(--ok)", "var(--text)", "var(--warn-f)"];
   document.body.append(box);

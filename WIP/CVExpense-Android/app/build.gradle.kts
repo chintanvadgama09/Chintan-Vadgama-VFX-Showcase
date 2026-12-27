@@ -22,8 +22,8 @@ android {
         applicationId = "cvapps.expense"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.1"
+        versionCode = 4
+        versionName = "1.2"
         androidResources.localeFilters += listOf("en", "hi", "gu")
     }
 
@@ -45,6 +45,13 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (keystoreProps.isNotEmpty()) signingConfig = signingConfigs.getByName("release")
         }
+    }
+    // Two copies of the same app. "full" can read payment messages; "plain" leaves that out, because Google Play Protect in
+    // India refuses to install an app from a file as soon as it asks for messages or notifications. Same id, same key: either updates the other.
+    flavorDimensions += "pay"
+    productFlavors {
+        create("full") { dimension = "pay" }
+        create("plain") { dimension = "pay" }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -82,4 +89,6 @@ dependencies {
     implementation("androidx.credentials:credentials:1.6.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.2.1")
+
+    testImplementation("junit:junit:4.13.2")
 }
