@@ -40,11 +40,13 @@
     const text = SOC.cleanText(m.text), n = h('div', 'omsg'), name = SOC.cleanName(m.name) || 'Guest';
     if (!text) return;
     n.style.setProperty('--c', SOC.nameColor(name));
-    const t = h('div'); t.append(h('b', '', name), h('span', '', text));
+    const t = h('div'), re = m.re && SOC.cleanText(m.re.t).slice(0, 90); t.append(h('b', '', name)); if (re) t.append(h('i', 're', '↩ ' + re)); t.append(h('span', '', text));
     n.append(h('i', '', first(name)), t);
     if (/^\p{Extended_Pictographic}[\p{Extended_Pictographic}\p{Emoji_Component}\u200d\ufe0f\s]{0,12}$/u.test(text)) n.classList.add('big');
     push(n, Math.min(11000, 4800 + text.length * 45));
+    if (m.id) setTimeout(() => { if (n.isConnected) app.act('seen', [m.id]); }, 1200); // long enough to read it: the tick turns green for whoever wrote it
   }
+  const notices = PARTY.Notices(document.body);
   function note(text, key, cls, ms) {
     const n = h('div', 'omsg note ' + (cls || '')), s = h('span', '', text);
     if (key) s.appendChild(h('kbd', '', key));
@@ -177,7 +179,7 @@
 
   // ---------------------------------------------------------------- idle: nothing to show, so ask to be hidden
   function busy() {
-    return open || !wheel.hidden || ink.busy || !hud.hidden || box2.children.length > 0 || fxLayer.querySelector('.rx, .rx-confetti, .rx-ring, .rx-spark, .rx-glow, .rx-combo.on') !== null;
+    return open || notices.box.children.length > 0 || !wheel.hidden || ink.busy || !hud.hidden || box2.children.length > 0 || fxLayer.querySelector('.rx, .rx-confetti, .rx-ring, .rx-spark, .rx-glow, .rx-combo.on') !== null;
   }
   function touch() {
     clearTimeout(quietT);
@@ -209,7 +211,9 @@
     levels,
     react(d) { if (d && d.def) fx.play(d.def, { name: cfg.rx.names ? d.name : '', self: false }); },
     chat(m) { if (m && !m.sys && m.from !== 'host' && cfg.chat.toasts) message(m); },
-    join: d => note(`👋 ${SOC.cleanName(d.name)} joined`),
+    mrx: d => { const def = SOC.Reactions.get(d.by && d.by.e), t = SOC.cleanText(d.text); note(`${SOC.cleanName(d.by.n) || 'Someone'} reacted ${def && def.e ? def.e + ' ' : ''}to “${t.length > 44 ? t.slice(0, 42) + '…' : t}”`); },
+    join: d => (d.big === false ? note(`👋 ${SOC.cleanName(d.name)} joined`) : notices.join(d.name, d.n > 1 ? `${d.n} watching` : d.device)),
+    knock: d => notices.show({ kind: 'ask', name: SOC.cleanName(d.name) || 'Someone', title: `${SOC.cleanName(d.name) || 'Someone'} wants to join`, sub: 'Open Beam to let them in', ms: 9000 }),
     leave: d => note(`${SOC.cleanName(d.name)} left`),
     ask: d => note(`✋ ${SOC.cleanName(d.name)} asked to pause`, null, 'ask'),
     count(n) {
@@ -218,7 +222,14 @@
       const el = note(`Starting in ${k}…`, null, '', 1000 * n + 900);
       counting = setInterval(() => { k--; el.textContent = k > 0 ? `Starting in ${k}…` : 'Go!'; if (k <= 0) clearInterval(counting); }, 1000);
     },
-    poll(p) { if (p && p.open && p.id !== on.pollId) { on.pollId = p.id; note(`📊 ${String(p.q || 'New poll').slice(0, 80)}`, pretty(cfg.chatKey || '') || null); } },
+    poll(p) {
+      if (p && !p.open && p.id === on.pollId) { // the answer, for whoever is in a game
+        on.pollId = null;
+        const top = Math.max(...p.c), win = p.o.filter((_, i) => p.c[i] === top).map(s => String(s).slice(0, 40));
+        note(top ? `📊 ${win.join(' and ')}${win.length > 1 ? ': a tie' : ''} · ${top} of ${p.n}` : '📊 Nobody voted', null, '', 6000);
+      }
+      if (p && p.open && p.id !== on.pollId) { on.pollId = p.id; note(`📊 ${String(p.q || 'New poll').slice(0, 80)}`, pretty(cfg.chatKey || '') || null); }
+    },
     ready(r) { if (r && r.id !== on.readyId && r.open !== false) { on.readyId = r.id; note('✅ Ready check started'); } },
     box(b) { box = b; },
     ink(d) { const c = PARTY.cleanInk(d); if (c) { c.from = String(d.from || '').slice(0, 20); ink.remote(c, SOC.cleanName(d.n)); } },

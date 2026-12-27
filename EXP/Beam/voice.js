@@ -724,6 +724,7 @@ window.BeamVoice = (function () {
       r.value = s.get();
       r.addEventListener('input', () => { show(); s.set(Number(r.value)); });
       show();
+      if (s.bind) s.bind(v => { if (!r.matches(':active')) { r.value = v; show(); } });
       q('.vp-body').prepend(f);
     });
 

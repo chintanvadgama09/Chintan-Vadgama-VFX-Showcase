@@ -156,7 +156,13 @@
     return c;
   }
   // Reactions, chat and voices while you're looking at another app
-  const GO = ['state', 'people', 'chat', 'react', 'levels', 'ink', 'join', 'leave', 'ask'];
+  // One of each kind, with how many and whether one is yours: that's all the bubble needs to draw them
+  const groups = rx => {
+    const m = new Map();
+    (rx || []).forEach(r => { const d = SOC.Reactions.get(r.e); if (!d) return; if (!m.has(r.e)) m.set(r.e, Object.assign(small(d), { n: 0, own: false })); const g = m.get(r.e); g.n++; if (r.f === 'host') g.own = true; });
+    return [...m.values()];
+  };
+  const GO = ['state', 'people', 'chat', 'mrx', 'mseen', 'react', 'levels', 'ink', 'join', 'leave', 'ask', 'knock', 'closing', 'poll'];
   let quietLevels = true, needed = null, sharing = false;
   function tell(name, d) {
     if (name === 'awake') { cast('awake', { on: !!d }); return; }
@@ -169,6 +175,7 @@
     }
     if (!GO.includes(name)) return;
     if (name === 'levels') { const none = !Object.keys(d || {}).length; if (none && quietLevels) return; quietLevels = none; }
+    if (name === 'mrx') { const e = SOC.Reactions.get(d.by.e); cast('ev', { name, data: { id: d.id, rx: groups(d.rx), mine: !!d.mine, n: d.by.n, e: (e && e.e) || '', text: d.text } }); return; }
     cast('ev', { name, data: name === 'react' ? { name: d.name, self: !!d.self, def: small(d.def) } : d });
   }
 
@@ -210,7 +217,10 @@
   window.BeamNative = {
     kind: 'android', device: info.model, link: 'https://chintanart.in/EXP/Beam/',
     PC: NativePC, capture, pick, save, on: tell,
+    buzz: p => cast('vibrate', { p }), quit: () => cast('quit'),
     speaker: () => call('output').then(ok => { if (!ok && api) api.toast('Use the volume buttons to choose where sound comes out', '', 4000); }).catch(() => {}),
+    /** This phone's screen, only while Beam shows someone's picture. null: back to what the phone does */
+    light: Object.assign(v => cast('light', { v: v == null ? -1 : v }), { get: () => call('lightNow') }),
     fullscreen: (v, w, ht) => cast('fs', { on: !!v, w: w || 16, h: ht || 9 }),
     host(a) {
       api = a;
@@ -253,6 +263,6 @@
     const [name, ...a] = l;
     if (name === 'bubble') { dropped = !a[0]; config(); paint(); return; }
     if (name === 'leave') { home(); return; }
-    if (api && ['react', 'say', 'typing', 'mic', 'stop', 'pause'].includes(name)) api[name](...a);
+    if (api && ['react', 'say', 'mrx', 'seen', 'typing', 'mic', 'stop', 'pause'].includes(name)) api[name](...a);
   };
 })();

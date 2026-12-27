@@ -16,7 +16,7 @@
   // ?lab → solo test player (hidden test mode, nothing is sent anywhere)
   const LAB = params.has('lab');
   const MODE = room || LAB ? 'viewer' : 'host';
-  const SOC = window.BeamSocial, LINK = window.BeamLink, VOICE = window.BeamVoice, PARTY = window.BeamParty, SNAP = window.BeamSnap, SOUND = window.BeamSound, ZOOM = window.BeamZoom, SCREENS = window.BeamScreens;
+  const SOC = window.BeamSocial, LINK = window.BeamLink, VOICE = window.BeamVoice, PARTY = window.BeamParty, SNAP = window.BeamSnap, SOUND = window.BeamSound, ZOOM = window.BeamZoom, SCREENS = window.BeamScreens, TIMER = window.BeamTimer, MSGS = window.BeamMsgs, LEVELS = window.BeamLevels;
   const HOST = 'host'; // whose screen: this, or a guest's id
   const VERSION = 2; // both sides must speak the same link protocol
   // Set by the Beam apps for Windows and Android before this file loads. Null on the website.
@@ -40,7 +40,7 @@
   const PROFILE_KEYS = ['resolution', 'fps', 'videoBitrate', 'codec', 'degradation', 'audioBitrate'];
 
   const DEFAULTS = Object.assign({
-    profile: 'high', contentHint: 'motion', audio: true, stereo: true, duck: true, countIn: true, ambient: true, guests: true,
+    profile: 'high', contentHint: 'motion', audio: true, stereo: true, duck: true, countIn: true, ambient: true, guests: true, lock: false,
     hostName: '', turnApi: '', turnUrl: '', turnUser: '', turnPass: '', forceRelay: false, signal: ''
   }, pick(PROFILES[1], PROFILE_KEYS));
 
@@ -540,6 +540,7 @@
           break;
         case 'duck': updateGains(); break;
         case 'ambient': ambient.set(v); break;
+        case 'lock': if (!v) [...knocks.keys()].forEach(admit); break;
         case 'guests': broadcast(hello()); if (!v) allGuests().forEach(g => { send(g, { type: 'share', on: false }); endShare(g); }); break;
         case 'hostName': renderLink(); broadcast(hello()); sendPeople(); break;
       }
@@ -725,7 +726,7 @@
     function broadcast(msg, except) { st.viewers.forEach(v => { if (v !== except) send(v, msg); }); }
     function hostName() { return S.hostName || 'Host'; }
     const media = v => v.screen || v.link; // the link that carries the picture
-    function hello() { return { type: 'hello', v: VERSION, name: S.hostName || '', live: !!st.video, paused: st.paused, ms: 1, guests: S.guests }; }
+    function hello() { return { type: 'hello', v: VERSION, name: S.hostName || '', live: !!st.video, paused: st.paused, ms: 1, mx: 1, guests: S.guests }; }
 
     // A viewer reached us through signaling but the P2P link never opened:
     // almost always NAT / CGNAT / firewall, fixable only with a TURN relay.
@@ -740,7 +741,7 @@
       flashTitle('⚠️');
     }
 
-    const tries = new Map();
+    const tries = new Map(), notices = PARTY.Notices(document.body);
     function onConn(conn) {
       // Only someone's latest attempt counts: an abandoned one never opens, even when they got in a moment later
       const from = (conn.metadata && conn.metadata.cid) || conn.peer;
@@ -753,52 +754,94 @@
       conn.on('close', () => clearTimeout(stall));
       conn.on('open', () => {
         clearTimeout(stall);
-        let v = st.viewers.get(conn.peer);
-        if (v && v.conn !== conn) { const oc = v.conn; v.conn = conn; try { oc.close(); } catch (e) { /* noop */ } }
-        let fresh = false;
-        if (!v) {
-          const md = conn.metadata || {};
-          const cid = /^[a-z0-9]{6,16}$/.test(md.cid || '') ? md.cid : conn.peer;
-          // Same phone reconnecting (reload / network blip): retire the stale entry quietly
-          const stale = [...st.viewers.values()].find(x => x.cid === cid), back = takeBack(cid, stale);
-          if (stale) dropViewer(stale, false);
-          v = {
-            id: conn.peer, cid, n: stale ? stale.n : ++st.seq, device: String(md.device || '').slice(0, 16), name: SOC.cleanName(md.name),
-            conn, v2: (md.v | 0) >= VERSION, link: null, screen: null, out: null, theirs: null, mic: false, blocked: false, fixes: 0, rxBucket: [], chatBucket: [], inkBucket: [], rtcBucket: [], thumbBucket: [],
-            multi: !!md.ms, share: null, still: '', sees: HOST, via: false
-          };
-          Object.assign(v, back);
-          st.viewers.set(conn.peer, v);
-          setTimeout(readySounds, 400);
-          const pendingLeave = st.leaving.get(cid);
-          if (pendingLeave) { clearTimeout(pendingLeave); st.leaving.delete(cid); }
-          fresh = !stale && !pendingLeave;
-        }
-        send(v, hello());
-        const defs = SOC.Reactions.customs();
-        if (defs.length) send(v, { type: 'rdefs', list: defs });
-        if (st.chat.length) send(v, { type: 'history', list: st.chat.slice(-60) });
-        if (fresh) {
-          toast(`👋 ${label(v)} joined`, 'ok');
-          flashTitle('👋');
-          sysMsg(`${vname(v)} joined`);
-          tell('join', { name: vname(v) });
-        }
-        sendRoom();
-        renderViewers();
-        ensureStatsLoop();
+        if (S.lock && !known.has(cidOf(conn)) && !st.viewers.has(conn.peer)) knock(conn); else letIn(conn);
       });
       conn.on('data', d => {
+        const w = knocks.get(cidOf(conn));
+        if (w && w.conn === conn) { const m = wire.recv(conn, d); if (m && w.said.length < 60) w.said.push(m); return; }
         const v = st.viewers.get(conn.peer);
         if (!v || v.conn !== conn) return;
         const m = wire.recv(conn, d);
         if (m) onViewerMsg(v, m);
       });
       conn.on('close', () => {
-        const v = st.viewers.get(conn.peer);
+        const v = st.viewers.get(conn.peer), w = knocks.get(cidOf(conn));
+        if (w && w.conn === conn) setTimeout(() => { if (knocks.get(w.cid) === w && w.conn === conn) { knocks.delete(w.cid); w.note.close(); } }, 6000); // they may be right back
         if (v && v.conn === conn) dropViewer(v, true);
       });
       conn.on('error', () => { /* close follows */ });
+    }
+    function cidOf(conn) { const c = (conn.metadata && conn.metadata.cid) || ''; return /^[a-z0-9]{6,16}$/.test(c) ? c : conn.peer; }
+
+    // ---------- "Ask me before anyone joins": new people wait at the door
+    const known = new Set(), knocks = new Map(); // who was let in before, and who is waiting now
+    function knock(conn) {
+      const cid = cidOf(conn), md = conn.metadata || {}, was = knocks.get(cid), name = SOC.cleanName(md.name) || 'Someone';
+      wire.send(conn, { type: 'wait' });
+      if (was) { const c = was.conn; was.conn = conn; was.said = []; try { c.close(); } catch (e) { /* noop */ } return; }
+      if (knocks.size >= 8) { try { conn.close(); } catch (e) { /* noop */ } return; }
+      const w = { cid, conn, said: [] };
+      knocks.set(cid, w);
+      w.note = notices.show({ kind: 'ask', name, title: `${name} wants to join`, sub: String(md.device || '').slice(0, 16), buttons: [['Let in', true, () => admit(cid)], ['Not now', false, () => refuse(cid)]] });
+      SOUND.join();
+      flashTitle('🔔');
+      tell('knock', { name });
+    }
+    function admit(cid) {
+      const w = knocks.get(cid);
+      if (!w) return;
+      knocks.delete(cid); known.add(cid); w.note.close();
+      if (!w.conn.open) return; // they're reconnecting, and will get in by themselves
+      letIn(w.conn);
+      w.said.forEach(m => { const v = st.viewers.get(w.conn.peer); if (v) onViewerMsg(v, m); });
+    }
+    function refuse(cid) {
+      const w = knocks.get(cid);
+      if (!w) return;
+      knocks.delete(cid);
+      wire.send(w.conn, { type: 'kick', why: 'no' });
+      setTimeout(() => { try { w.conn.close(); } catch (e) { /* noop */ } }, 300);
+    }
+
+    function letIn(conn) {
+      known.add(cidOf(conn));
+      let v = st.viewers.get(conn.peer);
+      if (v && v.conn !== conn) { const oc = v.conn; v.conn = conn; try { oc.close(); } catch (e) { /* noop */ } }
+      let fresh = false;
+      if (!v) {
+        const md = conn.metadata || {};
+        const cid = cidOf(conn);
+        // Same phone reconnecting (reload / network blip): retire the stale entry quietly
+        const stale = [...st.viewers.values()].find(x => x.cid === cid), back = takeBack(cid, stale);
+        if (stale) dropViewer(stale, false);
+        v = {
+          id: conn.peer, cid, n: stale ? stale.n : ++st.seq, device: String(md.device || '').slice(0, 16), name: SOC.cleanName(md.name),
+          conn, v2: (md.v | 0) >= VERSION, link: null, screen: null, out: null, theirs: null, mic: false, blocked: false, fixes: 0, rxBucket: [], chatBucket: [], inkBucket: [], rtcBucket: [], thumbBucket: [],
+          multi: !!md.ms, share: null, still: '', sees: HOST, via: false
+        };
+        Object.assign(v, back);
+        st.viewers.set(conn.peer, v);
+        setTimeout(readySounds, 400);
+        const pendingLeave = st.leaving.get(cid);
+        if (pendingLeave) { clearTimeout(pendingLeave); st.leaving.delete(cid); }
+        fresh = !stale && !pendingLeave;
+      }
+      send(v, hello());
+      const defs = SOC.Reactions.customs();
+      defs.forEach(d => send(v, { type: 'rdefs', list: [d] })); // one by one: pictures and GIFs together would be too long
+      if (st.chat.length) send(v, { type: 'history', list: log.since(60, v.cid) });
+      if (fresh) {
+        const n = st.viewers.size, big = SOUND.settings.big;
+        SOUND.join();
+        if (big) notices.join(vname(v), [v.device, n > 1 ? `${n} watching` : ''].filter(Boolean).join(' · ')); else toast(`👋 ${label(v)} joined`, 'ok');
+        flashTitle('👋');
+        sysMsg(`${vname(v)} joined`);
+        tell('join', { name: vname(v), device: v.device, n, big });
+        broadcast({ type: 'joined', n: vname(v) }, v);
+      }
+      sendRoom();
+      renderViewers();
+      ensureStatsLoop();
     }
 
     function onViewerMsg(v, d) {
@@ -819,7 +862,7 @@
         case 'thumb': onThumb(v, d); break;
         case 'mic': if (v.mic !== !!d.on) { v.mic = !!d.on; sendPeople(); } break;
         case 'ink': inkFrom(v, d); break;
-        case 'vote': if (st.poll && d.id === st.poll.id && st.poll.vote(v.cid, d.i)) sendPoll(); break;
+        case 'vote': if (st.poll && d.id === st.poll.id && st.poll.vote(v.cid, d.i)) { sendPoll(); allVoted(); } break;
         case 'ready': if (st.ready && d.id === st.ready.id && st.ready.mark(v.cid)) sendReady(); break;
         case 'ask':
           if (!rateOk(v.askBucket || (v.askBucket = []), 1, 8000)) break;
@@ -842,12 +885,16 @@
           const text = SOC.cleanText(d.text);
           if (!text || !rateOk(v.chatBucket, 6, 4000)) break;
           const m = { id: String(d.id || '').slice(0, 16) || SOC.rid(), name: vname(v), from: v.cid, text, ts: Date.now() };
+          const re = log.quote(d.re);
+          if (re) m.re = re;
           pushChat(m);
           broadcast({ type: 'chat', m });
           chat.add(m, false);
           flashTitle('💬');
           break;
         }
+        case 'mrx': if (rateOk(v.rxBucket, 10, 1000)) reactTo(v.cid, vname(v), d.id, d.e); break;
+        case 'seen': if (rateOk(v.seenBucket || (v.seenBucket = []), 30, 1000)) markSeen(v.cid, vname(v), d.ids); break;
         case 'typing':
           chat.setTyping(vname(v));
           tell('typing', { name: vname(v) });
@@ -867,7 +914,7 @@
           if (!Array.isArray(d.list)) break;
           const fresh = [];
           d.list.slice(0, 20).forEach(def => { const r = SOC.Reactions.add(def, false); if (r && r.isNew) fresh.push(r.def); });
-          if (fresh.length) broadcast({ type: 'rdefs', list: fresh }, v);
+          fresh.forEach(d => broadcast({ type: 'rdefs', list: [d] }, v));
           break;
         }
         case 'stats': v.theirs = d.s && typeof d.s === 'object' ? d.s : null; break;
@@ -893,6 +940,7 @@
       }
       sendRoom();
       renderViewers();
+      allVoted();
     }
 
     // ---------- chat + reactions (host is the hub: it relays to every viewer)
@@ -901,16 +949,39 @@
       fx.play(def, opt);
       SOUND.reaction(def, opt && opt.self);
     }
+    // Everyone's ticks, reactions and replies come together here
+    const log = MSGS.Log(120);
+    st.chat = log.list;
+    function reactTo(f, n, id, e) {
+      const r = log.react(f, n, id, e);
+      if (!r) return;
+      const m = r.m, by = { f, n, e: r.def.id, on: r.on }, mine = r.on && m.from === 'host' && f !== 'host';
+      broadcast({ type: 'mrx', id: m.id, rx: m.rx, by });
+      chat.rx(m.id, m.rx);
+      tell('mrx', { id: m.id, rx: m.rx, by, mine, text: m.text });
+      if (!mine) return;
+      SOUND.reaction(r.def);
+      if (!chatShown()) toast(MSGS.said(n, r.def, m.text), '', 2800);
+    }
+    function markSeen(f, n, ids) {
+      log.see(f, n, ids).forEach((l, author) => { // only whoever wrote it gets to know
+        if (author === 'host') { chat.seen(l, n, f); tell('mseen', { ids: l, n, f }); return; }
+        const v = byCid(author);
+        if (v) send(v, { type: 'mseen', ids: l, n, f });
+      });
+    }
+    // In the apps this page also runs behind your game. Then the overlay says what you saw
+    const looking = () => document.visibilityState === 'visible' && (!NATIVE || document.hasFocus());
     function pushChat(m) {
       tell('chat', m);
-      st.chat.push(m);
-      if (st.chat.length > 120) st.chat.splice(0, st.chat.length - 120);
+      log.push(m);
       if (m.sys || m.host) return;
       SOUND.message(chatShown() && document.hasFocus());
       if (chatShown()) return;
       unread++;
       renderUnread();
       floats.push(m);
+      setTimeout(() => { if (looking() && tab === 'share') markSeen('host', hostName(), [m.id]); }, 1200); // you saw it pop up
     }
     function sysMsg(text) {
       const m = { id: SOC.rid(), sys: true, text, ts: Date.now() };
@@ -925,13 +996,17 @@
       renderBar();
       sendPeople();
     }
-    const chat = SOC.ChatView($('#hostChat'), {
+    const chat = MSGS.View($('#hostChat'), {
       placeholder: 'Message everyone…',
-      onSend: say,
+      me: () => 'host', onSend: say, looking,
+      react: (id, e) => reactTo('host', hostName(), id, e),
+      seen: ids => markSeen('host', hostName(), ids),
       onTyping() { broadcast({ type: 'typing', name: hostName(), from: 'host' }); }
     });
-    function say(text) {
-      const m = { id: SOC.rid(), name: hostName(), host: true, from: 'host', text, ts: Date.now() };
+    /** re: the message this answers, or its id */
+    function say(text, re) {
+      const m = { id: SOC.rid(), name: hostName(), host: true, from: 'host', text, ts: Date.now() }, q = log.quote(re && (re.id || re));
+      if (q) m.re = q;
       pushChat(m);
       chat.add(m, true);
       broadcast({ type: 'chat', m });
@@ -1070,11 +1145,33 @@
       shareInk(d, v);
     }
 
+    // ---------- auto close
+    const closer = TIMER.Timer({
+      key: 'host', title: 'Beam closes in a moment',
+      sub: NATIVE && NATIVE.quit ? 'Stops sharing, disconnects everyone and closes the app' : 'Stops sharing and disconnects everyone',
+      root: () => (document.fullscreenElement ? el.stage : document.body),
+      onWarn(s) { broadcast({ type: 'closing', s }); tell('closing', { s }); if (!s) toast('Beam stays open', 'ok', 2200); },
+      onEnd: shutDown
+    });
+    closer.panel($('#hostTimer'));
+    closer.sign($('#closeChip'), true);
+    $('#closeChip').addEventListener('click', () => { go('settings', 'room'); $$('.view-set, #setBody').forEach(x => { x.scrollTop = 0; }); });
+    closer.resume();
+    /** late: the computer or phone slept through it, and someone is looking again. Then the app stays */
+    function shutDown(late) {
+      const quit = NATIVE && NATIVE.quit && !late;
+      broadcast({ type: 'kick', why: 'timer' });
+      [...knocks.keys()].forEach(refuse);
+      if (st.video) stopShare(false);
+      if (!quit) { try { sessionStorage.setItem('beam.closed', '1'); } catch (e) { /* noop */ } }
+      setTimeout(() => { if (quit) NATIVE.quit(); else location.reload(); }, 450); // the goodbye has to reach everyone first
+    }
+
     // ---------- countdown, polls, ready checks
     function party() { const d = SOC.Reactions.get('🎉'); if (d) fx.play(d, { self: true }); }
     const cards = PARTY.Cards($('#hostCards'), {
       me: () => 'host', party,
-      onVote: (id, i) => { if (st.poll && st.poll.id === id && st.poll.vote('host', i)) sendPoll(); },
+      onVote: (id, i) => { if (st.poll && st.poll.id === id && st.poll.vote('host', i)) { sendPoll(); allVoted(); } },
       onReady() {},
       onEnd: id => { if (st.poll && st.poll.id === id) endPoll(); else if (st.ready && st.ready.id === id) endReady(); }
     });
@@ -1087,6 +1184,14 @@
     function sendPoll() { // votes can arrive in a rush: at most ~7 updates a second
       if (pollT) return;
       pollT = setTimeout(() => { pollT = null; if (st.poll) { const p = st.poll.view(); cards.poll(p); tell('poll', p); broadcast({ type: 'poll', p }); } }, 140);
+    }
+    /** Everyone here has chosen: no reason to wait for the clock */
+    function allVoted() {
+      const p = st.poll;
+      if (!p || p.all || !p.voted('host') || ![...st.viewers.values()].every(v => !v.v2 || p.voted(v.cid))) return;
+      p.all = true;
+      clearTimeout(p.timer);
+      setTimeout(() => { if (st.poll === p) endPoll(); }, 450);
     }
     function endPoll() {
       const p = st.poll;
@@ -1137,7 +1242,7 @@
     el.draw.addEventListener('click', () => toggleDraw());
     const ambient = PARTY.Ambient(el.preview, $('#hostAmbient'));
     SOC.Look.panel($('#hostLook'));
-    SOUND.panel($('#hostSounds'));
+    SOUND.panel($('#hostSounds'), () => notices.join('Maya', 'Phone · 2 watching'));
     PARTY.Segs($('#host'));
     // Sharing a screen's sound can pick up what this page plays too. The apps and newer browsers leave
     // it out by themselves. In the others, stay quiet: viewers have their own tones.
@@ -1477,6 +1582,7 @@
       if (NATIVE && NATIVE.fullscreen) return;
       full = !!(document.fullscreenElement || document.webkitFullscreenElement);
       root.classList.toggle('stage-full', full);
+      (full ? el.stage : document.body).appendChild(notices.box);
       $('#guestFs').classList.toggle('on', full);
     }));
     $('#guestFs').addEventListener('click', () => guestFull(!full));
@@ -2017,14 +2123,16 @@
       const defOf = id => SOC.Reactions.get(id);
       NATIVE.host({
         react: id => { const d = defOf(id); if (d) { SOC.Recent.bump(d.id); react(d); } },
-        say: t => { t = SOC.cleanText(t); if (t) say(t); },
+        say: (t, re) => { t = SOC.cleanText(t); if (t) say(t, re); },
+        mrx: (id, e) => reactTo('host', hostName(), id, e), seen: ids => markSeen('host', hostName(), ids),
         typing: () => broadcast({ type: 'typing', name: hostName(), from: 'host' }),
         mic: on => (on == null ? hub.mic.toggle() : hub.mic.set(!!on)),
         ink: raw => { const d = PARTY.cleanInk(raw); if (d && st.video) shareInk(Object.assign(d, { from: 'host', n: hostName() })); },
-        vote: i => { if (st.poll && st.poll.vote('host', i)) sendPoll(); },
+        vote: i => { if (st.poll && st.poll.vote('host', i)) { sendPoll(); allVoted(); } },
         start: () => startShare(), stop: () => stopShare(false), pause: on => { if (st.video && (on == null || !!on !== st.paused)) togglePause(); },
         draw: toggleDraw, chat: toggleChat, section, go, menu: () => micMenu.close(),
         back() { // Android's back gesture, one layer at a time
+          if (chat.close()) return true;
           if (micMenu.isOpen) micMenu.close(); else if (picker.isOpen) picker.close(); else if (full) guestFull(false); else if (ink.on) ink.set(false); else if ($('#host').dataset.tab !== 'share') go('share'); else return false;
           return true;
         },
@@ -2125,7 +2233,10 @@
         return;
       }
       const connOpen = !!(st.conn && st.conn.open);
-      if (on.live && on.paused) {
+      if (st.wait) {
+        setStatus('warn', 'Waiting');
+        setState('waitingHost', 'Almost in', `Waiting for ${who() || 'the host'} to let you in…`);
+      } else if (on.live && on.paused) {
         setStatus('warn', 'Paused');
         setState('paused', 'Paused', `${on.name} paused the stream. It'll resume right here.`);
       } else if (on.live && st.mediaOk) {
@@ -2247,14 +2358,14 @@
       conn.on('open', () => {
         clearTimeout(timeout);
         if (st.conn !== conn) return;
-        opened = true; st.failN = 0;
+        opened = true; st.failN = 0; st.wait = false;
         const up = l => ['new', 'connecting', 'connected'].includes(pcState(l.pc));
         tx({ type: 'join', has: up(link) && (!screenLink.pc || up(screenLink)), share: !!my.got });
         tx({ type: 'see', id: sel, has: sel === HOST || up(peerLink) });
         if (my.got) tx({ type: 'share', on: true, paused: my.paused, sync: 1 });
         if (talk.mic.on) tx({ type: 'mic', on: true });
         const mine = SOC.Reactions.mine();
-        if (mine.length) tx({ type: 'rdefs', list: mine });
+        mine.forEach(d => tx({ type: 'rdefs', list: [d] }));
         refresh();
         armNoStream();
       });
@@ -2280,6 +2391,8 @@
       switch (d.type) {
         case 'hello':
           if (d.name) st.hostName = String(d.name).slice(0, 24);
+          st.wait = false;
+          st.mx = !!d.mx;
           if (!((d.v | 0) >= VERSION)) {
             st.kicked = true;
             teardown();
@@ -2308,6 +2421,23 @@
         }
         case 'chat': if (d.m && typeof d.m === 'object') onChat(d.m, false); break;
         case 'history': if (Array.isArray(d.list)) d.list.slice(-80).forEach(m => onChat(m, true)); break;
+        case 'mrx': {
+          const rx = MSGS.cleanRx(d.rx), id = String(d.id || '').slice(0, 16), m = vlog.get(id), by = d.by || {}, def = SOC.Reactions.get(by.e), n = SOC.cleanName(by.n) || 'Someone';
+          chat.rx(id, rx);
+          if (!m) break;
+          m.rx = rx;
+          const mine = !!by.on && m.from === CID && by.f !== CID;
+          tellRoom('mrx', { id, rx, by: { f: String(by.f || ''), n, e: String(by.e || ''), on: !!by.on }, mine, text: m.text });
+          if (mine) { SOUND.reaction(def); if (!st.chatOpen) toast(MSGS.said(n, def, m.text), '', 2800); }
+          break;
+        }
+        case 'mseen': {
+          const ids = MSGS.cleanIds(d.ids), n = SOC.cleanName(d.n) || 'Guest', f = String(d.f || '').slice(0, 40);
+          ids.forEach(id => { const m = vlog.get(id); if (m) { m.seen = m.seen || []; if (!m.seen.some(x => x[0] === f)) m.seen.push([f, n]); } });
+          chat.seen(ids, n, f);
+          tellRoom('mseen', { ids, n, f });
+          break;
+        }
         case 'typing': if (d.from !== myId()) { chat.setTyping(SOC.cleanName(d.name) || 'Someone'); tellRoom('typing', { name: SOC.cleanName(d.name) || 'Someone' }); } break;
         case 'rdefs': if (Array.isArray(d.list)) d.list.slice(0, 60).forEach(def => SOC.Reactions.add(def, false)); break;
         case 'room': st.watching = Math.max(0, d.n | 0); renderDockSub(); break;
@@ -2344,12 +2474,23 @@
           break;
         case 'poll': cards.poll(d.p); st.pollId = d.p && d.p.id; tellRoom('poll', d.p); break;
         case 'ready': cards.ready(d.r); tellRoom('ready', d.r); break;
+        case 'wait': st.wait = true; refresh(); break;
+        case 'joined': {
+          const n = SOC.cleanName(d.n) || 'Someone';
+          SOUND.join();
+          if (SOUND.settings.big) notices.join(n, st.watching ? `${st.watching + 1} watching` : ''); else toast(`👋 ${n} joined`, 'ok');
+          break;
+        }
+        case 'closing': toast(d.s > 0 ? `⏳ ${who() || 'The host'} closes the room in ${d.s > 50 ? 'a minute' : (d.s | 0) + ' seconds'}` : 'The room stays open', d.s > 0 ? 'warn' : 'ok', d.s > 0 ? 8000 : 2400); break;
         case 'kick':
-          st.kicked = true;
+          st.kicked = true; st.wait = false;
           stopMine();
           teardown();
+          if (st.wake) st.wake.release().catch(() => {});
           setStatus('bad', 'Disconnected');
-          setState('ended', 'Session ended', `${who() || 'The host'} ended the session.`);
+          if (d.why === 'timer') setState('ended', 'That\'s it for today 🌙', `${who() || 'The host'} set a timer, and it just ran out.`);
+          else if (d.why === 'no') setState('ended', 'Not right now', `${who() || 'The host'} didn't let you in this time.`);
+          else setState('ended', 'Session ended', `${who() || 'The host'} ended the session.`);
           break;
       }
     }
@@ -2527,12 +2668,20 @@
     }));
     // While you share, the Beam apps show the room over your other apps. To them you're always "host", whoever you are here
     const seat = id => (id === CID ? 'host' : id === 'host' ? 'owner' : id);
-    const forApp = m => Object.assign({}, m, { from: m.sys ? '' : seat(m.from || 'x') });
+    const forApp = m => {
+      const o = Object.assign({}, m, { from: m.sys ? '' : seat(m.from || 'x') });
+      if (m.re) o.re = Object.assign({}, m.re, { f: seat(m.re.f) });
+      if (m.rx) o.rx = m.rx.map(r => Object.assign({}, r, { f: seat(r.f) }));
+      if (m.seen) o.seen = m.seen.map(x => [seat(x[0]), x[1]]);
+      return o;
+    };
     function tellRoom(name, d) {
       if (!my.got || !NATIVE || !d) return;
       if (name === 'levels') { const l = {}; Object.keys(d).forEach(k => { l[seat(k)] = d[k]; }); d = l; }
       else if (name === 'people') d = d.map(p => ({ id: seat(p.id), n: p.n, host: p.id === CID, mic: p.mic, blk: p.blk }));
       else if (name === 'chat') d = forApp(d);
+      else if (name === 'mrx') d = Object.assign({}, d, { rx: d.rx.map(r => Object.assign({}, r, { f: seat(r.f) })), by: Object.assign({}, d.by, { f: seat(d.by.f) }) });
+      else if (name === 'mseen') d = Object.assign({}, d, { f: seat(d.f) });
       else if (name === 'ink') d = Object.assign({}, d, { from: seat(d.from) });
       tell(name, d);
     }
@@ -2662,18 +2811,26 @@
     });
     el.mute.addEventListener('click', e => {
       e.stopPropagation();
-      st.wantMuted = !el.video.muted;
-      el.video.muted = st.wantMuted;
-      if (!st.wantMuted) { el.unmute.hidden = true; el.video.play().catch(() => {}); }
-      updateMuteUi();
+      // A mouse gets the slider by going there, so its click mutes. A finger opens the slider
+      const finger = talk.volumeWorks && (e.pointerType ? e.pointerType !== 'mouse' : e.detail > 0 && !byMouse), was = el.video.muted;
+      if (!finger || was) levels.vol.toggle();
+      if (finger) levels.show('vol', was || undefined);
       showControls();
     });
+    function setMute(on) {
+      st.wantMuted = on;
+      el.video.muted = on;
+      if (!on) { el.unmute.hidden = true; el.video.play().catch(() => {}); }
+      updateMuteUi();
+    }
 
     // ---------- zoom (pinch, wheel, drag or the slider: zoom.js)
     const zoom = ZOOM.Zoom({ stage: el.stage, video: el.video, button: el.fit, onTouch: () => showControls() });
     document.addEventListener('keydown', e => {
       if (!st.mediaOk || e.ctrlKey || e.metaKey || e.altKey || /^(input|textarea|select)$/i.test((e.target || {}).tagName || '')) return;
-      if (e.key === '+' || e.key === '=') zoom.step(1); else if (e.key === '-') zoom.step(-1); else if (e.key === '0') zoom.fit(); else return;
+      const up = { ArrowUp: 1, ArrowDown: -1 }[e.key];
+      if (up && el.sheet.hidden && el.toolSheet.hidden && el.mineSheet.hidden) levels.step(e.shiftKey ? 'sun' : 'vol', up * 5);
+      else if (e.key === '+' || e.key === '=') zoom.step(1); else if (e.key === '-') zoom.step(-1); else if (e.key === '0') zoom.fit(); else return;
       e.preventDefault();
     });
 
@@ -2809,12 +2966,19 @@
     const micMenu = VOICE.Menu({ mic: talk.mic, root: el.player, speaker });
     const faces = VOICE.Faces($('#vFaces'), { me: CID, quiet: true });
     if (talk.volumeWorks) el.video.volume = Math.max(0, Math.min(1, Number(store.get('beam.movieVol', 1))));
+    let volumeRow = null;
     const voicePanel = VOICE.Panel($('#vVoice'), {
       mic: talk.mic, say: toast, speaker,
       sliders: talk.volumeWorks ? [
-        { title: 'Movie volume', get: () => el.video.volume, set: v => { el.video.volume = v; store.set('beam.movieVol', v); } },
+        { title: 'Stream volume', get: () => el.video.volume, set: v => levels.vol.set(v * 100), bind: f => { volumeRow = f; } },
         { title: 'Voices volume', get: () => talk.volume, set: v => { talk.volume = v; } }
       ] : []
+    });
+    const levels = LEVELS.Levels({
+      stage: el.stage, video: el.video, volBtn: el.mute, sunBtn: $('#sunBtn'), canVol: talk.volumeWorks, native: NATIVE && NATIVE.light,
+      mute: setMute, isMuted: () => el.video.muted, busy: showControls, tell: t => toast(t, '', 2800),
+      ok: () => st.mediaOk && st.mode === 'hidden' && zoom.z < 1.01 && !ink.on && !el.player.classList.contains('mini'),
+      onVolume: v => { if (volumeRow) volumeRow(el.video.muted ? 0 : v); }
     });
     [el.mic, el.stateMic].forEach(b => VOICE.talkButton(b, talk.mic));
     VOICE.talkKeys(talk.mic, () => st.joined && !st.kicked);
@@ -2877,7 +3041,31 @@
     ambT.addEventListener('change', () => { store.set('beam.ambient', ambT.checked); ambient.set(ambT.checked); });
     ambient.set(ambT.checked);
     SOC.Look.panel($('#vLook'));
-    SOUND.panel($('#vSounds'));
+    const notices = PARTY.Notices(el.player);
+    SOUND.panel($('#vSounds'), () => { el.sheet.hidden = true; el.info.classList.remove('active'); notices.join('Maya', '3 watching'); });
+    // ---------- auto close: leave the room, and close the app
+    const closer = TIMER.Timer({
+      key: 'viewer', title: 'Leaving in a moment', sub: NATIVE && NATIVE.quit ? 'You leave the room and the app closes' : 'You leave the room and the sound stops',
+      root: () => el.player,
+      onWarn(s) { if (!s) toast('You stay in the room', 'ok', 2200); },
+      onEnd(late) {
+        tx({ type: 'bye' });
+        st.kicked = true; st.wait = false;
+        stopMine(); talk.mic.set(false); exitFs();
+        setTimeout(() => {
+          teardown();
+          if (st.peer && !st.peer.destroyed) { try { st.peer.destroy(); } catch (e) { /* noop */ } }
+          if (st.wake) st.wake.release().catch(() => {});
+          setStatus('', 'Not connected');
+          setState('ended', 'Good night 🌙', 'Your timer ran out, so you left the room.');
+          if (late) return;
+          if (NATIVE && NATIVE.quit) setTimeout(NATIVE.quit, 300); else window.close(); // browsers only allow that for some tabs
+        }, 200);
+      }
+    });
+    closer.panel($('#vTimer'));
+    closer.sign($('#vCloseSign'));
+    closer.resume();
     SOUND.quietWhen(() => (st.wantMuted ? 'Quiet because you muted Beam. Turn its sound back on to hear them.' : ''));
     PARTY.Segs($('#viewer'));
 
@@ -2929,18 +3117,32 @@
     handle.addEventListener('contextmenu', e => e.preventDefault());
 
     // ---------- chat
-    const chat = SOC.ChatView($('#viewChat'), {
+    const vlog = MSGS.Log(80), chatLog = vlog.list;
+    /** What you wrote, or false. re: the message it answers, or its id */
+    function say(text, re) {
+      if (!st.lab && !(st.conn && st.conn.open)) { toast('Not connected yet', 'warn', 1600); return false; }
+      const m = { id: SOC.rid(), name: st.myName || 'You', from: CID, text, ts: Date.now() }, q = vlog.quote(re && (re.id || re));
+      if (q) m.re = q;
+      chat.add(m, true);
+      vlog.push(m);
+      tellRoom('chat', m);
+      tx({ type: 'chat', id: m.id, text, re: q ? q.id : undefined });
+      if (lab.bots) { lab.bots.reply(); setTimeout(() => chat.seen([m.id], 'Maya', 'bot'), 1300); }
+      return true;
+    }
+    /** Shown at once. The host's answer is what counts */
+    function reactTo(id, e) {
+      if (!st.lab && !(st.conn && st.conn.open)) return;
+      const r = vlog.react(CID, st.myName || 'You', id, e);
+      if (r) chat.rx(id, r.m.rx);
+      if (!st.lab) tx({ type: 'mrx', id, e });
+    }
+    const markSeen = ids => (st.lab ? true : !!(st.mx && st.conn && st.conn.open && tx({ type: 'seen', ids }) !== false));
+    const looking = () => document.visibilityState === 'visible' && (!NATIVE || document.hasFocus());
+    const chat = MSGS.View($('#viewChat'), {
       placeholder: 'Say something…',
-      onSend(text) {
-        if (!st.lab && !(st.conn && st.conn.open)) { toast('Not connected yet', 'warn', 1600); return false; }
-        const m = { id: SOC.rid(), name: st.myName || 'You', text, ts: Date.now() };
-        chat.add(m, true);
-        chatLog.push(Object.assign({ from: CID }, m));
-        tellRoom('chat', chatLog[chatLog.length - 1]);
-        tx({ type: 'chat', id: m.id, text });
-        if (lab.bots) lab.bots.reply();
-        return true;
-      },
+      me: () => CID, can: () => !!(st.lab || st.mx), react: reactTo, seen: markSeen, looking: () => st.chatOpen && looking(),
+      onSend: say,
       onTyping() { tx({ type: 'typing' }); }
     });
     const emojiBtn = document.createElement('button');
@@ -2952,16 +3154,17 @@
     chat.slot.appendChild(emojiBtn);
     const floats = SOC.Floats(el.floats, () => setChat(true));
 
-    const chatLog = [];
     function onChat(m, history) {
       if (!m || typeof m.text !== 'string') return;
       const text = SOC.cleanText(m.text);
       if (!text) return;
       const mine = !!(m.from && m.from === myId());
-      const msg = { id: String(m.id || '').slice(0, 16), name: SOC.cleanName(m.name), from: m.from, host: !!m.host, sys: !!m.sys, text, ts: Number(m.ts) || Date.now() };
-      if (!chat.add(msg, mine)) return;
-      chatLog.push(msg);
-      if (chatLog.length > 80) chatLog.shift();
+      const msg = { id: String(m.id || '').slice(0, 16), name: SOC.cleanName(m.name), from: m.from, host: !!m.host, sys: !!m.sys, text, ts: Number(m.ts) || Date.now() }, re = MSGS.cleanRe(m.re), rx = MSGS.cleanRx(m.rx);
+      if (re) msg.re = re;
+      if (rx.length || history) msg.rx = rx;
+      if (mine && m.seen) msg.seen = MSGS.cleanSeen(m.seen);
+      if (!chat.add(msg, mine)) { const old = vlog.get(msg.id); if (old) { if (msg.rx) old.rx = msg.rx; if (msg.seen) old.seen = msg.seen; } return; }
+      vlog.push(msg);
       if (mine || history || msg.sys) return;
       SOUND.message(st.chatOpen && document.hasFocus());
       tellRoom('chat', msg);
@@ -2969,6 +3172,7 @@
         st.unread++;
         renderBadge();
         floats.push(msg);
+        setTimeout(() => { if (looking() && st.mode === 'hidden' && !ink.on && !el.player.classList.contains('mini')) markSeen([msg.id]); }, 1200); // it popped up over the picture
       }
     }
     function renderBadge() { el.badge.hidden = !st.unread; el.badge.textContent = st.unread > 9 ? '9+' : String(st.unread); }
@@ -2979,6 +3183,7 @@
     }
     function setChat(open) {
       st.chatOpen = open;
+      levels.close();
       el.player.classList.toggle('chat-open', open);
       el.dock.setAttribute('aria-hidden', String(!open));
       el.chatBtn.classList.toggle('active', open);
@@ -2988,6 +3193,7 @@
         setTimeout(() => chat.toEnd(), 60);
       } else {
         chat.input.blur();
+        chat.close();
         picker.close();
       }
       showControls();
@@ -3033,7 +3239,7 @@
       vv.addEventListener('resize', upd);
       vv.addEventListener('scroll', upd);
     }
-    chat.input.addEventListener('focus', () => { el.player.classList.add('typing'); showControls(); });
+    chat.input.addEventListener('focus', () => { levels.close(); el.player.classList.add('typing'); showControls(); });
     chat.input.addEventListener('blur', () => { el.player.classList.remove('typing'); setTimeout(() => window.scrollTo(0, 0), 50); });
 
     // ---------- controls auto-hide + gestures
@@ -3048,6 +3254,7 @@
     function hideControls() {
       clearTimeout(st.idleTimer);
       zoom.open(false);
+      levels.close();
       el.player.classList.add('idle');
     }
     function scheduleIdle() {
@@ -3090,6 +3297,12 @@
       if (store.get('beam.tips2', false)) return;
       store.set('beam.tips2', true);
       setTimeout(() => toast('Tip: double-tap the video to react ❤️ · hold a reaction to keep sending', '', 4200), 1500);
+    }, { once: true });
+
+    el.video.addEventListener('playing', () => {
+      if (store.get('beam.tips3', false) || !(window.matchMedia && matchMedia('(pointer: coarse)').matches)) return;
+      store.set('beam.tips3', true);
+      setTimeout(() => toast('Tip: swipe up or down on the picture · left side: brightness' + (talk.volumeWorks ? ' · right side: volume' : ''), '', 5200), 7000);
     }, { once: true });
 
     // ---------- stats
@@ -3353,12 +3566,13 @@
     if (NATIVE && NATIVE.viewer) {
       NATIVE.viewer({
         mic: on => (on == null ? talk.mic.toggle() : talk.mic.set(!!on)),
-        mute: on => { st.wantMuted = on == null ? !el.video.muted : !!on; el.video.muted = st.wantMuted; updateMuteUi(); },
+        mute: on => { if (on == null) levels.vol.toggle(); else setMute(!!on); },
         react: id => { const d = SOC.Reactions.get(id); if (d) react(d); },
         /** Shrunk into a floating window: only the picture */
-        mini: on => { el.player.classList.toggle('mini', !!on); if (on) { el.sheet.hidden = true; showTools(false); showMine(false); picker.close(); } zoom.rest(!!on); },
+        mini: on => { el.player.classList.toggle('mini', !!on); if (on) { el.sheet.hidden = true; showTools(false); showMine(false); picker.close(); levels.close(); chat.close(); } zoom.rest(!!on); levels.rest(!!on); },
         exitFs, get fs() { return !!fsElement(); }, setChat, get chatOpen() { return st.chatOpen; },
         back() { // Android's back gesture, one layer at a time
+          if (chat.close() || levels.close()) return true;
           if (micMenu.isOpen) micMenu.close(); else if (picker.isOpen) picker.close(); else if (ink.on) ink.set(false); else if (!el.toolSheet.hidden) showTools(false);
           else if (!el.mineSheet.hidden) showMine(false); else if (zoom.isOpen) zoom.open(false);
           else if (!el.sheet.hidden) { el.sheet.hidden = true; el.info.classList.remove('active'); } else if (st.chatOpen) setChat(false); else if (fsElement()) exitFs(); else return false;
@@ -3366,7 +3580,8 @@
         },
         nudge, state: tellState, toast,
         // While this side shares its own screen (see tellRoom)
-        say(t) { t = SOC.cleanText(t); if (!t) return; const m = { id: SOC.rid(), name: st.myName || 'You', text: t, ts: Date.now(), from: CID }; if (tx({ type: 'chat', id: m.id, text: t })) { chat.add(m, true); chatLog.push(m); tellRoom('chat', m); } },
+        say(t, re) { t = SOC.cleanText(t); if (t) say(t, re); },
+        mrx: reactTo, seen: markSeen,
         typing: () => tx({ type: 'typing' }),
         ink: raw => { const d = PARTY.cleanInk(raw); if (d && my.got) { d.s = CID; if (!(d.k === 'l' && !d.e && link.fast(Object.assign({ t: 'ink' }, d)))) tx(d); } },
         vote: i => { if (st.pollId) tx({ type: 'vote', id: st.pollId, i }); },
@@ -3379,13 +3594,26 @@
     }
   }
 
+  /** Beam closed itself, and nothing runs any more */
+  function closedScreen() {
+    const d = document.createElement('div');
+    d.className = 'shut';
+    d.innerHTML = `<div class="shut-in"><span class="brand-mark big">${SOC.svg(TIMER.CLOCK)}</span><h1>Beam closed itself</h1><p>Your timer ran out. Sharing stopped, and everyone was disconnected.</p><button type="button" class="btn btn-primary btn-lg">Open Beam again</button></div>`;
+    d.querySelector('button').addEventListener('click', () => location.reload());
+    document.body.appendChild(d);
+    document.title = 'Beam · closed';
+  }
+
   // ------------------------------------------------------------------ boot
   function boot() {
     document.body.classList.remove('booting');
-    if (typeof Peer !== 'function' || !(SOC && LINK && VOICE && PARTY && SNAP && ZOOM && SCREENS)) {
+    if (typeof Peer !== 'function' || !(SOC && LINK && VOICE && PARTY && SNAP && ZOOM && SCREENS && TIMER)) {
       document.body.innerHTML = '<div class="noscript">Could not load Beam. Check your connection and refresh.</div>';
       return;
     }
+    let shut = false;
+    try { shut = MODE !== 'viewer' && sessionStorage.getItem('beam.closed') === '1'; sessionStorage.removeItem('beam.closed'); } catch (e) { /* noop */ }
+    if (shut) { closedScreen(); return; }
     if (typeof RTCPeerConnection === 'undefined') {
       toast('This browser does not support WebRTC. Please use Chrome or Safari.', 'bad', 10000);
     }

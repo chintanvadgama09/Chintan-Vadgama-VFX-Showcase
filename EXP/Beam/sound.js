@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Beam · small sounds for messages and reactions
+   Beam · small sounds for messages, reactions and people arriving
    No sound files: every sound is worked out here from how the real thing
    rings: wooden bars, plucked strings, glass, water drops, hands.
    They share one key (D major, five notes), so many at once still sound nice.
@@ -164,6 +164,8 @@ window.BeamSound = (function () {
       // drifting off
       '😴': { wet: 0.34, make: () => [[hum([[0, 7], [0.32, 5], [0.62, 3]], 1.15, 0.12, 0.004), 0, 0.9, 0], [harp(0, 1.5), 0.3, 0.28, 0]] }
     };
+    /** Someone comes in: a harp opening upwards, with a little light on top */
+    const JOIN = { wet: 0.3, make: () => [[wood(3, 0.5, 0.5), 0, 0.35, -0.1], [harp(3, 1.5), 0, 0.9, -0.25], [harp(5, 1.6), 0.13, 0.95, 0], [harp(7, 1.8), 0.26, 1, 0.22], [glass(10, 1.5), 0.4, 0.34, 0.1]] };
     /** Your own reactions: a pluck, each on its own note */
     const own = n => ({ wet: 0.24, make: () => [[harp(n, 1.1), 0, 1, -0.12], [harp(n + 2, 1.2), 0.075, 0.7, 0.12]] });
 
@@ -199,13 +201,17 @@ window.BeamSound = (function () {
       return { L: L.slice(0, end), R: Rt.slice(0, end), rate: R };
     }
 
-    const find = id => (id.startsWith('tone-') ? TONES[id.slice(5)] : id.startsWith('rx-') ? RX[id.slice(3)] : own(Number(id.slice(4))));
+    const find = id => (id === 'join' ? JOIN : id.startsWith('tone-') ? TONES[id.slice(5)] : id.startsWith('rx-') ? RX[id.slice(3)] : own(Number(id.slice(4))));
     return { TONES, RX, find, mix: id => mix(find(id)) };
   }
   const SYN = Synth(), { TONES, RX } = SYN;
 
   // ------------------------------------------------------------- playing them
-  const S = { msg: true, rx: true, tone: 'wood', vol: 0.65 };
+  const S = { msg: true, rx: true, join: true, big: true, buzz: true, tone: 'wood', vol: 0.65 };
+  // Only phones can vibrate. The app does it itself, so it also works with another app in front
+  const canBuzz = () => !!((window.BeamNative && window.BeamNative.buzz) || (navigator.vibrate && window.matchMedia && matchMedia('(pointer: coarse)').matches));
+  let buzzAt = -1e9;
+  function buzz(pattern) { const n = window.BeamNative; try { if (n && n.buzz) n.buzz(pattern); else navigator.vibrate(pattern); } catch (e) { /* noop */ } }
   const load = () => { try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* noop */ } if (!TONES[S.tone]) S.tone = 'wood'; S.vol = Math.min(1, Math.max(0, Number(S.vol) || 0)); };
   const loud = () => S.vol * S.vol * 1.6; // halfway on the slider also sounds like half
   const subs = new Set(), ready = new Map(), voices = [];
@@ -298,6 +304,7 @@ window.BeamSound = (function () {
     /** A message arrived. near: the chat is right in front of you */
     message(near) {
       const now = performance.now();
+      if (S.buzz && canBuzz() && now - buzzAt > 900) { buzzAt = now; buzz(near ? [28] : [45, 70, 60]); }
       if (!S.msg || hush() || now - msgAt < 260) return;
       const quick = now - msgAt < 2500;
       msgAt = now;
@@ -311,9 +318,16 @@ window.BeamSound = (function () {
       const steps = id.startsWith('rx-') && RX[id.slice(3)].flat ? SWAY : WALK;
       play(id, (mine ? 0.62 : 0.8) * (last.n ? 0.75 : 1), steps[last.n % steps.length]);
     },
+    /** Someone came in */
+    join() {
+      if (S.buzz && canBuzz()) { buzzAt = performance.now(); buzz([35, 80, 35, 80, 90]); }
+      if (S.join && !hush()) play('join', 1.1);
+    },
     /** Hear one, even with its switch off. Returns the reaction it chose */
     sample(kind) {
+      if (kind === 'buzz') { buzz([45, 70, 60]); return ''; }
       if (hush()) { changed(); return ''; }
+      if (kind === 'join') { play('join', 1.1); return ''; }
       if (kind !== 'rx') { play('tone-' + S.tone, 1); return ''; }
       const l = Object.keys(RX); let k;
       do k = l[Math.floor(Math.random() * l.length)]; while (k === sampled);
@@ -325,25 +339,30 @@ window.BeamSound = (function () {
     prepare(defs) {
       if (!open()) return;
       if (ctx.state !== 'running') ctx.resume().catch(() => {});
-      const l = (S.msg ? ['tone-' + S.tone] : []).concat(S.rx ? (defs || []).filter(Boolean).map(soundOf) : []);
+      const l = (S.msg ? ['tone-' + S.tone] : []).concat(S.join ? ['join'] : []).concat(S.rx ? (defs || []).filter(Boolean).map(soundOf) : []);
       new Set(l).forEach(buffer);
       if (!voices.length) rest();
     },
     /** fn() → why nothing may sound right now ('' = all fine). refresh(): that may have changed */
     quietWhen(fn) { hush = fn; changed(); },
     refresh: changed,
-    /** Two switches, the choice of tone and the volume */
-    panel(root) {
+    /** The switches, the choice of tone and the volume. showBig(): what a big notice looks like */
+    panel(root, showBig) {
       const svg = p => `<svg viewBox="0 0 24 24">${p}</svg>`, PLAY = '<path d="M8 5.5v13l11-6.5z"/>';
-      const row = (k, title, sub) => `<div class="toggle-row"><div><div class="t-title">${title}</div><div class="t-sub">${sub}</div></div><div class="snd-r"><button type="button" class="icon-btn" data-hear="${k}" aria-label="Hear it" title="Hear it">${svg(PLAY)}</button><label class="switch"><input type="checkbox" data-snd="${k}" aria-label="${title}"><span></span></label></div></div>`;
+      const EYE = '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', PHONE = '<rect x="7.5" y="4" width="9" height="16" rx="2"/><path d="M4.5 8.5v7M19.5 8.5v7M2 10.5v3M22 10.5v3"/>';
+      const row = (k, title, sub, icon = PLAY, what = 'Hear it') => `<div class="toggle-row"><div><div class="t-title">${title}</div><div class="t-sub">${sub}</div></div><div class="snd-r"><button type="button" class="icon-btn" data-hear="${k}" aria-label="${what}" title="${what}">${svg(icon)}</button><label class="switch"><input type="checkbox" data-snd="${k}" aria-label="${title}"><span></span></label></div></div>`;
       root.classList.add('snd');
       root.innerHTML = row('msg', 'Message tone', 'When someone writes in the chat')
         + `<div class="seg snd-tones" role="group" aria-label="Message tone">${Object.keys(TONES).map(k => `<button type="button" data-tone-id="${k}">${TONES[k].name}</button>`).join('')}</div>`
+        + (canBuzz() ? row('buzz', 'Vibrate', 'For messages, and when someone joins', PHONE, 'Feel it') : '')
         + row('rx', 'Reaction sounds', 'Every reaction has its own')
-        + '<div class="field snd-vol"><label><span>Volume</span><span class="val"></span></label><input type="range" min="0" max="1" step="0.01" aria-label="Volume of tones and reactions"></div><p class="hint snd-why" hidden></p>';
+        + row('join', 'Someone joins', 'A little welcome')
+        + row('big', 'Big notice when someone joins', 'Off: a small line instead', EYE, 'See it')
+        + '<div class="field snd-vol"><label><span>Volume</span><span class="val"></span></label><input type="range" min="0" max="1" step="0.01" aria-label="Volume of these sounds"></div><p class="hint snd-why" hidden></p>';
       const $ = s => root.querySelector(s), vol = $('.snd-vol input');
-      root.querySelectorAll('[data-snd]').forEach(i => i.addEventListener('change', () => { set(i.dataset.snd, i.checked); if (i.checked) api.sample(i.dataset.snd); }));
-      root.querySelectorAll('[data-hear]').forEach(b => b.addEventListener('click', () => { const got = api.sample(b.dataset.hear); if (got) { b.textContent = got; clearTimeout(b._t); b._t = setTimeout(() => { b.innerHTML = svg(PLAY); }, 1100); } }));
+      const hear = k => { if (k !== 'big') return api.sample(k); if (showBig) showBig(); return ''; };
+      root.querySelectorAll('[data-snd]').forEach(i => i.addEventListener('change', () => { set(i.dataset.snd, i.checked); if (i.checked) hear(i.dataset.snd); }));
+      root.querySelectorAll('[data-hear]').forEach(b => b.addEventListener('click', () => { const got = hear(b.dataset.hear); if (got) { b.textContent = got; clearTimeout(b._t); b._t = setTimeout(() => { b.innerHTML = svg(PLAY); }, 1100); } }));
       root.querySelectorAll('[data-tone-id]').forEach(b => b.addEventListener('click', () => { set('tone', b.dataset.toneId); api.sample('msg'); }));
       vol.addEventListener('input', () => set('vol', Number(vol.value)));
       vol.addEventListener('change', () => api.sample('msg'));
@@ -352,7 +371,7 @@ window.BeamSound = (function () {
         root.querySelectorAll('[data-tone-id]').forEach(b => { b.classList.toggle('on', b.dataset.toneId === S.tone); });
         $('.snd-tones').classList.toggle('off', !S.msg);
         vol.value = S.vol; vol.style.setProperty('--p', S.vol * 100 + '%'); $('.snd-vol .val').textContent = Math.round(S.vol * 100) + '%';
-        $('.snd-vol').classList.toggle('off', !S.msg && !S.rx);
+        $('.snd-vol').classList.toggle('off', !S.msg && !S.rx && !S.join);
         const why = $('.snd-why'); why.textContent = hush(); why.hidden = !why.textContent;
       };
       subs.add(sync); sync();

@@ -60,3 +60,9 @@ body.no-names #fx .rx-name { display: none; }
 .wh-dots u { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, .35); box-shadow: 0 0 4px #000; }
 .wh-dots u.on { background: #fff; }
 @media (prefers-reduced-motion: reduce) { .wh-i, .hud, .tk { transition: none; } }
+
+/* ---- someone joined */
+.ntcs { top: 64px; }
+.ntc { background: rgba(16, 16, 19, .94); box-shadow: 0 6px 22px rgba(0, 0, 0, .35); }
+.ntc { pointer-events: none; }
+.omsg .re { display: block; width: auto; height: auto; background: none; font: 400 12px/1.35 var(--font); font-style: normal; color: rgba(255, 255, 255, .6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 280px; text-align: left; }

@@ -8,7 +8,7 @@
    screen capture, so viewers never see them.
    ========================================================================== */
 'use strict';
-const { app, BrowserWindow, ipcMain, screen, session, desktopCapturer, protocol, shell, globalShortcut, Tray, Menu, nativeImage, clipboard, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, session, desktopCapturer, protocol, shell, globalShortcut, Tray, Menu, nativeImage, clipboard, powerSaveBlocker, powerMonitor, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -366,6 +366,7 @@ function syncInput() {
 let wasActive = false, liveKey = '', defs = [], awake = 0;
 /** Which window is talking? Only one room at a time gets the overlay */
 function onPage(w, name, d) {
+  if (name === 'quit') { closeFor(w); return; }
   if (w === win) {
     if (name === 'state') mainState = d;
     if (name === 'awake') { if (d && !awake) awake = powerSaveBlocker.start('prevent-display-sleep'); else if (!d && awake) { powerSaveBlocker.stop(awake); awake = 0; } return; }
@@ -409,11 +410,19 @@ function onEvent(name, d) {
     case 'people': people = d; toOverlay('people', d); post(chat, 'ev', 'people', d); break;
     case 'levels': if (!inBeam() || Object.keys(d).length === 0) toOverlay('levels', d, Object.keys(d).length > 0 && S.hud !== 'off'); break;
     case 'chat': post(chat, 'ev', 'chat', d); if (!inBeam()) toOverlay('chat', d, !d.sys && S.chat.toasts && d.from !== 'host'); break;
+    case 'mrx': post(chat, 'ev', name, d); if (d.mine && !inBeam() && !(ok(chat) && chat.isVisible())) toOverlay(name, d, S.chat.toasts); break;
+    case 'mseen': post(chat, 'ev', name, d); break;
     case 'react': if (!inBeam() || !d.self) toOverlay('react', d, !inBeam()); break;
     case 'ink': if (!inBeam()) { toOverlay('box', overlayBox()); toOverlay('ink', d, true); } break;
     case 'poll': case 'ready': post(chat, 'ev', name, d); if (!inBeam()) toOverlay(name, d, true); break;
     case 'screen': if (!inBeam()) note(`${d.name} is sharing their screen too`); break;
-    case 'join': case 'leave': case 'ask': case 'count': if (!inBeam()) toOverlay(name, d, true); break;
+    case 'join': case 'knock':
+      if (inBeam()) break;
+      if (S.overlay) toOverlay(name, d, true);
+      else { const n = new Notification({ title: `${d.name} ${name === 'join' ? 'joined' : 'wants to join'}`, body: name === 'join' ? 'Someone is watching with you' : 'Open Beam to let them in', silent: true }); n.on('click', showMain); n.show(); }
+      break;
+    case 'closing': if (!inBeam()) note(d.s ? `Beam closes in ${d.s > 50 ? 'a minute' : d.s + ' seconds'}. Open it to stay longer` : 'Beam stays open'); break;
+    case 'leave': case 'ask': case 'count': if (!inBeam()) toOverlay(name, d, true); break;
     case 'typing': post(chat, 'ev', name, d); break;
     case 'defs': defs = Array.isArray(d) ? d : []; if (overlayReady) toOverlay('defs', defs); post(chat, 'ev', 'rdefs', defs); break;
   }
@@ -450,6 +459,8 @@ function drawTray() {
   ]));
 }
 function quit() { quitting = true; app.quit(); }
+/** A timer ran out in this window. Watching someone while people watch you: only that window goes */
+function closeFor(w) { if (w !== win && mainState && (mainState.live || mainState.viewers > 0)) w.close(); else quit(); }
 
 function change(p) {
   for (const [k, v] of Object.entries(p)) {
@@ -478,7 +489,8 @@ ipcMain.on('act', (e, name, ...a) => {
   else if (name === 'draw') setDrawing(a[0]);
   else if (name === 'close') closeChat();
   else if (name === 'pin') chatPinned = !!a[0];
-  else if (['react', 'say', 'typing', 'ink', 'vote', 'mic', 'pause'].includes(name)) act(name, ...a);
+  else if (name === 'seen') { if (powerMonitor.getSystemIdleState(3600) !== 'locked') act(name, ...a); } // nobody reads behind a locked screen
+  else if (['react', 'say', 'mrx', 'typing', 'ink', 'vote', 'mic', 'pause'].includes(name)) act(name, ...a);
 });
 ipcMain.on('history', (e, list) => { if (from(e, stage())) post(chat, 'ev', 'history', list); });
 ipcMain.handle('app', (e, name, a) => {

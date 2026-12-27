@@ -5,6 +5,7 @@
    reveal     iris-in when the stream starts
    countdown  3 · 2 · 1
    Cards      polls and ready checks
+   Notices    "Maya joined", big enough to see from the sofa
    Segs       sliding highlight behind every segmented control
    ========================================================================== */
 'use strict';
@@ -344,8 +345,9 @@ window.BeamParty = (function () {
       view() {
         const c = p.o.map(() => 0);
         votes.forEach(i => c[i]++);
-        return { id: p.id, q: p.q, o: p.o, c, n: votes.size, open: p.open, left: p.ends ? Math.max(0, p.ends - Date.now()) : 0, secs: p.secs };
+        return { id: p.id, q: p.q, o: p.o, c, n: votes.size, open: p.open, all: !!p.all, left: p.ends ? Math.max(0, p.ends - Date.now()) : 0, secs: p.secs };
       },
+      voted: who => votes.has(who),
       result() {
         const v = p.view(), top = Math.max(...v.c);
         if (!top) return `Poll closed: “${p.q}” got no votes`;
@@ -371,7 +373,7 @@ window.BeamParty = (function () {
     if (!p || typeof p !== 'object' || !Array.isArray(p.o) || p.o.length < 2 || p.o.length > 4) return null;
     return {
       id: String(p.id || '').slice(0, 12), q: String(p.q || '').slice(0, 90), o: p.o.map(s => String(s).slice(0, 40)),
-      c: p.o.map((_, i) => Math.max(0, (p.c && p.c[i]) | 0)), n: Math.max(0, p.n | 0), open: !!p.open, left: Math.max(0, p.left | 0), secs: Math.max(0, p.secs | 0)
+      c: p.o.map((_, i) => Math.max(0, (p.c && p.c[i]) | 0)), n: Math.max(0, p.n | 0), open: !!p.open, all: !!p.all, left: Math.max(0, p.left | 0), secs: Math.max(0, p.secs | 0)
     };
   }
   function cleanReady(r) {
@@ -459,7 +461,13 @@ window.BeamParty = (function () {
           b.classList.toggle('lose', !p.open && p.c[i] !== top);
         });
         c.el.classList.toggle('closed', !p.open);
-        c.foot.textContent = `${p.n} vote${p.n === 1 ? '' : 's'}` + (p.open ? (c.mine == null ? ' · tap to vote' : ' · tap to change') : ' · closed');
+        clearInterval(c.tick);
+        const till = performance.now() + p.left, foot = () => {
+          const s = Math.ceil((till - performance.now()) / 1000), votes = `${p.n} vote${p.n === 1 ? '' : 's'}`;
+          c.foot.textContent = p.open ? votes + (c.mine == null ? ' · tap to vote' : ' · tap to change') + (p.secs && s > 0 ? ` · ${s}s` : '') : (p.all ? 'Everyone voted' : votes + ' · closed');
+        };
+        foot();
+        if (p.open && p.secs) c.tick = setInterval(() => { if (c.el.isConnected) foot(); else clearInterval(c.tick); }, 250);
         if (!p.open) {
           if (was && c.hidden) { c.hidden = false; c.el.hidden = false; }
           if (was && top > 0 && o.party) o.party();
@@ -507,6 +515,54 @@ window.BeamParty = (function () {
     };
   }
 
+  // ------------------------------------------------------------- big notices
+  /* Someone is here! Shown over everything for a few seconds, or until you answer */
+  function Notices(root) {
+    const box = h('div', 'ntcs');
+    root.appendChild(box);
+    let arrivals = null;
+    function show(o) {
+      const el = h('div', 'ntc' + (o.kind ? ' ' + o.kind : '')), av = h('span', 'ntc-av'), t = h('div', 'ntc-t'), n = { el, gone: false, o };
+      el.setAttribute('role', 'status');
+      const fill = () => {
+        el.style.setProperty('--c', nameColor(o.name));
+        av.innerHTML = '<i></i><i></i><b></b>';
+        av.querySelector('b').textContent = o.count > 1 ? o.count : (Array.from(o.name)[0] || '?').toUpperCase();
+        t.textContent = ''; t.append(h('b', '', o.title), h('span', '', o.sub || ''));
+      };
+      fill();
+      el.append(av, t);
+      if (o.buttons) {
+        const r = h('div', 'ntc-r');
+        o.buttons.forEach(([label, main, fn]) => { const b = h('button', 'btn btn-sm ' + (main ? 'btn-primary' : 'btn-ghost'), label); b.type = 'button'; b.addEventListener('click', e => { e.stopPropagation(); n.close(); fn(); }); r.appendChild(b); });
+        el.appendChild(r);
+      } else el.addEventListener('click', e => { e.stopPropagation(); n.close(); });
+      n.close = () => { if (n.gone) return; n.gone = true; clearTimeout(n.t); const a = animate(el, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(-26px) scale(.94)' }], { duration: 240, easing: 'ease-in', fill: 'forwards' }); setTimeout(() => el.remove(), a ? 240 : 0); };
+      n.stay = ms => { clearTimeout(n.t); if (ms) n.t = setTimeout(n.close, ms); };
+      n.fill = p => { Object.assign(o, p); fill(); animate(el, [{ transform: 'scale(1)' }, { transform: 'scale(1.04)' }, { transform: 'scale(1)' }], { duration: 300 }); };
+      while (box.children.length > 2) box.firstChild.remove();
+      box.appendChild(el);
+      animate(el, [{ opacity: 0, transform: 'translateY(-46px) scale(.8)' }, { opacity: 1, transform: 'translateY(6px) scale(1.03)', offset: 0.6 }, { opacity: 1, transform: 'none' }], { duration: 560, easing: 'cubic-bezier(.2,.9,.3,1)' });
+      n.stay(o.ms);
+      return n;
+    }
+    return {
+      box, show,
+      /** Several at once share one notice */
+      join(name, sub) {
+        name = cleanName(name) || 'Someone';
+        if (arrivals && !arrivals.gone && arrivals.el.isConnected) {
+          const l = arrivals.names; l.push(name);
+          arrivals.fill({ name, count: l.length, title: l.length === 2 ? `${l[0]} and ${l[1]} joined` : `${l[l.length - 1]} and ${l.length - 1} others joined`, sub });
+          arrivals.stay(5200);
+          return;
+        }
+        arrivals = show({ kind: 'join', name, title: `${name} joined`, sub, ms: 5200 });
+        arrivals.names = [name];
+      }
+    };
+  }
+
   // Poll editor (host)
   const PRESETS = [['Next episode?', 'Yes!', 'Sleep first'], ['Snack break?', 'Yes please', 'Keep going'], ['How is it so far?', 'Loving it', 'It\'s okay', 'Not for me'], ['Too loud?', 'Turn it down', 'Perfect', 'Louder!']];
   function pollEditor(onStart) {
@@ -516,11 +572,11 @@ window.BeamParty = (function () {
       <div class="pe-pre"></div>
       <div class="field"><label for="peQ">Question</label><input id="peQ" maxlength="90" placeholder="What should we watch next?" autocomplete="off"></div>
       <div class="field"><span class="lbl">Answers (2 to 4)</span><div class="pe-opts"></div></div>
-      <div class="field"><span class="lbl">Closes after</span><div class="seg pe-time"><button type="button" data-v="30">30 s</button><button type="button" data-v="60" class="on">1 min</button><button type="button" data-v="0">When I end it</button></div></div>
+      <div class="field"><span class="lbl">Closes after</span><div class="seg pe-time"><button type="button" data-v="10" class="on">10 s</button><button type="button" data-v="30">30 s</button><button type="button" data-v="60">1 min</button><button type="button" data-v="0">I'll end it</button></div><p class="hint pe-hint">Or as soon as everyone has voted</p></div>
       <button class="btn btn-primary btn-block btn-lg">Start poll</button></form>`;
     const q = s => m.querySelector(s), form = q('form'), go = form.querySelector('.btn-lg');
     const ins = [0, 1, 2, 3].map(i => { const n = h('input'); n.maxLength = 40; n.placeholder = i < 2 ? `Answer ${i + 1}` : `Answer ${i + 1} (optional)`; n.autocomplete = 'off'; n.setAttribute('aria-label', `Answer ${i + 1}`); q('.pe-opts').appendChild(n); return n; });
-    let secs = 60;
+    let secs = 10;
     const answers = () => ins.map(i => i.value.trim()).filter(Boolean);
     const check = () => { go.disabled = !q('#peQ').value.trim() || answers().length < 2; };
     PRESETS.forEach(p => {
@@ -568,5 +624,5 @@ window.BeamParty = (function () {
     });
   }
 
-  return { Ink, cleanInk, Ambient, reveal, pulse, countdown, Poll, Ready, Cards, pollEditor, Segs, videoBox, COLORS };
+  return { Ink, cleanInk, Ambient, reveal, pulse, countdown, Poll, Ready, Cards, Notices, pollEditor, Segs, videoBox, COLORS };
 })();

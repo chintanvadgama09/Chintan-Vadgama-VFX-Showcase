@@ -156,9 +156,39 @@ class Overlay(service: Context) {
         panel?.add(m)
         if (m.mine || m.note || panel != null) return
         unread++; bubble.invalidate()
-        if (Hub.showChat) toast(m.name, m.text, 5200)
+        if (!Hub.showChat || !bubbleOn) return
+        toast(m.name, (if (m.reText.isEmpty()) "" else "↩ " + m.reText.take(60) + "\n") + m.text, 5200)
+        main.postDelayed({ if (awake()) Hub.saw(listOf(m)) }, 1300) // long enough to read it
     }
+    fun changed(m: Hub.Msg) { panel?.changed(m) }
+    private fun awake() = app.getSystemService(android.os.PowerManager::class.java).isInteractive && !app.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
     fun note(t: String, ms: Long = 3000) { if (panel == null) toast(null, t, ms) }
+
+    // ---------------------------------------------------------------- someone joined: big, at the top
+    private var banner: View? = null
+    private val bannerOff = Runnable { banner?.let { v -> banner = null; v.animate().alpha(0f).translationY(-40 * d).setDuration(220).withEndAction { remove(v) }.start() } }
+    fun big(name: String, title: String, sub: String, ms: Long = 5200) {
+        if (dead) return
+        main.removeCallbacks(bannerOff); banner?.let(::remove); banner = null
+        val tint = Type.color(name)
+        val face = label(name.trim().take(1).uppercase().ifEmpty { "?" }, 23, 0xFF0B0B0D.toInt(), true).apply { gravity = Gravity.CENTER; background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(tint) } }
+        val text = col().apply { addView(label(title, 19, Color.WHITE, true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(-2, -2)); if (sub.isNotBlank()) addView(label(sub, 13, 0xFFB4B4BD.toInt(), false), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(5) }) }
+        val card = row().apply {
+            background = GradientDrawable().apply { setColor(0xF0181819.toInt()); cornerRadius = 25 * d; setStroke(max(1, dp(1.2)), (tint and 0xFFFFFF) or 0x73000000) }
+            setPadding(dp(12), dp(12), dp(22), dp(12))
+            addView(face, LinearLayout.LayoutParams(dp(50), dp(50)))
+            addView(text, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(14) })
+        }
+        val wide = min(dp(400), sw - dp(24))
+        card.measure(View.MeasureSpec.makeMeasureSpec(wide, View.MeasureSpec.AT_MOST), View.MeasureSpec.UNSPECIFIED)
+        val room = dp(16) // for the little bounce
+        val wrap = FrameLayout(ctx).apply { clipChildren = false; addView(card, FrameLayout.LayoutParams(card.measuredWidth, card.measuredHeight, Gravity.CENTER)) }
+        val p = params(card.measuredWidth + room, card.measuredHeight + room, LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE).apply { alpha = clear(); x = (sw - width) / 2; y = dp(44) }
+        if (!add(wrap, p)) return
+        banner = wrap
+        if (!Hub.calm) { card.alpha = 0f; card.scaleX = 0.8f; card.scaleY = 0.8f; card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(420).setInterpolator(OvershootInterpolator(1.7f)).start() }
+        main.postDelayed(bannerOff, ms)
+    }
     fun bring() { if (bubbleOn) { bp.x = dp(6); update(bubble, bp); wake() } }
 
     fun close() {
@@ -166,7 +196,7 @@ class Overlay(service: Context) {
         dead = true
         main.removeCallbacksAndMessages(null)
         ctx.unregisterComponentCallbacks(turned)
-        listOfNotNull(rxWin, inkWin, tip, arc, bin, panel?.root).forEach(::remove)
+        listOfNotNull(rxWin, inkWin, tip, banner, arc, bin, panel?.root).forEach(::remove)
         if (bubbleOn) remove(bubble)
     }
 
@@ -376,6 +406,11 @@ class Overlay(service: Context) {
         private val input = EditText(ctx)
         private lateinit var mic: Btn
         private lateinit var pause: Btn
+        private var re: Hub.Msg? = null
+        private val reBar = row().apply { background = pill(0xFF1F1F24.toInt(), 12, false); visibility = View.GONE; setPadding(dp(12), dp(4), dp(2), dp(4)) }
+        private val reText = label("", 12, 0xFFC8C8D0.toInt(), false).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+        private var openLine: Line? = null
+        private val lines = HashMap<String, Line>()
         private val body = col()
         val root = object : FrameLayout(ctx) {
             override fun dispatchKeyEvent(e: KeyEvent): Boolean { if (e.keyCode == KeyEvent.KEYCODE_BACK && e.action == KeyEvent.ACTION_UP) { hidePanel(); return true }; return super.dispatchKeyEvent(e) }
@@ -420,6 +455,7 @@ class Overlay(service: Context) {
             }
             line.addView(input, LinearLayout.LayoutParams(0, dp(40), 1f))
             line.addView(icon("M21 3L10 14M21 3l-7 18-4-7-7-4z", "Send") { send() })
+            body.addView(reBar, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(10), dp(4), dp(10), 0) })
             body.addView(line)
             // Controls
             val foot = row().apply { setPadding(dp(10), dp(8), dp(10), dp(10)); setBackgroundColor(0xFF0E0E11.toInt()) }
@@ -439,6 +475,7 @@ class Overlay(service: Context) {
             body.scaleX = 0.7f; body.scaleY = 0.7f; body.alpha = 0f
             body.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(210).setInterpolator(OvershootInterpolator(0.9f)).start()
             toEnd()
+            Hub.saw(Hub.chat)
             return true
         }
         fun shut() {
@@ -457,20 +494,84 @@ class Overlay(service: Context) {
                 i
             } else { lp.height = min(h, (sh * 0.5f).toInt()); update(root, lp) }
         }
-        private fun send() { val t = input.text.toString().trim(); if (t.isEmpty()) return; Hub.act("say", t); input.setText("") }
+        private fun send() { val t = input.text.toString().trim(); if (t.isEmpty()) return; Hub.act("say", t, re?.id ?: ""); input.setText(""); answer(null) }
+
+        // Hold or tap a message: react or reply
+        private fun answer(m: Hub.Msg?) {
+            re = m
+            if (reBar.childCount == 0) { reBar.addView(reText, LinearLayout.LayoutParams(0, -2, 1f)); reBar.addView(icon("M6 6l12 12M18 6L6 18", "Don't reply") { answer(null) }.apply { layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)) }) }
+            reBar.visibility = if (m == null) View.GONE else View.VISIBLE
+            if (m == null) return
+            reText.text = "↩ " + (if (m.mine) "You" else m.name) + ": " + m.text.replace('\n', ' ')
+            input.requestFocus()
+            ctx.getSystemService(InputMethodManager::class.java).showSoftInput(input, 0)
+        }
+        private inner class Line(val m: Hub.Msg) {
+            val v = col()
+            private val chips = row()
+            private val body = col().apply { background = pill(if (m.mine) Color.WHITE else 0xFF26262B.toInt(), 15, false); setPadding(dp(12), dp(7), dp(12), dp(8)) }
+            private val words = label(m.text, 14, if (m.mine) 0xFF09090B.toInt() else Color.WHITE, false).apply { maxWidth = w - dp(70) }
+            private var menu: View? = null
+            private val side = if (m.mine) Gravity.END else Gravity.START
+            init {
+                if (!m.mine) v.addView(label(m.name, 11, Type.color(m.name), true), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(4); bottomMargin = dp(2) })
+                if (m.reText.isNotEmpty()) body.addView(label("↩ " + m.reName + ": " + m.reText, 12, if (m.mine) 0xFF5B5B64.toInt() else 0xFFA1A1AA.toInt(), false).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; maxWidth = w - dp(70) }, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(4) })
+                body.addView(words)
+                v.addView(body, LinearLayout.LayoutParams(-2, -2).apply { gravity = side })
+                v.addView(chips, LinearLayout.LayoutParams(-2, -2).apply { gravity = side; topMargin = dp(3) })
+                if (m.id.isNotEmpty()) {
+                    body.isClickable = true; body.isFocusable = false
+                    body.setOnClickListener { toggle() }
+                    body.setOnLongClickListener { toggle(); true }
+                }
+                paint()
+            }
+            fun paint() {
+                if (m.mine) { // one grey tick: sent. Two green ones: seen
+                    val s = android.text.SpannableString(m.text + (if (m.seen) "  ✓✓" else "  ✓")); val at = m.text.length + 2
+                    s.setSpan(android.text.style.ForegroundColorSpan(if (m.seen) 0xFF0F9F5A.toInt() else 0xFFA1A1AA.toInt()), at, s.length, 0); s.setSpan(android.text.style.RelativeSizeSpan(0.85f), at, s.length, 0); s.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), at, s.length, 0)
+                    words.text = s; words.contentDescription = m.text + (if (m.seen) ", seen" else ", sent")
+                }
+                chips.removeAllViews()
+                chips.visibility = if (m.rx.isEmpty()) View.GONE else View.VISIBLE
+                m.rx.take(6).forEachIndexed { i, r ->
+                    chips.addView(row().apply {
+                        background = pill(if (r.own) 0xFF45454D.toInt() else 0xFF26262B.toInt(), 12, true); setPadding(dp(7), dp(3), dp(7), dp(3)); contentDescription = r.emoji
+                        addView(ImageView(ctx).apply { setImageBitmap(Art.of(r, dp(15))) })
+                        if (r.n > 1) addView(label("${r.n}", 11, Color.WHITE, true).apply { setPadding(dp(4), 0, 0, 0) })
+                        setOnClickListener { Hub.act("mrx", m.id, r.id) }
+                    }, LinearLayout.LayoutParams(-2, dp(24)).apply { if (i > 0) marginStart = dp(4) })
+                }
+            }
+            fun toggle() {
+                val was = menu; openLine?.close()
+                if (was != null) return
+                body.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                val bar = row().apply { background = pill(0xFF2E2E34.toInt(), 19, true); setPadding(dp(4), 0, dp(2), 0) }
+                listOf("❤️", "😂", "😮", "😭", "👍", "🔥").forEach { e ->
+                    bar.addView(ImageView(ctx).apply { setImageBitmap(Art.of(Hub.Rx(e, e, "", "", ""), dp(23))); scaleType = ImageView.ScaleType.CENTER; background = tap(17); contentDescription = e; setOnClickListener { close(); Hub.act("mrx", m.id, e) } }, LinearLayout.LayoutParams(dp(35), dp(38)))
+                }
+                bar.addView(icon("M9 14L4 9l5-5M4 9h10a6 6 0 0 1 6 6v4", "Reply") { close(); answer(m) }.apply { layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)) })
+                v.addView(bar, LinearLayout.LayoutParams(-2, -2).apply { gravity = side; topMargin = dp(5) })
+                menu = bar; openLine = this
+                bar.scaleX = 0.8f; bar.scaleY = 0.8f; bar.alpha = 0f; bar.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(170).setInterpolator(OvershootInterpolator(1.4f)).start()
+                scroll.post { val r = android.graphics.Rect(0, 0, bar.width, bar.height + dp(6)); bar.requestRectangleOnScreen(r, false) }
+            }
+            fun close() { menu?.let(v::removeView); menu = null; if (openLine === this) openLine = null }
+        }
+        fun changed(m: Hub.Msg) { lines[m.id]?.paint() }
         private fun toEnd() { scroll.post { scroll.fullScroll(View.FOCUS_DOWN) } }
 
         fun add(m: Hub.Msg, move: Boolean = true) {
             list.findViewWithTag<View>("empty")?.let(list::removeView)
             if (m.note) list.addView(label(m.text, 12, MUTED, false).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
             else {
-                val b = col()
-                if (!m.mine) b.addView(label(m.name, 11, Type.color(m.name), true), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(4); bottomMargin = dp(2) })
-                b.addView(label(m.text, 14, if (m.mine) 0xFF09090B.toInt() else Color.WHITE, false).apply { background = pill(if (m.mine) Color.WHITE else 0xFF26262B.toInt(), 15, false); setPadding(dp(12), dp(7), dp(12), dp(8)); maxWidth = w - dp(70) }, LinearLayout.LayoutParams(-2, -2).apply { gravity = if (m.mine) Gravity.END else Gravity.START })
-                list.addView(b, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8); gravity = if (m.mine) Gravity.END else Gravity.START })
+                val b = Line(m)
+                if (m.id.isNotEmpty()) lines[m.id] = b
+                list.addView(b.v, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8); gravity = if (m.mine) Gravity.END else Gravity.START })
             }
             while (list.childCount > 60) list.removeViewAt(0)
-            if (move) toEnd()
+            if (move) { toEnd(); if (awake()) Hub.saw(listOf(m)) }
         }
         fun quick() {
             strip.removeAllViews()

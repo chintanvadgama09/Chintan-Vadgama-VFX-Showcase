@@ -310,6 +310,7 @@
       app.tell(name, d === undefined ? null : name === 'react' ? { name: d.name, self: !!d.self, def: { id: d.def.id, e: d.def.e, img: d.def.img, c: d.def.c, fx: d.def.fx } } : d);
     },
     pick,
+    quit: () => app.tell('quit', null),
     host(a) {
       api = a;
       app.call('settings').then(r => {
@@ -342,6 +343,6 @@
   };
   app.onDo((name, ...a) => {
     if (run[name]) run[name](...a);
-    else if (api && typeof api[name] === 'function' && ['react', 'say', 'typing', 'mic', 'draw', 'chat', 'ink', 'vote', 'start', 'stop', 'pause', 'sleep', 'people', 'state'].includes(name)) api[name](...a);
+    else if (api && typeof api[name] === 'function' && ['react', 'say', 'mrx', 'seen', 'typing', 'mic', 'draw', 'chat', 'ink', 'vote', 'start', 'stop', 'pause', 'sleep', 'people', 'state'].includes(name)) api[name](...a);
   });
 })();

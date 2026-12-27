@@ -3,6 +3,10 @@ package cvapps.beam
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.Drawable
+import android.os.Build
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -13,6 +17,7 @@ import android.util.Base64
 import android.util.LruCache
 import android.view.View
 import org.json.JSONObject
+import java.nio.ByteBuffer
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
@@ -24,6 +29,20 @@ import kotlin.random.Random
 object Art {
     private val made = LruCache<String, Bitmap>(80)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { textAlign = Paint.Align.CENTER }
+    /** GIFs and other moving pictures: a fresh one each time, playing from the start. Null when it doesn't move */
+    fun moving(r: Hub.Rx, px: Int): Drawable? {
+        if (Build.VERSION.SDK_INT < 28 || !(r.img.startsWith("data:image/gif") || r.img.startsWith("data:image/webp"))) return null
+        return try {
+            val b = files.get(r.id) ?: Base64.decode(r.img.substringAfter(','), Base64.DEFAULT).also { files.put(r.id, it) }
+            val d = ImageDecoder.decodeDrawable(ImageDecoder.createSource(ByteBuffer.wrap(b)))
+            if (d !is AnimatedImageDrawable) return null
+            val k = px.toFloat() / max(d.intrinsicWidth, d.intrinsicHeight)
+            d.setBounds(0, 0, max(1, (d.intrinsicWidth * k).toInt()), max(1, (d.intrinsicHeight * k).toInt()))
+            d.start()
+            d
+        } catch (_: Exception) { null }
+    }
+    private val files = LruCache<String, ByteArray>(24)
     fun of(r: Hub.Rx, px: Int): Bitmap = made.get(r.id + px) ?: draw(r, px).also { made.put(r.id + px, it) }
     private fun draw(r: Hub.Rx, px: Int): Bitmap {
         if (r.img.startsWith("data:image/")) try {
@@ -47,7 +66,7 @@ object Art {
 
 /** Reactions floating up one edge of the screen. The window only exists while something is moving. */
 class RxView(ctx: Context, private val empty: () -> Unit) : View(ctx) {
-    private class P(val art: Bitmap, val name: String, val color: Int, val x: Float, val sway: Float, val phase: Float, val rise: Float, val life: Float, val tilt: Float, val born: Long)
+    private class P(val art: Bitmap, val film: Drawable?, val name: String, val color: Int, val x: Float, val sway: Float, val phase: Float, val rise: Float, val life: Float, val tilt: Float, val born: Long)
     private class Dot(val x: Float, val y: Float, val vx: Float, val vy: Float, val color: Int, val born: Long)
     private val d = resources.displayMetrics.density
     private val all = ArrayList<P>()
@@ -61,7 +80,7 @@ class RxView(ctx: Context, private val empty: () -> Unit) : View(ctx) {
         if (all.size > 40) all.removeAt(0)
         val now = System.nanoTime()
         val size = (46 * d * scale).toInt()
-        all += P(Art.of(r, size), name.take(14), Type.color(name), 0.3f + Random.nextFloat() * 0.4f, (6 + Random.nextFloat() * 9) * d, Random.nextFloat() * 6f, 0.72f + Random.nextFloat() * 0.24f, 2.5f + Random.nextFloat() * 0.7f, (Random.nextFloat() - 0.5f) * 22f, now)
+        all += P(Art.of(r, size), if (all.count { it.film != null } < 6) Art.moving(r, size) else null, name.take(14), Type.color(name), 0.3f + Random.nextFloat() * 0.4f, (6 + Random.nextFloat() * 9) * d, Random.nextFloat() * 6f, 0.72f + Random.nextFloat() * 0.24f, 2.5f + Random.nextFloat() * 0.7f, (Random.nextFloat() - 0.5f) * 22f, now)
         if (!calm && (r.fx == "confetti" || r.emoji == "🎉" || r.emoji == "🥳")) repeat(18) {
             dots += Dot(0.5f, 0.93f, (Random.nextFloat() - 0.5f) * 210 * d, -(300 + Random.nextFloat() * 330) * d, PARTY[it % PARTY.size], now)
         }
@@ -85,7 +104,8 @@ class RxView(ctx: Context, private val empty: () -> Unit) : View(ctx) {
             c.rotate(p.tilt * sin(t * 5f + p.phase))
             c.scale(pop, pop)
             pic.alpha = (a * 255).toInt()
-            c.drawBitmap(p.art, -p.art.width / 2f, -p.art.height / 2f, pic)
+            if (p.film != null) { c.translate(-p.film.bounds.width() / 2f, -p.film.bounds.height() / 2f); p.film.alpha = pic.alpha; p.film.draw(c); c.translate(p.film.bounds.width() / 2f, p.film.bounds.height() / 2f) }
+            else c.drawBitmap(p.art, -p.art.width / 2f, -p.art.height / 2f, pic)
             if (p.name.isNotEmpty()) {
                 val tw = label.measureText(p.name) / 2 + 6 * d; val ty = p.art.height / 2f + 9 * d
                 box.set(-tw, ty - 8 * d, tw, ty + 8 * d)

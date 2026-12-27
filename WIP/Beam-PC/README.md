@@ -2,7 +2,7 @@
 
 Beam as an app: the same rooms, links, chat, voices and drawings as the website, plus an overlay that only you see while you share.
 
-**Installer:** `dist/Beam-Setup-1.3.0.exe`. Windows shows "unknown publisher" the first time, because the app isn't signed: choose **More info → Run anyway**.
+**Installer:** `dist/Beam-Setup-1.5.0.exe`. Windows shows "unknown publisher" the first time, because the app isn't signed: choose **More info → Run anyway**.
 
 **Updating:** close Beam first (also from its icon next to the clock), then run the new installer. It replaces the old version and keeps your settings and your invite link.
 
@@ -31,7 +31,10 @@ Open **Watch someone** and press the screen button at the top right to share you
 - **Relay:** the login is not in the app. Copy your private setup link, then press **Paste setup link** under **Settings → Connection**. Once is enough.
 - Games in *exclusive* full screen can't show any overlay. Use *borderless* in the game's settings.
 - **Mic and speaker:** the small arrow next to the mic button lists them. If Windows' default microphone isn't a real one, like "Stereo Mix", Beam picks a real one and tells you.
-- **Sounds:** the message tone and the reaction sounds have their own switches under **Settings → Sounds**. Viewers never hear yours: Windows leaves Beam's own sound out of what you share.
+- **When someone joins,** a big notice and a soft sound tell you, also over your game or movie. Only you see it.
+- **Auto close:** the clock at the top. Pick 10 minutes, 30 minutes, 1 hour or your own time. When it runs out, sharing stops, everyone is disconnected and Beam closes. While you watch, it's behind the ✨ button and closes only that window.
+- **Ticks, reactions and replies** work in the **Alt + C** chat too. Point at a message for the two small buttons. A message that pops up over your game counts as seen after a moment, so the tick turns green for whoever wrote it.
+- **Sounds:** the message tone, the reaction sounds and the welcome sound have their own switches under **Settings → Sounds**. Viewers never hear yours: Windows leaves Beam's own sound out of what you share.
 - The mouse wheel can't open over programs that run as administrator. Windows blocks that.
 
 ## Build it

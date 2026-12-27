@@ -114,11 +114,17 @@ window.BeamSocial = (function () {
   const BMAP = new Map(BUILTIN.map(d => [d.id, d]));
   const IMG_RE = /^data:image\/(png|webp|jpeg|gif);base64,[A-Za-z0-9+/=]+$/;
 
+  /** A tiny file can still unpack into a gigantic moving picture */
+  function huge(img) {
+    if (!img.startsWith('data:image/gif')) return false;
+    try { const b = atob(img.slice(22, 38)), n = i => b.charCodeAt(i) | b.charCodeAt(i + 1) << 8; return n(6) * n(8) > 1e6; } catch (e) { return true; }
+  }
+
   function sanitize(d) {
     if (!d || typeof d !== 'object') return null;
     const out = { id: '', e: '', img: '', by: '' };
     if (typeof d.e === 'string') out.e = graphemes(d.e.replace(/[\u0000-\u001f\u007f]/g, '').trim()).slice(0, 6).join('');
-    if (typeof d.img === 'string' && d.img.length < 140000 && IMG_RE.test(d.img)) out.img = d.img;
+    if (typeof d.img === 'string' && d.img.length < 140000 && IMG_RE.test(d.img) && !huge(d.img)) out.img = d.img;
     if (!out.e && !out.img) return null;
     if (typeof d.by === 'string') out.by = cleanName(d.by);
     out.id = 'c' + hash(out.e + '\u0001' + out.img);
@@ -722,7 +728,7 @@ window.BeamSocial = (function () {
               <input id="crE" class="cr-input" maxlength="16" placeholder="🦄  or  LOL" autocomplete="off" spellcheck="false">
               <div class="cr-quick"></div>
               <div class="cr-or"><span>or</span></div>
-              <button type="button" class="btn btn-ghost btn-sm" data-img>${svg('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>')}<span>Use a picture</span></button>
+              <button type="button" class="btn btn-ghost btn-sm" data-img>${svg('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>')}<span>Use a picture or GIF</span></button>
               <input type="file" accept="image/*" hidden data-imgf>
             </div>
           </div>
@@ -756,13 +762,25 @@ window.BeamSocial = (function () {
       q('[data-imgf]').addEventListener('change', async ev => {
         const f = ev.target.files && ev.target.files[0];
         ev.target.value = '';
-        if (!f) return;
-        try {
-          st.img = await shrinkImage(f, doc);
-          st.e = ''; input.value = '';
-          preview(); setNote('');
-        } catch (e) { setNote(e.message || 'Could not use that picture', 'bad'); }
+        if (f) use(f);
       });
+      let turn = 0;
+      async function use(f) {
+        const me = ++turn, slow = setTimeout(() => setNote('Getting it ready…'), 250);
+        save.disabled = true;
+        try {
+          const r = await shrinkImage(f, doc);
+          if (me !== turn) return;
+          st.img = r.url;
+          st.e = ''; input.value = '';
+          preview(); setNote(r.cut ? 'It\'s a long one, so the first 6 seconds are used' : '');
+        } catch (e) { if (me === turn) { preview(); setNote(e.message || 'Could not use that picture', 'bad'); } } finally { clearTimeout(slow); }
+      }
+      // Drop a picture on it, or paste one
+      const pictureIn = d => [...((d && d.files) || [])].find(f => /^image\//.test(f.type));
+      m.addEventListener('dragover', e => { e.preventDefault(); });
+      m.addEventListener('drop', e => { e.preventDefault(); const f = pictureIn(e.dataTransfer); if (f) use(f); });
+      card.addEventListener('paste', e => { const f = pictureIn(e.clipboardData); if (f) { e.preventDefault(); use(f); } });
       q('[data-test]').addEventListener('click', () => { const g = glyphBox.firstChild; if (g) press(g); });
 
       function close() {
@@ -791,9 +809,14 @@ window.BeamSocial = (function () {
     return { open };
   }
 
-  function shrinkImage(file, doc) {
+  /** Any picture → { url }, small enough to send around. See-through parts stay see-through, and what moves keeps moving */
+  async function shrinkImage(file, doc) {
+    if (!/^image\//.test(file.type)) throw new Error('That is not a picture');
+    const moving = window.BeamGif && await window.BeamGif.make(file, doc);
+    return moving || { url: await stillImage(file, doc) };
+  }
+  function stillImage(file, doc) {
     return new Promise((res, rej) => {
-      if (!/^image\//.test(file.type)) { rej(new Error('That is not a picture')); return; }
       const url = URL.createObjectURL(file);
       const img = new Image();
       img.onload = () => {
@@ -807,102 +830,12 @@ window.BeamSocial = (function () {
         g.drawImage(img, (S - w) / 2, (S - hh) / 2, w, hh);
         let out = c.toDataURL('image/webp', 0.85);
         if (!out.startsWith('data:image/webp')) out = c.toDataURL('image/png');
-        if (out.length > 140000) out = c.toDataURL('image/jpeg', 0.8);
         if (out.length > 140000) { rej(new Error('That picture is too detailed')); return; }
         res(out);
       };
       img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Could not open that picture')); };
       img.src = url;
     });
-  }
-
-  // ------------------------------------------------------------- chat
-  function ChatView(root, opts) {
-    root.classList.add('chat');
-    const list = h('div', 'chat-list');
-    list.setAttribute('role', 'log');
-    list.setAttribute('aria-live', 'polite');
-    const empty = h('div', 'chat-empty');
-    empty.innerHTML = '<span class="chat-empty-i">💬</span>';
-    empty.appendChild(h('span', null, opts.empty || 'No messages yet. Say hi 👋'));
-    list.appendChild(empty);
-    const jump = h('button', 'chat-jump', 'New messages ↓');
-    jump.type = 'button';
-    jump.hidden = true;
-    const typing = h('div', 'chat-typing');
-    const form = h('form', 'chat-form');
-    const slot = h('div', 'chat-slot');
-    const input = h('input', 'chat-input');
-    input.type = 'text'; input.maxLength = 500; input.placeholder = opts.placeholder || 'Message…';
-    input.setAttribute('enterkeyhint', 'send'); input.autocomplete = 'off'; input.setAttribute('aria-label', 'Message');
-    const send = h('button', 'chat-send');
-    send.type = 'submit';
-    send.setAttribute('aria-label', 'Send');
-    send.innerHTML = svg('<path d="M4.5 12.5L20 4l-5.5 16-3-6.5z"/><path d="M11.5 13.5L20 4"/>');
-    form.append(slot, input, send);
-    root.append(list, jump, typing, form);
-
-    let last = null, typingTimer = null, lastTyping = 0;
-    const seen = new Set();
-    const nearBottom = () => list.scrollHeight - list.scrollTop - list.clientHeight < 80;
-    const toEnd = smooth => list.scrollTo({ top: list.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
-    list.addEventListener('scroll', () => { if (nearBottom()) jump.hidden = true; }, { passive: true });
-    jump.addEventListener('click', () => { toEnd(true); jump.hidden = true; });
-    form.addEventListener('submit', e => {
-      e.preventDefault();
-      const t = cleanText(input.value);
-      if (!t) return;
-      if (opts.onSend(t) !== false) { input.value = ''; upd(); }
-      input.focus();
-    });
-    const upd = () => send.classList.toggle('ready', !!input.value.trim());
-    input.addEventListener('input', () => {
-      upd();
-      const now = Date.now();
-      if (input.value && now - lastTyping > 2500 && opts.onTyping) { lastTyping = now; opts.onTyping(); }
-    });
-
-    function add(m, mine) {
-      if (!m || typeof m.text !== 'string') return false;
-      if (m.id) { if (seen.has(m.id)) return false; seen.add(m.id); if (seen.size > 600) seen.delete(seen.values().next().value); }
-      if (empty.parentNode) empty.remove();
-      const stick = nearBottom() || mine;
-      if (m.sys) {
-        list.appendChild(h('div', 'chat-sys', m.text));
-        last = null;
-      } else {
-        const key = mine ? '@me' : (m.from || m.name);
-        const ts = Number(m.ts) || Date.now();
-        const grouped = !!(last && last.key === key && ts - last.ts < 120000);
-        const row = h('div', 'msg' + (mine ? ' mine' : '') + (grouped ? ' grouped' : ''));
-        if (!mine && !grouped) {
-          const nm = h('div', 'msg-name', m.name || 'Guest');
-          nm.style.color = nameColor(m.name);
-          if (m.host) nm.appendChild(h('span', 'msg-host', 'HOST'));
-          row.appendChild(nm);
-        }
-        const b = h('div', 'msg-b', m.text);
-        if (isEmojiOnly(m.text)) b.classList.add('big');
-        b.title = new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-        row.appendChild(b);
-        list.appendChild(row);
-        last = { key, ts };
-        if (typing.dataset.who === (m.name || '')) typing.classList.remove('on');
-      }
-      while (list.children.length > 250) list.firstChild.remove();
-      if (stick) requestAnimationFrame(() => toEnd(true));
-      else jump.hidden = false;
-      return true;
-    }
-    function setTyping(name) {
-      typing.dataset.who = name;
-      typing.textContent = '';
-      typing.append(h('span', 'dots', ''), document.createTextNode(`${name} is typing…`));
-      typing.classList.add('on');
-      clearTimeout(typingTimer);
-      typingTimer = setTimeout(() => typing.classList.remove('on'), 3500);
-    }
-    return { add, setTyping, input, slot, form, list, toEnd: () => toEnd(false) };
   }
 
   // Message pop-ups over the video (chat closed / fullscreen). They spring in,
@@ -963,7 +896,9 @@ window.BeamSocial = (function () {
         n.style.color = nameColor(name);
         const t = h('span', 'cf-text', m.text);
         if (isEmojiOnly(m.text)) t.classList.add('big');
-        body.append(n, t);
+        body.append(n);
+        if (m.re) body.append(h('span', 'cf-re', '↩ ' + m.re.t));
+        body.append(t);
         b.append(av, body);
         b.addEventListener('click', e => { e.stopPropagation(); if (b._swiped) return; onOpen(); });
         swipe(b);
@@ -1102,7 +1037,7 @@ window.BeamSocial = (function () {
 
   return {
     store, rid, cleanName, cleanText, nameColor, haptic, svg,
-    Wire, Reactions, Recent, Look, FX, Strip, Picker, Creator, ChatView, Floats, glyph,
+    Wire, Reactions, Recent, Look, FX, Strip, Picker, Creator, Floats, glyph, isEmojiOnly,
     Test: { pattern: testPattern, randomSample, Bots, secretTaps }
   };
 })();

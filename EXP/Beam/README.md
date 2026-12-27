@@ -45,9 +45,26 @@ Anyone in the room can share while they watch, so two or three people can show t
 - Browsers on phones can't share a screen. The Android app can.
 - Don't want it? Turn off **Others can share too** under **Settings → Room**.
 
+## Who comes in, and when it ends
+
+- **Someone joins:** a big notice with their name and a soft sound, for everyone. Both can be turned off under **Settings → Sounds**.
+- **Ask me before anyone joins** (**Settings → Room**, off by default): new people wait outside until you press **Let in**. Someone you already let in can come back without asking until you close Beam.
+- **Auto close:** 10 minutes, 30 minutes, 1 hour or your own time. A card asks one minute before, so you can stay longer.
+  - For the one who shares (the clock at the top, or **Settings → Room**): sharing stops and everyone is disconnected.
+  - For a viewer (behind the ✨ button): only they leave.
+  - The apps then close themselves. A website can't close its own tab, so there you see a closing screen.
+
 ## Zoom
 
 Pinch, use the mouse wheel, or press the magnifier for a slider. Drag to look around. **Fit** and **Fill** are next to the slider. On a keyboard: **+**, **−** and **0** for back to normal. Drawings and reactions stay in the right place.
+
+## Volume and brightness
+
+- **Buttons:** 🔊 and ☀️ at the bottom left of the video open a slider each. With a mouse, just point at them. A click on 🔊 mutes.
+- **Swipe on a phone:** up or down on the **left half** of the picture for brightness, on the **right half** for volume. While you're zoomed in, a finger moves the picture instead.
+- **Keyboard:** **↑** and **↓** for volume, with **Shift** for brightness.
+- The volume is the stream's only. Voices and your other apps stay as they are. In the Android app, brightness changes the screen itself while you watch. In a browser it makes the picture darker or brighter.
+- iPhones don't let a website change the volume, so use the buttons on the phone there.
 
 ## Apps
 
@@ -89,7 +106,8 @@ If viewers hear themselves echo, share a **tab** instead of the whole screen: wh
 
 A soft tone when someone writes, and a small sound for each reaction. Everyone sets their own, on their own device, under **Settings → Sounds** (on a phone: the settings button over the video, then **Sounds**).
 
-- **Message tone** and **Reaction sounds** each have a switch. There are four tones to pick from, and one volume for both.
+- **Message tone**, **Reaction sounds** and **Someone joins** each have a switch. There are four message tones to pick from, and one volume for all.
+- **Vibrate** (Android): a short buzz for messages, and when someone joins.
 - Your own messages are silent. When the chat is open in front of you, the tone is softer.
 - They play through the speaker you chose and never go into the stream. If your browser can't keep them out while you share the whole computer's sound, they stay quiet until you stop, and the page says so.
 - A viewer who mutes Beam mutes these too.
@@ -97,7 +115,7 @@ A soft tone when someone writes, and a small sound for each reaction. Everyone s
 ## Watch party
 
 - **Draw and point:** ✏️ on the PC, or ✨ → **Draw** on the phone. Everyone sees it in the same spot on the picture. The laser follows your finger or mouse. Drawings fade by themselves.
-- **Poll:** ask a question with 2 to 4 answers. Votes update live, and the result goes in the chat.
+- **Poll:** ask a question with 2 to 4 answers. It runs for 10 seconds, or as long as you choose. The result shows as soon as everyone has voted, and goes in the chat.
 - **Ready check:** when everyone has tapped **I'm ready**, a 3 · 2 · 1 starts by itself.
 - **3 · 2 · 1:** a countdown on every screen. It also plays when you start sharing (you can turn that off).
 - **Ambient light:** the picture's colours glow around it, and fill the black bars on phones.
@@ -118,9 +136,12 @@ For the least delay: 5 GHz Wi-Fi or a cable on the PC, H.264, and a profile your
 ## Chat & reactions
 
 - **Chat:** everyone in the room can chat. On the phone, tap 💬. It docks under the video when the phone is upright, and beside it when the phone is sideways. In fullscreen it opens as a small floating window over the picture instead. With the chat closed, new messages pop up over the video (also in fullscreen): tap one to open the chat, swipe it away to dismiss it. Late joiners see the recent history.
+- **Ticks:** a grey tick means sent. Two green ones mean someone has seen it: it was on their screen in the chat, or popped up over their picture or game. Hold the message (or point at the tick) to see who.
+- **React to a message:** hold it on a phone, or point at it with a mouse and press the smiley. Two quick taps send a ❤️. Tap a reaction under a message to add yours, or to take it back.
+- **Reply:** swipe a message to the side, or press the arrow next to it. Tap the quote in a reply to jump to the message it answers.
 - **Pop-out chat (PC, Chrome/Edge):** click the small window button above the chat. Chat and reactions then float on top of everything while you watch in another tab or app.
 - **Reactions:** 18 built-in reactions, each with its own animation (silent). Tap the smiley ➕ for the full set. On a phone held sideways, your recent reactions sit in a rail on the right edge.
-- **Custom reactions:** in the reaction picker, tap **＋** and use any emoji, short text (e.g. "LOL") or a picture. It's shared with everyone in the room automatically, and saved in your browser for next time.
+- **Custom reactions:** in the reaction picker, tap **＋** and use any emoji, short text (e.g. "LOL"), a picture or a **GIF**. See-through PNGs stay see-through. GIFs longer than 6 seconds are cut. It's shared with everyone in the room automatically, and saved in your browser for next time.
 
 ## Phone viewing
 
@@ -169,5 +190,5 @@ Only your PC needs this; she doesn't need to do anything. A relay adds delay, so
 
 - **Signaling** (the initial handshake) uses the free public PeerJS server. You can point it at your own server under **Settings → Connection**.
 - **Media** flows directly between the PC and each phone over encrypted WebRTC (DTLS-SRTP). One connection per viewer carries the picture, the sound and the voices. It's ready before you press Start, so sharing begins right away, and changing the source or codec doesn't reconnect anyone.
-- **Files:** `app.js` (host and viewer), `link.js` (the connection), `voice.js` and `worklets/` (voice chat), `sound.js` (message tones and reaction sounds, worked out in code, no sound files), `party.js` (drawing, polls, countdown, light), `snap.js` (snapshots), `zoom.js` (zooming), `screens.js` (several people sharing), `social.js` (chat and reactions).
+- **Files:** `app.js` (host and viewer), `link.js` (the connection), `voice.js` and `worklets/` (voice chat), `sound.js` (message tones and reaction sounds, worked out in code, no sound files), `party.js` (drawing, polls, countdown, light), `snap.js` (snapshots), `zoom.js` (zooming), `screens.js` (several people sharing), `social.js` (chat and reactions), `msgs.js` (messages: ticks, reactions, replies), `levels.js` (volume and brightness), `gif.js` (makes GIFs small enough to send), `timer.js` (auto close).
 - Libraries are bundled in `vendor/` (PeerJS 1.5.5, qrcode-generator, @sapphi-red/web-noise-suppressor 0.4.2 with RNNoise and GTCRN), so no CDN is needed.

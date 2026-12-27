@@ -17,6 +17,9 @@ import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
 import android.provider.Settings
 import android.util.Rational
 import android.view.HapticFeedbackConstants
@@ -92,7 +95,7 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(b: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
-        super.onCreate(b)
+        super.onCreate(b); alive++
         root = FrameLayout(this).apply { setBackgroundColor(BG) }
         setContentView(root)
         if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
@@ -162,6 +165,8 @@ class MainActivity : ComponentActivity() {
             }
             "output" -> ok(output())
             "awake" -> bright(o.optBoolean("on"))
+            "light" -> light(o.optDouble("v", -1.0).toFloat())
+            "lightNow" -> ok(lightNow())
             "watch" -> viewer(o)
             "fs" -> fullscreen(o.optBoolean("on"), o.optInt("w", 16), o.optInt("h", 9))
             "copy" -> { getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Beam", o.optString("t"))); ok(true) }
@@ -170,8 +175,21 @@ class MainActivity : ComponentActivity() {
             "show" -> { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(o.optString("uri"))).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); ok(true) }
             "save" -> when (o.optString("op")) { "begin" -> { Saver.begin(this, o.getString("id"), o.getString("name"), o.getString("mime")); ok(true) } "part" -> { Saver.part(o.getString("id"), o.getString("d")); ok(true) } else -> ok(Saver.end(this, o.getString("id"))) }
             "buzz" -> web.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30 && o.optBoolean("ok")) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.CLOCK_TICK)
+            "vibrate" -> o.optJSONArray("p")?.let { l -> vibrate(LongArray(l.length()) { l.optLong(it).coerceIn(0, 400) }) }
             "home" -> web.loadUrl(HOME)
+            "quit" -> { ShareService.stop("*"); ShareService.watch(this, false, ""); web.awake = false; finishAndRemoveTask() } // the timer ran out
         }
+    }
+    /** Counts as a notification, so it also works with another app in front, and follows the phone's own setting for those */
+    private fun vibrate(p: LongArray) {
+        if (p.isEmpty()) return
+        val v = if (Build.VERSION.SDK_INT >= 31) getSystemService(android.os.VibratorManager::class.java).defaultVibrator else @Suppress("DEPRECATION") getSystemService(android.os.Vibrator::class.java)
+        if (!v.hasVibrator()) return
+        val e = android.os.VibrationEffect.createWaveform(longArrayOf(0) + p, -1)
+        try {
+            if (Build.VERSION.SDK_INT >= 33) v.vibrate(e, android.os.VibrationAttributes.createForUsage(android.os.VibrationAttributes.USAGE_NOTIFICATION))
+            else @Suppress("DEPRECATION") v.vibrate(e, android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT).build())
+        } catch (_: Exception) { }
     }
     private fun open(i: Intent) { try { settings.launch(i) } catch (_: ActivityNotFoundException) { answered(false) } }
     /** Android's own "where should sound come out" panel */
@@ -223,8 +241,11 @@ class MainActivity : ComponentActivity() {
         bright(joined)
         val keep = joined && listenOk
         if (keep && !was) ShareService.watch(this, true, o.optString("host")) else if (!keep) ShareService.watch(this, false, "")
-        if (hasPip()) setPictureInPictureParams(pipParams())
+        if (hasPip() && !isFinishing && !isDestroyed) try { setPictureInPictureParams(pipParams()) } catch (_: Exception) {} // too late, the screen is gone
     }
+    /** The brightness of Beam's own window. Your phone's setting stays as it is */
+    private fun light(v: Float) { window.attributes = window.attributes.apply { screenBrightness = if (v < 0) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else v.coerceIn(0.004f, 1f) } }
+    private fun lightNow(): Double = try { (Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255.0).coerceIn(0.0, 1.0) } catch (_: Exception) { 0.25 }
     private fun bright(on: Boolean) = if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     private fun hasPip() = Build.VERSION.SDK_INT >= 26 && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
     private fun pipParams(): PictureInPictureParams = PictureInPictureParams.Builder().apply {
@@ -274,6 +295,7 @@ class MainActivity : ComponentActivity() {
     /** A new page: nothing from the last one goes on */
     private fun fresh() {
         pageAt++
+        light(-1f)
         Rtc.reset(); ShareService.stop("*")
         if (joined) viewer(JSONObject())
         if (full) fullscreen(false, 0, 0)
@@ -329,11 +351,17 @@ class MainActivity : ComponentActivity() {
         ShareService.stop("*")
         Rtc.reset()
         Hub.page = null
-        root.removeAllViews(); web.destroy()
+        root.removeAllViews(); alive--
+        if (isFinishing) {
+            // Closed for good: an empty page, which hangs up, time to save, and the process ends by itself (see App.kt)
+            web.webViewClient = WebViewClient(); web.loadUrl("about:blank")
+            Handler(Looper.getMainLooper()).postDelayed({ if (alive == 0) Process.killProcess(Process.myPid()) else web.destroy() }, 1200) // opened again meanwhile: only this page goes
+        } else web.destroy()
         super.onDestroy()
     }
 
     companion object {
+        private var alive = 0 // screens of Beam that are open
         const val HOST = "appassets.androidplatform.net" // set aside by Google for pages that live inside an app
         const val ORIGIN = "https://$HOST"
         const val PAGE = "$ORIGIN/index.html"
