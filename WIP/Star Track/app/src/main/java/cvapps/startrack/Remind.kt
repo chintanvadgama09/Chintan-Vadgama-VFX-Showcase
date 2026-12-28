@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import cvapps.startrack.cycle.Nudge
 import cvapps.startrack.data.Db
 import cvapps.startrack.data.Fast
 import cvapps.startrack.data.Habit
@@ -28,6 +29,7 @@ class Remind : BroadcastReceiver() {
     }
 
     private fun check(ctx: Context, what: String) {
+        if (what.startsWith("her:")) { Nudge.check(ctx, what); return } // the Cycle section has its own
         val db = Db.open(ctx); val sp = ctx.getSharedPreferences("startrack", Context.MODE_PRIVATE); val t = today()
         when {
             what == "weigh" -> if (db.weight().none { it.first == t }) show(ctx, 1, "Time to weigh in", "Same time, same scale. It takes five seconds.", "weigh")
@@ -35,7 +37,7 @@ class Remind : BroadcastReceiver() {
                 if (run >= 2 && db.log(t).isEmpty()) show(ctx, 2, "Your $run-day streak ends at midnight", "Log one thing to keep it going.", "add")
                 else show(ctx, 2, "How did you eat today?", "Log dinner and close the day.", "add") }
             what == "drink" -> { val h = LocalTime.now().hour; val had = db.waterOn(t) ?: 0; if (h in 8..21 && had < sp.getInt("w.water", 2500)) show(ctx, 3, "Water break", if (had > 0) "You are at ${"%.1f".format(had / 1000f)} L so far." else "Nothing logged yet today.", "water") }
-            what == "gym" -> { val p = Routine.read(sp.getString("gym", null)); val s = p?.ahead(t, db.moves(t).any { it.x.isNotEmpty() }, 1)?.firstOrNull()?.let { p.sessions[it.second] }
+            what == "gym" -> if (!Nudge.rests(ctx, t)) { val p = Routine.read(sp.getString("gym", null)); val s = p?.ahead(t, db.moves(t).any { it.x.isNotEmpty() }, 1)?.firstOrNull()?.let { p.sessions[it.second] }
                 if (s != null) show(ctx, 4, "${s.name} today", "${s.count.replaceFirstChar { it.uppercase() }}, about ${s.mins(p.aim)} minutes. Not today? Skip it and the plan moves along.", "gym") }
             what == "fast" -> Fast.read(sp.getString("fast", null))?.let { if (System.currentTimeMillis() >= it.until - 60_000 && Fast.broke(it, db.log(t - 1) + db.log(t)) == null) show(ctx, 5, "${it.hours} hours without food", "You reached your goal. Start again with something light, and some water.", "fast") }
             // Once before Navratri is enough: not on each of its nine evenings.
@@ -77,6 +79,7 @@ class Remind : BroadcastReceiver() {
             (before - habits.map { it.id }.toSet()).forEach { am.cancel(intent(ctx, "h:$it", 2000 + (it.hashCode() and 0x3ff))); e.remove("h:$it.next").remove("h:$it.of") }
             habits.forEach { h -> val k = "h:${h.id}"; val id = 2000 + (h.id.hashCode() and 0x3ff); if (!coming(k, id, h.at)) set(k, h.at, daily(k, h.at), intent(ctx, k, id)) }
             e.putStringSet("h.alarms", habits.map { it.id }.toSet()).apply()
+            runCatching { Nudge.plan(ctx, fired) }
         }
         /** Notifications can be shown: allowed when asked, and not switched off in the phone's settings. */
         fun allowed(ctx: Context) = ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled()

@@ -19,6 +19,8 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
+import cvapps.startrack.cycle.Her
+import cvapps.startrack.cycle.HerSync
 import cvapps.startrack.scan.await
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.Date
@@ -51,7 +53,7 @@ object Sync {
     private fun open(u: User) {
         col = Cloud.db(Hub.app).collection("startrack").document(u.uid).collection("d"); ui.post { user = u; state = State.Live }; Hub.flag("cloud", true); cvapps.startrack.Pulse.plan(Hub.app)
         if (!watching) { watching = true; runCatching { Hub.app.getSystemService(ConnectivityManager::class.java).run { val up = activeNetwork != null; ui.post { online = up }; registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() { override fun onAvailable(n: Network) { ui.post { online = true }; wake() }; override fun onLost(n: Network) { ui.post { online = false } } }) } } }
-        listen(); push(); Friends.start(u)
+        listen(); push(); col?.let { c -> runCatching { HerSync.open(c) } }; Friends.start(u)
     }
 
     // ── coming down ──
@@ -68,9 +70,10 @@ object Sync {
     private fun day(id: String) = if (id.startsWith("d")) id.drop(1).toIntOrNull() else null
 
     /** Writes downloaded documents to the phone. True when something on screen has to change. */
-    private fun take(docs: List<DocumentSnapshot>, first: Boolean): Boolean { val wait = db.todo().mapTo(HashSet()) { it.k }; var changed = false; var cursor = db.kv("cursor")?.toLongOrNull() ?: 0L; var me: DocumentSnapshot? = null
+    private fun take(docs: List<DocumentSnapshot>, first: Boolean): Boolean { val wait = db.todo().mapTo(HashSet()) { it.k }; var changed = false; var hers = false; var cursor = db.kv("cursor")?.toLongOrNull() ?: 0L; var me: DocumentSnapshot? = null
         db.quietly { for (d in docs) { d.getTimestamp("t")?.let { cursor = max(cursor, it.toDate().time) }; val day = day(d.id)
                 if (d.id == "me") { if ("me" !in wait) me = d }
+                else if (d.id.startsWith("cyc")) runCatching { if (HerSync.take(d, first)) hers = true } // the Cycle section, locked: see HerSync
                 else if (day != null) {
                     val e = db.log(day).associateBy { it.gid }; val pe = Wire.merge(e.mapValues { Wire.entry(it.value) }, d.strings("e"), wait, "e", first)
                     pe.write.forEach { (g, s) -> Wire.entry(day, g, s)?.let { db.put(it.with(id = e[g]?.id ?: 0)); changed = true } }; pe.drop.forEach { db.dropEntry(e.getValue(it).id); changed = true }
@@ -83,6 +86,7 @@ object Sync {
                 } else if (d.id.startsWith("f") && d.id !in wait) { val id = d.id.drop(1)
                     if (d.getBoolean("x") == true) { if (!first) { db.dropFood(id); changed = true } } else d.getString("j")?.let { Port.food(it) }?.let { db.put(it); changed = true } } }
             db.kv("cursor", cursor.toString()) }
+        if (hers) runCatching { Her.reload() }
         me?.let { d -> val p = d.getString("p"); val s = d.getString("s"); val c = d.getString("c"); val a = d.getLong("k")?.toInt(); val h = d.getString("h"); val w = d.getString("w"); val b = d.getString("b"); val f = d.getString("f"); ui.post { Hub.takeMe(p, s, c, a, h, w, b, f, first) } }
         return changed }
 
@@ -91,7 +95,7 @@ object Sync {
     /** Something changed on the phone. Waits a moment, so a burst of taps goes up as one write. */
     internal fun poke() { if (col == null) return; ui.removeCallbacks(soon); ui.postDelayed(soon, 700) }
     /** The app came to the front or the internet is back. */
-    fun wake() { if (col != null) Hub.io.execute { if (reg == null) listen(); push(); Friends.wake() } }
+    fun wake() { if (col != null) Hub.io.execute { if (reg == null) listen(); push(); runCatching { HerSync.wake() }; Friends.wake() } }
 
     private fun push() { val c = col ?: return; val l = db.todo(); ui.post { waiting = l.size }; if (l.isEmpty() || busy) return
         val docs = LinkedHashMap<String, HashMap<String, Any>>(); val sent = ArrayList<Todo>(); val logs = HashMap<Int, Map<String, Entry>>(); val moves = HashMap<Int, Map<String, Move>>(); val goals = HashMap<Int, Map<String, Float>>()
@@ -113,7 +117,7 @@ object Sync {
 
     // ── signing in and out ──
     /** True when the diary on this phone was last synced with somebody else's account. Then the person has to choose what happens to it. */
-    suspend fun mixed(u: User): Boolean = onDb { val was = db.kv("was"); was != null && was != u.uid && (db.log().isNotEmpty() || db.weight().isNotEmpty()) }
+    suspend fun mixed(u: User): Boolean { val hers = Her.used; return onDb { val was = db.kv("was"); was != null && was != u.uid && (hers || db.log().isNotEmpty() || db.weight().isNotEmpty()) } }
 
     suspend fun signIn(a: Activity): User { onDb { Cloud.user(Hub.app) }; return Cloud.signIn(a) }
 
@@ -121,7 +125,8 @@ object Sync {
     suspend fun link(u: User, fresh: Boolean = false) { state = State.Linking
         try {
             val c = onDb { Cloud.db(Hub.app) }.collection("startrack").document(u.uid).collection("d"); val got = c.get(Source.SERVER).await().documents
-            onDb { db.batch { db.kv("sync", null); db.kv("cursor", null); if (fresh) db.wipe(); take(got, true)
+            onDb { if (fresh || db.kv("was").let { it != null && it != u.uid }) HerSync.close(); if (fresh) Her.wipe()
+                db.batch { db.kv("sync", null); db.kv("cursor", null); if (fresh) db.wipe(); take(got, true)
                     val there = got.associateBy { it.id }; val days = HashMap<Int, Pair<Set<String>, Set<String>>>(); fun ids(d: Int) = days.getOrPut(d) { there["d$d"].let { x -> (x?.strings("e")?.keys ?: emptySet()) to (x?.strings("a")?.keys ?: emptySet()) } }
                     db.log().forEach { if (it.gid !in ids(it.day).first) db.queue("e" + it.gid, it.day) }; db.moves().forEach { if (it.gid !in ids(it.day).second) db.queue("a" + it.gid, it.day) }
                     db.weight().forEach { (d, _) -> if (there["d$d"]?.get("w") == null) db.queue("w$d", d) }; db.water().forEach { (d, v) -> if ((there["d$d"]?.getLong("h") ?: 0L) < v) db.queue("h$d", d) }
@@ -132,10 +137,10 @@ object Sync {
         } catch (e: Throwable) { state = State.Off; throw e } }
 
     /** Waits for the last changes to go up, but not for long. False when some could not be uploaded. */
-    suspend fun flush(): Boolean { wake(); repeat(20) { if (onDb { db.todo().isEmpty() }) return true; kotlinx.coroutines.delay(250) }; return false }
+    suspend fun flush(): Boolean { wake(); repeat(20) { if (onDb { db.todo().isEmpty() && HerSync.clean() }) return true; kotlinx.coroutines.delay(250) }; return false }
 
-    suspend fun signOut(keep: Boolean) { onDb { reg?.remove(); reg = null; col = null; busy = false; Friends.stop(); db.batch { db.kv("sync", null); db.kv("owner", null); db.kv("cursor", null); db.done(db.todo()); if (!keep) { db.wipe(); db.kv("was", null) } }; Hub.reload() }
-        user = null; state = State.Off; waiting = 0; Hub.flag("cloud", false); cvapps.startrack.Pulse.plan(Hub.app); Cloud.signOut(Hub.app); if (!keep) Hub.forget() }
+    suspend fun signOut(keep: Boolean) { onDb { reg?.remove(); reg = null; col = null; busy = false; Friends.stop(); runCatching { HerSync.close() }; db.batch { db.kv("sync", null); db.kv("owner", null); db.kv("cursor", null); db.done(db.todo()); if (!keep) { db.wipe(); db.kv("was", null) } }; Hub.reload() }
+        user = null; state = State.Off; waiting = 0; Hub.flag("cloud", false); cvapps.startrack.Pulse.plan(Hub.app); Cloud.signOut(Hub.app); if (!keep) { Her.wipe(); Hub.forget() } }
 
     /** Removes everything Star Track keeps in the cloud for this account. The phone keeps its copy. */
     suspend fun deleteCloud() { val c = col ?: return; Friends.leave(); onDb { reg?.remove(); reg = null; db.kv("sync", null) }

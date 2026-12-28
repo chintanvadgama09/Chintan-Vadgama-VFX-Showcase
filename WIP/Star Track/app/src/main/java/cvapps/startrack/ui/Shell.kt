@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import cvapps.startrack.cycle.Her
 import cvapps.startrack.data.Comps
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -76,6 +77,8 @@ fun Shell() {
     BackHandler(Hub.ready && Hub.profile.setUp && Nav.stack.isEmpty() && Nav.tab != Tab.Home) { Nav.go(Tab.Home) }
     Box(Modifier.fillMaxSize().background(p.bg)) {
         if (Hub.ready) {
+            // The Cycle section is there for women only.
+            LaunchedEffect(Her.shown) { if (!Her.shown && Nav.tab == Tab.Cycle) Nav.go(Tab.Home) }
             val been = remember { mutableStateListOf(Tab.Home) }; if (Nav.tab !in been) been += Nav.tab
             Tab.entries.forEach { t -> if (t in been) Stage(t) }
             Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().height(56.dp).background(Brush.verticalGradient(listOf(p.bg.copy(alpha = 0f), p.bg)))); Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsBottomHeight(WindowInsets.navigationBars).background(p.bg))
@@ -100,7 +103,7 @@ private fun BoxScope.Stage(t: Tab) {
     LaunchedEffect(on) { if (on) a.animateTo(1f, tween(260, easing = EaseOut)) else a.animateTo(0f, tween(110)) }
     CompositionLocalProvider(LocalActive provides active, LocalReveals provides remember { Reveals() }) {
         Box(Modifier.fillMaxSize().layout { m, c -> val r = m.measure(c); layout(r.width, r.height) { if (a.value > 0f || on) r.place(0, 0) } }.graphicsLayer { alpha = a.value; translationY = (1 - a.value) * (if (on) 14.dp.toPx() else 0f); compositingStrategy = CompositingStrategy.ModulateAlpha }) {
-            when (t) { Tab.Home -> Home(); Tab.Diary -> Diary(); Tab.Train -> Workouts(); Tab.Goals -> Goals() } }
+            when (t) { Tab.Home -> Home(); Tab.Diary -> Diary(); Tab.Train -> Workouts(); Tab.Goals -> Goals(); Tab.Cycle -> cvapps.startrack.cycle.CycleTab() } }
     }
 }
 
@@ -113,10 +116,11 @@ private fun BottomBar(m: Modifier) {
             Column(Modifier.weight(1f).spot("tab.${t.name}").tap(t.label, deep = true) { buzz.tick(); Nav.go(t) }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(48.dp, 28.dp).drawBehind { if (k > .01f) { val w = size.width * (.45f + .55f * k.coerceAtMost(1.1f)); drawRoundRect(p.accentSoft, Offset((size.width - w) / 2, 0f), Size(w, size.height), CornerRadius(size.height / 2), alpha = k.coerceIn(0f, 1f)) }
                     if (dot) drawCircle(p.warn, 3.5.dp.toPx(), Offset(size.width / 2 + 13.dp.toPx(), 4.dp.toPx())) }, Alignment.Center) { Ico(t.icon, 24.dp, c, Modifier.graphicsLayer { translationY = -1.5.dp.toPx() * k }, w = if (on) 2.2f else 1.8f) }
-                T(t.label, 11, if (on) 700 else 500, c, Modifier.padding(top = 2.dp), lines = 1) } }
+                Fit(t.label, 11, if (on) 700 else 500, c, Modifier.padding(top = 2.dp)) } }
         val left = Comps.invites().isNotEmpty() || Friends.asks.isNotEmpty() || Friends.unread > 0 || java.time.LocalTime.now().hour >= 17 && Hub.planned(Hub.now).any { !it.done(Hub.value(Hub.now, it)) }
         item(Tab.Home); item(Tab.Diary)
         Box(Modifier.padding(horizontal = 4.dp).size(56.dp).spot("scan").anchor(anchor).tap("Scan a pack", deep = true) { buzz.key(); Nav.open(Page.Scan, anchor.rect, 28.dp, p.accent, "scan") }.clip(CircleShape).background(p.accent), Alignment.Center) { Ico("scan", 26.dp, p.accentInk, w = 2.2f) }
+        if (Her.shown) item(Tab.Cycle, Her.used && Her.dot && Nav.tab != Tab.Cycle)
         item(Tab.Train, Train.live != null && Nav.tab != Tab.Train); item(Tab.Goals, left && Nav.tab != Tab.Goals)
     }
 }
@@ -138,6 +142,6 @@ private fun PageContent(page: Page) {
         Page.Weigh -> WeighSheet(); Page.Moves -> MoveSheet(); Page.Water -> WaterSheet(); Page.Body -> BodySheet(); is Page.Fast -> FastPage(page.vrat); Page.AllNutrients -> NutrientSheet(); is Page.Clock -> ClockSheet(page.title, page.key)
         Page.Friends -> FriendsPage(); is Page.Friend -> FriendSheet(page.uid); is Page.Mixed -> MixedSheet(page.user); Page.SignOut -> SignOutSheet(); is Page.Keep -> KeepSheet(page.items, page.meal); is Page.Saved -> MealSheet(page.combo, page.meal, page.day)
         Page.Trends -> TrendsPage(); Page.New -> NewSheet(); is Page.Week -> WeekPage(page.monday); is Page.Habit -> HabitSheet(page.habit); is Page.Tally -> TallySheet(page.habit, page.day); Page.Badges -> BadgesSheet(); is Page.NewComp -> NewCompPage(page.with); is Page.Comp -> CompPage(page.id)
-        Page.Foods -> FoodsPage(); is Page.Library -> LibraryPage(page); is Page.Muscles -> MusclesSheet(page); is Page.Ingredients -> IngredientsPage(page.then); is Page.Setup -> SetupPage(page.mode); is Page.Quiz -> QuizPage(page.mode); Page.Sounds -> SoundSheet(); is Page.Day -> DayPage(page.id); is Page.Player -> PlayerPage(page.end); is Page.Skip -> SkipSheet(page.day); is Page.Exercise -> ExerciseSheet(page.id); is Page.Pick -> PickPage(page)
+        Page.Foods -> FoodsPage(); is Page.Library -> LibraryPage(page); is Page.Muscles -> MusclesSheet(page); is Page.Ingredients -> IngredientsPage(page.then); is Page.Setup -> SetupPage(page.mode); is Page.Quiz -> QuizPage(page.mode); Page.Sounds -> SoundSheet(); is Page.Day -> DayPage(page.id); is Page.Player -> PlayerPage(page.end); is Page.Skip -> SkipSheet(page.day); is Page.Exercise -> ExerciseSheet(page.id); is Page.Pick -> PickPage(page); is Page.Her -> cvapps.startrack.cycle.HerPage(page.at)
     }
 }

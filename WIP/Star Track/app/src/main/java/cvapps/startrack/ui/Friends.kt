@@ -55,6 +55,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import cvapps.startrack.Remind
+import cvapps.startrack.cycle.Her
+import cvapps.startrack.cycle.HerSync
 import cvapps.startrack.data.Ask
 import cvapps.startrack.data.Cloud
 import cvapps.startrack.data.Comps
@@ -115,13 +117,14 @@ fun AccountCard(m: Modifier) { val p = pal; val g = rememberGoogle(); val u = Sy
 @Composable
 fun MixedSheet(u: User) { val p = pal; val close = LocalClose.current; var busy by remember { mutableStateOf(false) }; val who = u.email ?: "this account"
     fun go(fresh: Boolean) { if (busy) return; busy = true; AppScope.launch { try { Sync.link(u, fresh); Say.it("Signed in. Your diary is in sync."); close() } catch (e: Throwable) { sorry(e); busy = false } } }
-    Sheet("Whose diary is this?", "The diary on this phone was last kept by another Google account.") { Btn("Start with $who", Modifier.fillMaxWidth(), enabled = !busy) { go(true) }; T("The diary now on this phone is removed from it. The other account keeps its copy.", 13, 400, p.ink2, Modifier.padding(top = 8.dp, bottom = 18.dp)); SoftBtn("Put both together", Modifier.fillMaxWidth(), tall = true) { go(false) }; T("Everything on this phone is added to $who.", 13, 400, p.ink2, Modifier.padding(top = 8.dp)) } }
+    Sheet("Whose diary is this?", "The diary on this phone was last kept by another Google account.") { Btn("Start with $who", Modifier.fillMaxWidth(), enabled = !busy) { go(true) }; T("The diary now on this phone is removed from it. The other account keeps its copy." + if (Her.used) (if (HerSync.on) " Your cycle data goes from this phone too, and its locked copy stays there." else " Your cycle data goes too, and it is nowhere else. Save a backup file first if you want to keep it.") else "", 13, 400, p.ink2, Modifier.padding(top = 8.dp, bottom = 18.dp)); SoftBtn("Put both together", Modifier.fillMaxWidth(), tall = true) { go(false) }; T("Everything on this phone is added to $who.", 13, 400, p.ink2, Modifier.padding(top = 8.dp)) } }
 
 @Composable
 fun SignOutSheet() { val p = pal; val close = LocalClose.current; var busy by remember { mutableStateOf(false) }; var sure by remember { mutableStateOf(false) }
     fun go(f: suspend () -> String?) { if (busy) return; busy = true; AppScope.launch { try { val r = f(); if (r != null) { Say.it(r); close() } else busy = false } catch (e: Throwable) { sorry(e); busy = false } } }
     Sheet("Sign out", Sync.user?.email) { Btn("Keep the diary on this phone", Modifier.fillMaxWidth(), enabled = !busy) { go { Sync.flush(); Sync.signOut(true); "Signed out" } }; Spacer(Modifier.height(10.dp))
         SoftBtn("Remove it from this phone", Modifier.fillMaxWidth(), tall = true) { go { if (Sync.flush()) { Sync.signOut(false); "Signed out. Your account keeps the diary." } else { Say.it("Some changes are not uploaded yet. Go online first."); null } } }
+        if (Her.used) T(if (HerSync.on) "Your cycle data goes from this phone too. Its locked copy stays in your account." else "Your cycle data goes too, and it is only on this phone. Save a backup file first if you want to keep it: Profile, Your data.", 13, 500, if (HerSync.on) p.ink2 else p.warnText, Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp))
         Row(Modifier.fillMaxWidth().padding(top = 14.dp).tap { if (sure) go { Sync.deleteCloud(); "Deleted from the cloud. This phone keeps its copy." } else sure = true }.padding(vertical = 10.dp), Arrangement.Center) { T(if (sure) "Tap again to delete the cloud copy for good" else "Delete my data from the cloud", 14, 600, p.warnText) } } }
 
 // ── faces and stars ───────────────────────────────────────────────────────────────────────────────────

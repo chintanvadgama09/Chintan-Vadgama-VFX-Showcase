@@ -36,7 +36,7 @@ object Suggest {
     private class Dish(val meals: String, val text: String, val parts: List<Bite>, val holds: Set<String>, val at: Int, val from: Float, val to: Float, val step: Float, val range: String)
     @Volatile private var menu: Pair<List<Food>, List<Dish>>? = null
     private val RANGE = Regex("""(\d*\.?\d+)-(\d*\.?\d+)""")
-    private val HOLDS = mapOf('m' to "milk", 'g' to "gluten", 'p' to "peanut", 'n' to "nuts", 's' to "soy", 'e' to "egg", 'f' to "fish", 'x' to "sesame")
+    private val HOLDS = mapOf('m' to "milk", 'g' to "gluten", 'p' to "peanut", 'n' to "nuts", 's' to "soy", 'e' to "egg", 'f' to "fish", 'x' to "sesame", /** What the library says to leave out in a pregnancy. */ 'b' to "bump")
     private fun menu(): List<Dish> { val all = Catalog.foods; menu?.let { if (it.first === all) return it.second }
         val l = MENU.lines().mapNotNull { s -> val f = s.split('|'); if (f.size < 3) return@mapNotNull null
             val r = RANGE.find(f[1]); val from = r?.groupValues?.get(1)?.toFloat() ?: 0f; val to = r?.groupValues?.get(2)?.toFloat() ?: 0f
@@ -105,7 +105,7 @@ object Suggest {
 
     /** For which meals (Breakfast, Lunch, Snacks, Dinner; V also on a vrat day, v only then) | what, as you would say it, where "1-4" is changed to fit | what is in it that somebody may leave out: Milk, Gluten, Peanut, Nuts, Soy, Egg, Fish. */
     private const val MENU = """B|1 plate poha, curd|mp
-B|1 plate poha, sprouts chaat|p
+B|1 plate poha, sprouts chaat|pb
 B|1 plate upma, 1 glass chaas|gm
 BD|2-5 idli, sambar, coconut chutney|
 BD|1-4 dosa, sambar, coconut chutney|
@@ -126,7 +126,7 @@ B|1 cup greek yogurt, banana, 1 handful dry fruits|mn
 B|2 slice brown bread, 1 spoon peanut butter, banana|gp
 B|2 khakhra, 1 glass milk, banana|gm
 B|1 bowl pongal, sambar|m
-B|sprouts chaat, 1 glass milk|m
+B|sprouts chaat, 1 glass milk|mb
 B|3-5 piece dhokla, 1 glass milk|gm
 BS|1 glass protein shake, banana|m
 B|1 sandwich, 1 glass milk|gm
@@ -180,13 +180,13 @@ LD|1-4 roti, keema, salad|g
 LD|.5-2 katori rice, prawns, sabzi|f
 S|1 handful roasted chana|
 S|1 cup green tea, 1 handful roasted chana|
-S|sprouts chaat|
+S|sprouts chaat|b
 S|chana chaat|
 SV|1 bowl makhana|
 SV|1 apple, 10 almonds|n
 SV|1 guava|
 SV|1 orange|
-SV|1 katori papaya|
+SV|1 katori papaya|b
 SV|1 katori watermelon|
 SV|1 katori pomegranate|
 SV|1 banana, 1 glass milk|m
@@ -234,7 +234,7 @@ B|1 plate poha|p
 B|1 plate upma|g
 B|1-4 idli, sambar|
 B|1-3 besan chilla, green chutney|g
-B|sprouts chaat|
+B|sprouts chaat|b
 B|1 banana, 10 almonds|n
 B|2 slice brown bread, 1 spoon peanut butter|gp
 B|1 cup tea without sugar, 2-4 khakhra|gm

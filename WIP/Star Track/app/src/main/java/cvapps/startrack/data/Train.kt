@@ -3,6 +3,9 @@ package cvapps.startrack.data
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import cvapps.startrack.cycle.End
+import cvapps.startrack.cycle.Gentle
+import cvapps.startrack.cycle.Her
 import kotlin.math.roundToInt
 
 /**
@@ -33,9 +36,40 @@ object Train {
     fun restore(p: Routine?, k: Map<Mode, Routine>) { plan = p; kept = k; Hub.keepPlan(write()) }
 
     // ── whose body it is ──
-    fun fit(level: Int = plan?.level ?: 1, of: Profile = Hub.profile) = Fit.of(of, Hub.kg(), level, Hub.now.date().year)
-    /** Makes [p] again for the body as it is now: same goal, days and equipment. */
-    fun refit(p: Routine): Routine { val r = Maker.plan(p.mode, p.aim, p.mins, p.days, p.gear, p.styles, Hub.now, System.nanoTime(), fit(p.level)); return r.copy(off = p.off, extra = p.extra) }
+    /** In a pregnancy the weight from before it counts. */
+    fun fit(level: Int = plan?.level ?: 1, of: Profile = Hub.profile, kg: Float? = null): Fit { val her = if (of.male) null else Her.carry; return Fit.of(of, (if (her?.pregnant == true) Her.before() else null) ?: kg ?: Hub.kg(), level, Hub.now.date().year, her) }
+    /** Makes [p] again for the body as it is now: same goal, days and equipment. In a pregnancy the goal is a gentle one, and afterwards the one from before is back. */
+    fun refit(p: Routine): Routine { val f = fit(p.level); val aim = if (f.tender) Gentle.aim(p.aim) else Gentle.home(before(p.mode)?.aim, p.aim)
+        val r = Maker.plan(p.mode, aim, p.mins, p.days, p.gear, p.styles, Hub.now, System.nanoTime(), f); return r.copy(off = p.off, extra = p.extra) }
+
+    // ── a pregnancy, and the time after a birth ──
+    private fun before(m: Mode) = if (Hub.profile.male || m in Her.own.free) null else Routine.all(Her.plans).firstOrNull { it.mode == m }
+    /**
+     * What a body may do changes from one day to the next when a pregnancy begins, in week 16 and after a birth. The plans follow by themselves then: they are made again when it begins, and later only what does
+     * not suit any more is swapped. None of this is written into a plan, because plans are synced: [cvapps.startrack.cycle.Own.plan] remembers it, on this phone alone.
+     */
+    fun suit() { if (Hub.profile.male || !Her.ready) return; val m = Gentle.mark(Her.carry); val was = Her.own.plan; if (m.isEmpty() || m == was) return; val all = listOfNotNull(plan) + kept.values
+        // A second pregnancy may find a plan that was never asked about after the first one: the goal counts, whatever was before.
+        if (was.isEmpty() || all.any { !fit(it.level).suits(it.aim) }) Her.plans(write())
+        fun one(p: Routine): Routine { val f = fit(p.level); return if (!f.suits(p.aim) || was.isEmpty() && Maker.wrong(p, f).isNotEmpty()) refit(p) else Maker.mend(p, f, System.nanoTime()).let { if (m == "b1") it.fresh(Hub.now) else it } }
+        if (all.isNotEmpty()) { plan = plan?.let(::one); kept = kept.mapValues { one(it.value) }; Hub.keepPlan(write()) }
+        Her.set(Her.own.copy(plan = m, news = all.isNotEmpty(), free = emptySet())) }
+    /** Set up by mistake: the plans are what they were. */
+    internal fun back() { Routine.all(Her.plans).forEach { if (of(it.mode) != null) put(it) }; closed() }
+    private fun closed() { Her.plans(null); Her.set(Her.own.copy(plan = "", news = false, free = emptySet())) }
+    private val over: Boolean get() = !Hub.profile.male && Her.own.plan.isNotEmpty() && Gentle.mark(Her.carry).isEmpty()
+    /** The plan was made for a gentler time, and that is over. Not in the weeks after a loss: nobody has to read about it then. */
+    val again: Boolean get() = over && plan?.let { it.mode !in Her.own.free } == true && Her.bumps.none { it.end == End.Lost && Hub.now - it.over < 28 }
+    /** Whether the plan had another goal before. */
+    val before: Boolean get() = plan?.let { p -> Gentle.home(before(p.mode)?.aim, p.aim) != p.aim } == true
+    /** All of them for the body as it is now, or left as they are. */
+    fun renew(yes: Boolean) { fun one(p: Routine): Routine { return if (p.mode in Her.own.free) p else refit(p) }
+        if (yes) { plan = plan?.let(::one); kept = kept.mapValues { one(it.value) }; Hub.keepPlan(write()) }; closed() }
+    /** She has just made the plan of [m] new herself, for the body as it is now: nothing asks about that one any more. Gives back the way to undo this. */
+    fun made(m: Mode): () -> Unit { if (!over) return {}; val old = Her.plans; val own = Her.own; val free = own.free + m; if ((listOfNotNull(plan) + kept.values).all { it.mode in free }) closed() else Her.set(own.copy(free = free))
+        return { Her.plans(old); Her.set(Her.own.copy(plan = own.plan, news = own.news, free = own.free)) } }
+    /** In the first weeks after a birth the plan that is followed waits. */
+    val resting: Boolean get() = !Hub.profile.male && plan?.let { Gentle.wait(Her.carry, it.mode) } != null
     private fun set(l: Live?) { live = l; Hub.note("gym.live", l?.write()) }
 
     // ── what was done ──
@@ -50,9 +84,9 @@ object Train {
     fun ahead(n: Int = 14) = plan?.ahead(Hub.now, did(Hub.now), n) ?: emptyList()
     /** The session planned for [d], today or later. */
     fun planned(d: Int): Session? = plan?.let { p -> if (d < Hub.now) null else ahead(d - Hub.now + 1).lastOrNull()?.takeIf { it.first == d }?.let { p.sessions[it.second] } }
-    fun missed(): Int? = plan?.missed(Hub.now, ::did)
+    fun missed(): Int? = if (resting) null else plan?.missed(Hub.now, ::did)
     /** What to try for an exercise, from the last time. */
-    fun coach(i: Item) = Coach.next(i, past(i.ex).firstOrNull()?.second, if (i.e.loaded) Starter.kg(i.e, of(Mode.Gym)?.gear ?: emptySet(), fit(of(Mode.Gym)?.level ?: 1), aim(Mode.Gym)) else 0f)
+    fun coach(i: Item) = Coach.next(i, past(i.ex).firstOrNull()?.second, if (i.e.loaded) Starter.kg(i.e, of(Mode.Gym)?.gear ?: emptySet(), fit(of(Mode.Gym)?.level ?: 1), aim(Mode.Gym)) else 0f, Gentle.on(if (Hub.profile.male) null else Her.carry))
     /** The set that a tick stands for: the same as the last one of today, or what the coach would try. */
     fun target(i: Item, today: List<SetDone> = emptyList()): SetDone = today.lastOrNull() ?: coach(i).let { SetDone(it.reps, if (i.e.loaded) it.kg else 0f) }
     /** What moving burns on top of resting. Resting is worked out from weight, height, age and sex, so two people doing the same get different numbers. */

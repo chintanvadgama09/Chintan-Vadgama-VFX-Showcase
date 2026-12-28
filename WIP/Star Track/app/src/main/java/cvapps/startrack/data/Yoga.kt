@@ -119,6 +119,7 @@ y.b.bhramari|Bhramari|Humming bee|भ्रामरी|Breath|1|s|100|ybhramari
 y.dhyana|Dhyana|Meditation|ध्यान|Rest|1|s|150|yseat||C|Sit still, on the floor or a chair. Watch your breath come and go. When a thought comes, let it pass and come back.
 y.nidra|Yoga Nidra|Guided deep rest|योग निद्रा|Rest|1|s|360|yrest|f|C|Lie on your back and do nothing. The voice takes you through your body, one part at a time.
 y.shava|Shavasana|Final rest|शवासन|Rest|1|s|150|yrest|f|C|Lie on your back, feet apart, palms up. Let the floor carry you. A pillow under your knees is kind to your back.
+y.parsva|Parsva Shavasana|Rest on your side|करवट लेकर शवासन|Rest|1|s|150|yside|f|C|Lie on your left or right side with your knees bent. A pillow under your head and one between your knees. Let everything go heavy.
 y.chrest|Kursi Shavasana|Rest on the chair|कुर्सी पर शवासन|Rest|1|s|150|ychseat||C|Lean back, hands in your lap, eyes closed. Let your face, shoulders and belly go soft.
 """
 
@@ -194,10 +195,12 @@ Stand tall|ताड़ासन|in""")) }
     /** What a day is about. With that joint injured it is about something else until it has healed. */
     private val ABOUT = mapOf("Hips and hamstrings" to setOf(Care.Hip, Care.Knee, Care.Back), "Back and shoulders" to setOf(Care.Back, Care.Shoulder, Care.Neck), "Balance" to setOf(Care.Knee, Care.Hip, Care.Ankle), "Strong and steady" to setOf(Care.Knee, Care.Hip, Care.Ankle, Care.Shoulder, Care.Wrist),
         "Sun salutations" to setOf(Care.Knee, Care.Hip, Care.Ankle, Care.Back, Care.Shoulder, Care.Wrist), "Twists and core" to setOf(Care.Back, Care.Hip))
+    /** Days there is nothing left of in a pregnancy and the weeks after a birth. */
+    private val HARD = setOf("Sun salutations", "Twists and core", "Balance")
     /** [k], or the [i]th of the kinds that are fine for what is injured. */
-    private fun kind(k: String, fit: Fit, i: Int = 0): String { val fine = { x: String -> ABOUT[x]?.none { fit.cares[it] == Hurt.Now } != false }; return if (fine(k)) k else listOf("Whole body", "Back and shoulders", "Hips and hamstrings", "Twists and core", "Calm and restore").filter(fine).let { it[i % it.size] } }
+    private fun kind(k: String, fit: Fit, i: Int = 0): String { val fine = { x: String -> !(fit.tender && x in HARD) && ABOUT[x]?.none { fit.cares[it] == Hurt.Now } != false }; return if (fine(k)) k else listOf("Whole body", "Back and shoulders", "Hips and hamstrings", "Twists and core", "Calm and restore").filter(fine).let { it[i % it.size] } }
     /** Another pose of the same kind that this body can do. */
-    internal fun instead(e: Ex, have: Set<String>, fit: Fit, used: Map<String, Int>, r: Random): Ex? = (if (e.id == "y.arrive") Moves.of("y.chair") else null) ?: all.filter { it.part == e.part && it.id !in have && fit.ok(it) && it.level <= fit.cap(it) }.maxByOrNull { -(used[it.id] ?: 0) * 2f + it.serves.count { c -> c in e.serves } + (if (it.id in EASIER && !fit.gentle) -3f else 0f) + r.nextFloat() }
+    internal fun instead(e: Ex, have: Set<String>, fit: Fit, used: Map<String, Int>, r: Random): Ex? = (if (e.id == "y.arrive") Moves.of("y.chair") else null) ?: all.filter { it.part == e.part && it.id !in have && fit.ok(it) && it.level <= fit.cap(it) && (fit.tender || it.id != "y.parsva") }.maxByOrNull { -(used[it.id] ?: 0) * 2f + it.serves.count { c -> c in e.serves } + (if (it.id in EASIER && !fit.gentle) -3f else 0f) + r.nextFloat() }
 
     fun week(aim: Aim, mins: Int, n: Int, fit: Fit, seed: Long): List<Session> { val kinds = split(aim, n, fit); val names = Maker.names(kinds); val used = HashMap<String, Int>(); val r = Random(seed)
         return kinds.mapIndexed { i, k -> build("y${i + 1}", names[i], k, aim, mins, fit, used, r).also { s -> s.items.forEach { used.merge(it.ex, 1, Int::plus) } } } }
@@ -218,7 +221,7 @@ Stand tall|ताड़ासन|in""")) }
         // First the frame: arriving, loosening up, breathing and rest. What is left in the middle belongs to the poses.
         val quiet = total * k.quiet; val seat = Moves.of("y.arrive")!!.takeIf { !fit.chair && fit.ok(it) } ?: Moves.of("y.chair")!!; add(Item(seat.id, 1, if (mins < 15) 30 else 45))
         repeat(if (mins <= 12) 1 else if (mins <= 22) 2 else if (mins <= 40) 3 else 4) { pick(Part.Loosen) { it.id != "y.arrive" && it.id != "y.chair" }?.let { add(dose(it, aim, fit).let { i -> if (fit.warm > 5) i.copy(reps = i.reps + 10) else i }) } }
-        val lie = if (kind == "Breath and rest" && !fit.chair) "y.nidra" else if (fit.chair) "y.chrest" else "y.shava"; val rest = ((quiet * .5f / 15).roundToInt() * 15).coerceIn(45, 720); val air = quiet - rest
+        val back = if (kind == "Breath and rest" && !fit.chair) "y.nidra" else if (fit.chair) "y.chrest" else "y.shava"; val lie = if (!fit.tender) back else listOf(back, "y.parsva", "y.chrest").first { it == "y.chrest" || fit.ok(Moves.of(it)!!) }; val rest = ((quiet * .5f / 15).roundToInt() * 15).coerceIn(45, 720); val air = quiet - rest
         val n = if (air < 100) 1 else if (air < 330) 2 else 3; val breaths = ArrayList<Ex>(); repeat(n) { i -> pick(Part.Breath) { e -> e !in breaths && (i > 0 || 'S' !in e.serves) && !(wants.contains('C') && 'S' in e.serves) }?.let { breaths += it } }
         breaths.forEach { add(Item(it.id, 1, ((air / breaths.size / 10).roundToInt() * 10).coerceIn(40, 300))) }; add(Item(lie, 1, rest))
         if (kind == "Breath and rest" || mins >= 40 && r.nextBoolean()) add(Item("y.dhyana", 1, if (mins >= 40) 180 else 90))
@@ -239,7 +242,7 @@ Stand tall|ताड़ासन|in""")) }
     private val ARCH = setOf("y.cobra", "y.locust", "y.bow", "y.camel", "y.halfcamel", "y.puppy")
 
     /** A restful class in place of [s]: no salutations, nothing upside down, no strong twists or bellies pulled in. Same length, much less work. */
-    fun softer(s: Session, fit: Fit): Session { val easy = Fit(fit.age, fit.male, fit.cm, fit.kg, fit.active, fit.goal, fit.cares, setOf(Focus.Calm), 1, fit.told); val not = s.items.map { it.ex }.filter { x -> Moves.of(x)!!.let { 'm' in it.avoid || it.level > 1 } }.toSet()
+    fun softer(s: Session, fit: Fit): Session { val easy = Fit(fit.age, fit.male, fit.cm, fit.kg, fit.active, fit.goal, fit.cares, setOf(Focus.Calm), 1, fit.told, fit.carry); val not = s.items.map { it.ex }.filter { x -> Moves.of(x)!!.let { 'm' in it.avoid || it.level > 1 } }.toSet()
         val mins = max(10, min(40, (Flow.secs(s) / 60f * .85f).roundToInt())); val x = build(s.id, s.name, "Calm and restore", Aim.Calm, mins, easy, not.associateWith { 9 }, Random(s.id.hashCode().toLong()))
         return Session(s.id, s.name, s.kind, x.items.filter { 'm' !in it.e.avoid }, pace = min(s.pace, x.pace)) }
 }

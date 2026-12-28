@@ -85,7 +85,9 @@ import cvapps.startrack.data.Food
 import cvapps.startrack.data.Meal
 import cvapps.startrack.data.Nu
 
-enum class Tab(val label: String, val icon: String) { Home("Home", "home"), Diary("Diary", "diary"), Train("Workouts", "dumbbell"), Goals("Goals", "goals") }
+enum class Tab(val label: String, val icon: String) { Home("Home", "home"), Diary("Diary", "diary"), Train("Workouts", "dumbbell"), Goals("Goals", "goals"),
+    /** Only for women: periods, pregnancy and the years around the menopause, see the package cycle. */
+    Cycle("Cycle", "cycle") }
 
 sealed interface Page { val full: Boolean get() = false
     data object Scan : Page { override val full get() = true }
@@ -141,6 +143,8 @@ sealed interface Page { val full: Boolean get() = false
     class Muscles(val title: String, val load: cvapps.startrack.data.Worked, val mode: cvapps.startrack.data.Mode, val lot: Float? = null) : Page
     class NewComp(val with: String? = null) : Page { override val full get() = true }
     class Comp(val id: String) : Page { override val full get() = true }
+    /** Every page of the Cycle section. */
+    class Her(val at: cvapps.startrack.cycle.At) : Page { override val full get() = at.full }
 }
 
 /** Something open on top of the tabs. It grows out of [from] and goes back there when closed. */
@@ -161,7 +165,7 @@ object Nav {
     var metric by mutableStateOf<Nu?>(null)
     fun go(to: Tab) { if (to == tab) again[to] = (again[to] ?: 0) + 1 else tab = to }
     fun open(page: Page, from: Rect? = null, fromR: Dp = 24.dp, fill: Color? = null, icon: String? = null) {
-        if (stack.lastOrNull()?.let { !it.leaving && it.page::class == page::class && !(page is Page.Eat && (it.page as Page.Eat).food.id != page.food.id) } == true) return
+        if (stack.lastOrNull()?.let { !it.leaving && it.page::class == page::class && !(page is Page.Eat && (it.page as Page.Eat).food.id != page.food.id) && !(page is Page.Her && (it.page as Page.Her).at.key != page.at.key) } == true) return
         stack += Overlay(page, from, fromR, fill, icon)
     }
 }

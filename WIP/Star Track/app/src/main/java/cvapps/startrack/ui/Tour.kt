@@ -60,6 +60,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import cvapps.startrack.cycle.Her
 import cvapps.startrack.data.Hub
 import cvapps.startrack.data.Mode
 import cvapps.startrack.data.Train
@@ -76,14 +77,19 @@ import kotlin.math.roundToInt
 object Tour {
     /** [spot] is what the light falls on, [item] the part of the list it is in, which has to be in view first. */
     class Stop(val spot: String, val tab: Tab, val title: String, val text: String, val item: String? = null) { /** The page behind is what this one is about, so it stays easy to see. */ val light get() = spot.startsWith("tab.") }
-    val STOPS = listOf(
+    private val ALL = listOf(
         Stop("energy", Tab.Home, "Your day at a glance", "What is left of your calories today, with protein, carbs and fat. It fills up as you log what you eat.", "energy"),
         Stop("meals", Tab.Home, "Log a meal in seconds", "Tap + to search 13,000 foods. \u201cSay or type\u201d logs a whole meal at once, like \u201c2 roti, dal and chaas\u201d. \u201cWhat to eat?\u201d finds something that still fits today.", "meals"),
         Stop("scan", Tab.Home, "Scan any pack", "Point the camera at the nutrition table or the barcode, and you get a rating out of 10. What the ingredients mean is one tap more."),
         Stop("tab.Diary", Tab.Diary, "Everything you ate", "Each meal of the day, and how much salt, sugar and fat came with it. The button at the top right shows your trends."),
+        Stop("tab.Cycle", Tab.Cycle, "Your cycle, only yours", "Period, fertile days, moods, a pregnancy or the years when it all changes, and an assistant that answers without internet. Nobody else sees it, and you can lock it."),
         Stop("tab.Train", Tab.Train, "Workouts made for you", "Gym, yoga or dance, every move shown in 3D. Say what hurts and what you own, and the plan is built around it. Skip a day and the rest moves along."),
         Stop("tab.Goals", Tab.Goals, "Goals, fasting and friends", "Stars, quests and your weekly report, a fasting timer with vrat days, and friends to compete with."),
         Stop("me", Tab.Home, "Everything about you", "Your goal, diet, allergies and injuries, reminders, your watch and your backup. You can take this tour again from there."))
+    private val MEN = ALL.filter { it.tab != Tab.Cycle }
+    private val GIRLS = ALL.map { if (it.tab == Tab.Cycle) Stop(it.spot, it.tab, it.title, "Your period, moods and signs, what is normal, and an assistant that answers without internet. Nobody else sees it, and you can lock it.") else it }
+    /** The Cycle tab is there for women only, and it is left alone while it is locked. */
+    val STOPS get() = if (Hub.profile.male || Her.own.lock) MEN else if (Her.teen) GIRLS else ALL
 
     /** -1 is off, 0 asks whether to start, the stops count from 1, and after them comes one last card. */
     var at by mutableIntStateOf(-1); private set
@@ -93,9 +99,9 @@ object Tour {
     fun go(by: Int) { at = (at + by).coerceIn(1, STOPS.size + 1) }
     fun end() { at = -1; Hub.note("tour", "done") }
 
-    /** Called when the app is ready. Somebody new gets the tour. Somebody who knows the app hears once what came with this version. */
-    fun begin(version: String) { if (on || Nav.stack.isNotEmpty()) return
-        if (Hub.note("tour") == "todo") start(true) else if (Hub.note("version") != version) Nav.open(Page.New); Hub.note("version", version) }
+    /** Called when the app is ready. Somebody new gets the tour. Somebody who knows the app hears once what came with this version, if there is anything in it for them: what 2.2.0 brought is for women. */
+    fun begin(version: String) { if (on || Nav.stack.isNotEmpty()) return; val was = Hub.note("version") ?: "0"
+        if (Hub.note("tour") == "todo") start(true) else if (was != version && (!Hub.profile.male || Update.newer("2.1.0", was))) Nav.open(Page.New); Hub.note("version", version) }
 }
 /** Marks what the tour can point at. */
 fun Modifier.spot(key: String) = onPlaced { Tour.spots[key] = it }
@@ -127,7 +133,7 @@ fun TourHost() { val on = Tour.on; val fade by animateFloatAsState(if (on) 1f el
             if (stop != null) Row(Modifier.padding(bottom = 14.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { for (i in 1..Tour.STOPS.size) Spacer(Modifier.weight(1f).height(4.dp).background(if (i <= at) p.accent else p.line, CircleShape)); Box(Modifier.padding(start = 8.dp).tap("Skip the tour") { Tour.end() }.padding(vertical = 4.dp, horizontal = 4.dp)) { T("Skip", 14, 600, p.ink2) } }
             Column(Modifier.graphicsLayer { alpha = e.value; translationY = (1 - e.value) * 12.dp.toPx() }) {
                 if (stop != null) { T(stop.title, 21, 700); T(stop.text, 15, 400, p.ink2, Modifier.padding(top = 4.dp)) }
-                else if (!last) { Logo(56.dp, p.mark, p.markCut); T(Hub.profile.name.trim().substringBefore(' ').let { if (it.isEmpty()) "Welcome" else "Welcome, $it" }, 26, 750, m = Modifier.padding(top = 12.dp)); T("Shall I show you round? Seven stops, about a minute. You can also do it later from your profile.", 15, 400, p.ink2, Modifier.padding(top = 4.dp)) }
+                else if (!last) { Logo(56.dp, p.mark, p.markCut); T(Hub.profile.name.trim().substringBefore(' ').let { if (it.isEmpty()) "Welcome" else "Welcome, $it" }, 26, 750, m = Modifier.padding(top = 12.dp)); T("Shall I show you round? ${if (Tour.STOPS.size == 8) "Eight" else "Seven"} stops, about a minute. You can also do it later from your profile.", 15, 400, p.ink2, Modifier.padding(top = 4.dp)) }
                 else { val has = Train.plan != null; T(if (has) "That was it" else "Want a workout plan?", 24, 750); T(if (has) "Tap around and see what fits you." else "Pick one and answer a few questions. The plan is then made for your body, and leaves out what hurts.", 15, 400, p.ink2, Modifier.padding(top = 4.dp))
                     if (!has) Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(8.dp)) { Mode.entries.forEach { m -> Column(Modifier.weight(1f).tap(m.label, deep = true) { buzz.confirm(); Tour.end(); Shown.mode = m; if (Nav.tab != Tab.Train) Nav.go(Tab.Train); Nav.open(Page.Quiz(m)) }.clip(R16).background(p.accentSoft).padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) { Ico(m.icon, 26.dp, p.accentText, w = 2f); T(m.label, 15, 650, m = Modifier.padding(top = 6.dp)) } } } }
             }
@@ -138,8 +144,21 @@ fun TourHost() { val on = Tour.on; val fade by animateFloatAsState(if (on) 1f el
         } } }
 
 // ── versions ──────────────────────────────────────────────────────────────────────────────────────────
-private val NEWS = listOf(
-    Triple("man", "Every exercise in 3D", "A 3D body shows all 348 exercises, poses and dance steps. One finger turns it, two fingers come closer."),
+/** What came with 2.2.0, all of it for women. */
+private fun forHer(teen: Boolean) = listOfNotNull(
+    Triple("cycle", "A section of your own", "Cycle, the new button in the bar: your period, moods and signs, a calendar, and what is likely to come next."),
+    Triple("egg", "Fertile days", "When they are likely, how sure that is, and what helps before a pregnancy.").takeIf { !teen },
+    Triple("baby", "Pregnancy, week by week", "How the baby grows, check-ups, kicks and contractions, and the time after the birth.").takeIf { !teen },
+    Triple("sun", "The years before menopause", "What changes in the body and in the mood, and what helps.").takeIf { !teen },
+    Triple("sparkle", "An assistant for your questions", "It answers without internet, and it knows your own cycle."),
+    Triple("note", "Journal and health records", "Notes, blood values, appointments and tablets, and a report for your doctor."),
+    Triple("dumbbell", "It works with the rest", if (teen) "Softer workouts on the days of your period, if you like." else "Softer workouts on period days. In a pregnancy your plan and your calories change with you."),
+    Triple("lock", "Only yours", "It stays on your phone until you switch sync on. Friends never see it, and you can lock it."))
+/** What a man hears about it. */
+private val FOR_HIM = listOf(Triple("cycle", "A section for women", "Women who use Star Track now have a place for their period, a pregnancy and the years when it all changes. For you everything is as it was."))
+/** What came with 2.1.0, for everybody. */
+private val BODY = listOf(
+    Triple("man", "Every exercise in 3D", "A 3D body shows all 349 exercises, poses and dance steps. One finger turns it, two fingers come closer."),
     Triple("pulse", "See what works", "Red muscles do the job, orange ones help and blue ones are stretched. With when to breathe, and the common mistakes."),
     Triple("search", "All exercises", "A new library in Workouts. Tap a muscle on the body to see what trains it."),
     Triple("trends", "Your week on a body", "Which muscles you trained in the last 7 days, and which still wait."),
@@ -149,9 +168,11 @@ private val NEWS = listOf(
 
 /** What came with this version. */
 @Composable
-fun NewSheet() { val p = pal; val close = LocalClose.current; val v = Update.version(LocalContext.current)
-    Column(Modifier.verticalScroll(rememberScrollState())) { Sheet("New in $v") { NEWS.forEach { (i, t, s) -> Row(Modifier.padding(bottom = 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Box(Modifier.size(42.dp).background(p.sunk, CircleShape), Alignment.Center) { Ico(i, 21.dp, p.ink) }; Column(Modifier.weight(1f)) { T(t, 15, 650); T(s, 13, 400, p.ink2) } } }
-        Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(10.dp)) { SoftBtn("Close", Modifier.weight(.6f), tall = true) { close() }; Btn("Show me round", Modifier.weight(1f)) { Tour.start() } } } } }
+fun NewSheet() { val p = pal; val close = LocalClose.current; val v = Update.version(LocalContext.current); val him = Hub.profile.male
+    Column(Modifier.verticalScroll(rememberScrollState())) { Sheet("New in $v") { NewLines(if (him) FOR_HIM else forHer(Her.teen)); if (him) { T("Since 2.1.0", 13, 600, p.ink2, Modifier.padding(top = 4.dp, bottom = 12.dp)); NewLines(BODY) }
+        Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(10.dp)) { SoftBtn("Close", Modifier.weight(.6f), tall = true) { close() }; if (him) Btn("Show me round", Modifier.weight(1f)) { Tour.start() } else Btn("Take a look", Modifier.weight(1f)) { Nav.stack.clear(); if (Nav.tab != Tab.Cycle) Nav.go(Tab.Cycle) } } } } }
+@Composable
+private fun NewLines(l: List<Triple<String, String, String>>) { val p = pal; l.forEach { (i, t, s) -> Row(Modifier.padding(bottom = 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Box(Modifier.size(42.dp).background(p.sunk, CircleShape), Alignment.Center) { Ico(i, 21.dp, p.ink) }; Column(Modifier.weight(1f)) { T(t, 15, 650); T(s, 13, 400, p.ink2) } } } }
 
 private fun mb(bytes: Long) = if (bytes > 0) ", ${(bytes / 1e6).roundToInt()} MB" else ""
 @Composable

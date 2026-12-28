@@ -126,5 +126,6 @@ y.b.bhramari;mat bare in t:4,.4,7,.4;@seat hh8,0,1,80 o:hd c5/c-1;- ab ob
 y.dhyana;mat bare in t:4,.6,6,.6;@seat hnl-1,-8,12,30 hnr-1,-6,13,30 o:sup c4/c-1;- lb
 y.nidra;mat bare in t:4,.6,6,.6;lie p-90 l*2,12,24,3,34 A*88,30,0,6 o:up g88/c-2;
 y.shava<y.nidra;;/
+y.parsva;mat cush:-68,6,6,24,11,38 cush2 bare in t:4,.6,6,.6;lie r-88 lr48,0,0,92,0 ll52,-3,-2,90,8 ar*172,90,0,5 hwl-34,5,34,60 ol:dn n0,0,-14/c-2;
 y.chrest;chair:-14 bare in t:4,.6,6,.6;sit46 p-10 c6 f14,40,8 hnl-1,-8,12,30 hnr-1,-6,13,30 o:sup n4/c2;
 """

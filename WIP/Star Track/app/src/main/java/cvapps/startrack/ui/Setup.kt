@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import cvapps.startrack.cycle.planWord
 import cvapps.startrack.data.Active
 import cvapps.startrack.data.Aim
 import cvapps.startrack.data.Beat
@@ -78,8 +79,8 @@ internal fun WeekPick(mode: Mode, days: Int, mins: Int, setDays: (Int) -> Unit, 
     T("How many minutes?", 15, 650, m = Modifier.padding(top = 18.dp, bottom = 8.dp)); val ls = if (mode == Mode.Gym) listOf(20, 30, 45, 60) else listOf(10, 20, 30, 45, 60); Seg(ls.map { "$it" }, ls.indexOf(mins).coerceAtLeast(0)) { setMins(ls[it]) } }
 
 /** Follows [r], a plan just made, with the way back. [old] is the one it takes the place of. */
-internal fun take(r: Routine, old: Routine?, text: String) { val was = Train.plan; val kept = Train.kept; if (old == null) Train.set(r) else Train.put(r)
-    Say.it(if (old != null) text else if (was != null) "${r.mode.label} it is. Your ${was.mode.label} plan waits." else "Your ${r.mode.label} plan is ready.", "Undo") { Train.restore(was, kept) }; Shown.mode = r.mode; if (Nav.tab != Tab.Train) Nav.go(Tab.Train) }
+internal fun take(r: Routine, old: Routine?, text: String, new: Boolean = true) { val was = Train.plan; val kept = Train.kept; if (old == null) Train.set(r) else Train.put(r); val asked = if (new) Train.made(r.mode) else ({})
+    Say.it(if (old != null) text else if (was != null) "${r.mode.label} it is. Your ${was.mode.label} plan waits." else "Your ${r.mode.label} plan is ready.", "Undo") { Train.restore(was, kept); asked() }; Shown.mode = r.mode; if (Nav.tab != Tab.Train) Nav.go(Tab.Train) }
 
 /** Changing a plan. Everything about the body comes from the profile. */
 @Composable
@@ -87,11 +88,11 @@ fun SetupPage(mode: Mode) { val p = pal; val close = LocalClose.current; val buz
     var gear by remember { mutableStateOf(old?.gear ?: emptySet()) }; var styles by remember { mutableStateOf(Style.entries.filter { s -> old == null || old.styles.isEmpty() || s.code in old.styles }.toSet()) }
     var days by remember { mutableIntStateOf(old?.days ?: day0) }; var mins by remember { mutableIntStateOf(old?.mins ?: min0) }; var level by remember { mutableIntStateOf(old?.level ?: if (mode == Mode.Gym && me.active >= Active.Mid) 2 else 1) }
     var cares by remember { mutableStateOf(me.cares) }; var focus by remember { mutableStateOf(me.focus) }; var period by remember { mutableStateOf(me.periodDays) }; var picked by remember { mutableStateOf(old?.aim) }
-    val fit = Train.fit(level, me.copy(cares = cares, focus = focus)); val aim = picked ?: fit.aims.getValue(mode); val n = Integer.bitCount(days); val code = Style.entries.filter { it in styles }.joinToString("") { it.code.toString() }
+    val fit = Train.fit(level, me.copy(cares = cares, focus = focus)); val aim = picked?.takeIf { fit.suits(it) } ?: fit.aims.getValue(mode); val n = Integer.bitCount(days); val code = Style.entries.filter { it in styles }.joinToString("") { it.code.toString() }
     val same = old != null && old.gear == gear && old.mins == mins && old.aim == aim && old.level == level && old.perWeek == n && old.fit == fit.sign(mode) && (mode != Mode.Dance || old.styles == code); val ready = n > 0 && (mode != Mode.Dance || styles.isNotEmpty())
     fun save() { if (!ready) return; buzz.confirm(); if (cares != me.cares || focus != me.focus || period != me.periodDays) Hub.save(Hub.profile.copy(cares = cares, focus = focus, periodDays = period))
         val r = if (same) old!!.copy(days = days) else Maker.plan(mode, aim, mins, days, gear, code, Hub.now, System.nanoTime(), fit).let { x -> if (old != null) x.copy(off = old.off) else x }
-        close(); take(r, old, if (same) "Your days are changed" else "New sessions made") }
+        close(); take(r, old, if (same) "Your days are changed" else "New sessions made", !same) }
     Column(Modifier.fillMaxSize().background(p.bg).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { IcoBtn("back", "Back", onClick = close); T(if (old == null) "Your ${mode.label} plan" else "Change your ${mode.label} plan", 20, 700, m = Modifier.weight(1f), lines = 1) }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
@@ -101,10 +102,10 @@ fun SetupPage(mode: Mode) { val p = pal; val close = LocalClose.current; val buz
             if (mode == Mode.Dance) Card { Title("What do you like to dance?") { T(if (styles.isEmpty()) "Pick at least one" else "", 13, 600, p.warnText) }; T("Each day belongs to one of them, with a song from the others in between.", 13, 400, p.ink2, Modifier.padding(top = 2.dp, bottom = 12.dp))
                 Style.entries.chunked(2).forEach { r -> Row(Modifier.padding(bottom = 8.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) { r.forEach { s -> val on = s in styles; Tile(s.label, on, remember(s) { Dance.all.filter { Dance.rhythm(it.id).style == s.code && it.level == 1 }.take(3).joinToString(", ") { it.name } }) { styles = if (on) styles - s else styles + s; buzz.tick() } } } } }
             Card { WeekPick(mode, days, mins, { days = it }) { mins = it } }
-            Card { Title("What for?"); Spacer(Modifier.height(10.dp)); Aim.of(mode).chunked(2).forEach { r -> Row(Modifier.padding(bottom = 8.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) { r.forEach { a -> Tile(a.label, a == aim, a.sub) { picked = a; buzz.tick() } }; if (r.size < 2) Spacer(Modifier.weight(1f)) } }
+            Card { Title("What for?"); Spacer(Modifier.height(10.dp)); Aim.of(mode).filter { fit.suits(it) }.chunked(2).forEach { r -> Row(Modifier.padding(bottom = 8.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) { r.forEach { a -> Tile(a.label, a == aim, a.sub) { picked = a; buzz.tick() } }; if (r.size < 2) Spacer(Modifier.weight(1f)) } }
                 T("How used to it are you?", 15, 650, m = Modifier.padding(top = 12.dp, bottom = 8.dp)); Seg(listOf("New to it", "Some months", "Years"), level - 1) { level = it + 1 } }
             Card { Title("Does something hurt?"); T("What does not suit it is left out. This stays in your own account, and friends never see it.", 13, 400, p.ink2, Modifier.padding(top = 2.dp, bottom = 12.dp)); Cares(cares) { cares = it }
-                if (!me.male) Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T("Period-friendly days", 15, 600); T("Offers a softer version of each session. When you use it is not written down.", 13, 400, p.ink2) }; Switch(period) { period = it } } }
+                if (!me.male) Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T("Period-friendly days", 15, 600); T("On the days of your period a softer version of the session is ready. When you use it is not written down.", 13, 400, p.ink2) }; Switch(period) { period = it } } }
             Card { Title("More of something?"); Pills(Focus.entries, focus, { it.label }, Modifier.padding(top = 12.dp)) { focus = it } }
             Card(fill = p.accentSoft) { Title("Made for you") { Box(Modifier.tap("Change your profile") { Nav.open(Page.Profile) }.padding(6.dp)) { T("Change", 13, 650, p.accentText) } }; T("${fit.age} years, ${fit.cm.roundToInt()} cm, ${f1(fit.kg)} kg, BMI ${"%.1f".format(fit.bmi)}" + if (Hub.kg() == null) ". Add your weight to make it fit." else "", 13, 500, p.ink2, Modifier.padding(top = 2.dp, bottom = 14.dp)); Reasons(fit.why(mode))
                 Btn(if (me.told.asked) "Go through the questions again" else "Answer a few questions", Modifier.fillMaxWidth().padding(top = 16.dp), fill = p.card, ink = p.ink, tall = false) { close(); Nav.open(Page.Quiz(mode)) } }
@@ -143,7 +144,7 @@ fun Waiting(r: Routine, m: Modifier) { val p = pal; val buzz = rememberBuzz(); v
 private fun some(l: List<cvapps.startrack.data.Ex>) = l.map { it.name }.let { if (it.size > 4) it.take(3).joinToString(", ") + " and ${it.size - 3} more" else if (it.size < 2) it.joinToString() else it.dropLast(1).joinToString(", ") + " and " + it.last() }
 /** The plan has something in it that this body should not do now, or the body has changed since it was made. Nothing changes without asking. */
 @Composable
-fun Refit(r: Routine, m: Modifier) { val p = pal; val buzz = rememberBuzz(); val me = Hub.profile; val fit: Fit = Train.fit(r.level); var no by remember { mutableStateOf(Hub.note("fit.no")) }; var keep by remember { mutableStateOf(Hub.note("fit.keep")) }
+fun Refit(r: Routine, m: Modifier) { if (planWord(r, m)) return; val p = pal; val buzz = rememberBuzz(); val me = Hub.profile; val fit: Fit = Train.fit(r.level); var no by remember { mutableStateOf(Hub.note("fit.no")) }; var keep by remember { mutableStateOf(Hub.note("fit.keep")) }
     val wait = fit.wait(r.mode); if (wait != null) { Card(m, fill = p.accentSoft) { Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Ico("shield", 22.dp, p.accentText, w = 2.1f); T(wait, 15, 550, m = Modifier.weight(1f)) } }; return }
     val bad = remember(r, me, fit.kg) { Maker.wrong(r, fit) }; val these = bad.joinToString(" ") { it.id }
     if (bad.isNotEmpty() && keep != these) { val joints = bad.mapNotNull { fit.hurts(it) }.distinct(); val n = if (bad.size == 1) "One ${r.mode.thing} in this plan" else "${bad.size} ${r.mode.thing}s in this plan"

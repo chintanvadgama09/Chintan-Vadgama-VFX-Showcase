@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cvapps.startrack.Remind
+import cvapps.startrack.cycle.ScaleCard
 import cvapps.startrack.data.Bmi
 import cvapps.startrack.data.Food
 import cvapps.startrack.data.Hub
@@ -137,7 +138,7 @@ fun WeighSheet() {
     Column(Modifier.verticalScroll(rememberScrollState())) { Sheet("Weigh in", dayName(d)) {
         Box(Modifier.fillMaxWidth(), Alignment.Center) { Amount("%.1f".format(kg), "kg", 56, 750) }
         Dial(start, 25f, 220f, .1f, 10, Modifier.padding(top = 10.dp)) { kg = it }
-        Card(Modifier.fillMaxWidth().padding(top = 8.dp), PaddingValues(16.dp), p.sunk) { Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { T("BMI %.1f".format(b), 18, 700); T(Bmi.word(b), 14, 600, when (Bmi.level(b)) { 1 -> p.goodText; -1 -> if (p.dark) p.amber else p.ink2; else -> p.warnText }) }; Spacer(Modifier.height(8.dp)); BmiScale(b)
+        if (!ScaleCard(kg, Modifier.fillMaxWidth().padding(top = 8.dp))) Card(Modifier.fillMaxWidth().padding(top = 8.dp), PaddingValues(16.dp), p.sunk) { Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { T("BMI %.1f".format(b), 18, 700); T(Bmi.word(b), 14, 600, when (Bmi.level(b)) { 1 -> p.goodText; -1 -> if (p.dark) p.amber else p.ink2; else -> p.warnText }) }; Spacer(Modifier.height(8.dp)); BmiScale(b)
             T(when { kg < lo -> "${f1(lo - kg)} kg below the healthy range for your height"; kg > hi -> "${f1(kg - hi)} kg above the healthy range for your height"; else -> "Inside the healthy range, ${lo.roundToInt()}\u2013${hi.roundToInt()} kg" }, 13, 400, p.ink2, Modifier.padding(top = 8.dp)) }
         Row(Modifier.fillMaxWidth().padding(top = 10.dp).tap { Nav.open(Page.Clock("Weigh-in reminder", "weigh")) }.clip(R24).background(p.sunk).padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Ico("bell", 20.dp, p.ink2); T("Daily reminder", 15, 600, m = Modifier.weight(1f)); T(if (Hub.weighIn.on) clock(Hub.weighIn.at) else "Off", 15, 600, if (Hub.weighIn.on) p.accentText else p.ink2); Ico("next", 16.dp, p.ink3) }
         Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(10.dp)) { if (before != null) IcoBtn("trash", "Delete this weigh-in", size = 54.dp, fill = p.sunk, ink = p.warnText) { Hub.weigh(d, null); close(); Say.it("Weigh-in removed", "Undo") { Hub.weigh(d, before) } }

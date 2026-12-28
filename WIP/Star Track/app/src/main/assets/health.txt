@@ -1,0 +1,1612 @@
+// The health library of the Cycle section. Written for Star Track, in plain words, after the sources at the end of this file.
+// How a line is read is explained in cycle/Book.kt. General information, never a diagnosis.
+
+= cycle | drop | Your cycle | The four phases, and what is normal
+
+# cycle | How a cycle works
+? what is a menstrual cycle | what is the menstrual cycle | how does the cycle work | explain my cycle | explain the cycle phases | what are the four phases | what are the phases of the cycle | why do women have periods | why do i get periods
+k cycle phase phases period
+A cycle runs from the first day of one period to the day before the next. In that time your body gets an egg ready, lets it go, and prepares the womb for a pregnancy. If none begins, the lining leaves as a period and everything starts again.
+It has four parts: the period, the follicular phase in which an egg ripens, ovulation, and the luteal phase, the two weeks or so before the next period.
+* Day 1 is the first day of real bleeding, not of spotting.
+* The first half varies most. That is why cycles are not all equally long.
+* From the egg to the next period it takes most people 12 to 14 days. Anything from 10 to 17 is normal.
+> menstrual, follicular, ovulation, luteal, normal
+@ cc-luteal, bull, nhs-periods
+
+# normal | What is a normal cycle
+? what is a normal cycle | what is normal cycle length | how long should a period last | how many days should a period last | how many days is a normal period | how much blood is normal | how much bleeding is normal | is 35 days normal | is 21 days normal | is a 28 day cycle normal | how long is a normal cycle
+k normal cycle length days bleeding regular range
+For adults, a cycle of 24 to 38 days with up to 8 days of bleeding is normal. Nobody has to have 28 days: in a study of 600,000 cycles only about one in eight was exactly that long.
+* Your shortest and your longest cycle may lie 7 to 9 days apart.
+* Most people bleed for about 5 days, most of it in the first two.
+* All together it is 20 to 90 ml of blood, about 1 to 5 tablespoons.
+* In the first years after the first period, 21 to 45 days is normal.
+! Your cycles are regularly shorter than 21 or longer than 35 days, you bleed for more than 7 days, or you bleed between periods or after sex.
+> irregular, heavy, late, cycle
+@ figo, nhs-periods, bull
+
+# menstrual | The menstrual phase
+? what is the menstrual phase | what happens during my period | what happens in the period phase | what is the period phase | why do i bleed
+k menstrual phase period bleeding lining phase one first
+Your period is day 1 to about day 5. Oestrogen and progesterone are at their lowest, so the lining of the womb comes loose and leaves with some blood. At the same time the next eggs already begin to grow.
+The womb squeezes to help the lining out. That is what cramps are. Many feel tired in the first two days and better from day three on.
+* Moving helps with cramps, but only as much as you like.
+* You lose iron with the blood, so this is a good week for dal, spinach, ragi, dates or meat, with something sour next to it.
++ Heat on the belly, a warm drink, an early night.
++ A softer workout instead of none.
+> cramps, heavy, iron, follicular
+@ nhs-periods, cc-follicular, nhs-pain
+
+# follicular | The follicular phase
+? what is the follicular phase | what happens in the follicular phase | what happens after my period | phase after period
+k follicular phase oestrogen estrogen egg ripens energy after period
+The follicular phase runs from your period to ovulation. A few eggs ripen, one takes the lead, and rising oestrogen builds up a new lining in the womb.
+This is the part whose length differs most, from person to person and from month to month. When your period comes early or late, it is nearly always because this phase was short or long.
+* Many people feel lighter, clearer and more awake now. If you don't, that is normal, too.
+* The fluid from the cervix goes from nearly none to creamy and then wetter.
++ A good time for new things, hard workouts and long days, if you feel like it.
+> ovulation, menstrual, hormones, training
+@ cc-follicular, bull
+
+# ovulation | The ovulation phase
+? what is ovulation | ovulation | what is the ovulation phase | what happens during ovulation | when does ovulation happen | when do women ovulate | how do i know i am ovulating
+k ovulation phase egg lh surge middle release
+Ovulation is the moment an ovary lets an egg go. It happens once in a cycle, about 10 to 16 days before the next period, so not always on day 14.
+A jump of the hormone LH sets it off within about 24 to 36 hours. The egg lives for 12 to 24 hours after that.
+* The fluid is clear and stretchy like raw egg white around these days.
+* Some feel a short pull on one side of the belly.
+* Your temperature on waking goes up by 0.2 to 0.5 degrees in the days after.
+! The pain on one side is strong or lasts longer than a day or two.
+> luteal, follicular, ovpain, ovsigns, fertile
+@ nhs-fertile, cc-bbt, asrm
+
+# luteal | The luteal phase
+? what is the luteal phase | what happens in the luteal phase | what happens before my period | phase before period | what happens in the two weeks before my period
+k luteal phase progesterone before period two weeks pms
+The luteal phase is the time from ovulation to your next period, about two weeks. Progesterone keeps the lining ready. If no pregnancy begins, both hormones fall, and your period starts.
+Its length hardly changes in one person. That is why an ovulation that was measured gives a very good forecast for the next period.
+* In the second week many people get PMS: bloating, tender breasts, pimples, cravings, a thinner skin for everything.
+* You may be a little warmer and hungrier than usual, and the scales can show about half a kilo of water.
++ Small meals more often, less salt, enough sleep.
++ Plan a little less for the last few days if they are hard for you.
+> pms, bloating, menstrual, hormones
+@ cc-luteal, nhs-pms, bull
+
+# hormones | What the hormones do
+? what do hormones do | what is estrogen | what is oestrogen | what is progesterone | what is lh | what is fsh | how do hormones change during the cycle | hormone changes | hormonal imbalance
+k hormones hormone oestrogen estrogen progesterone lh fsh hormonal imbalance
+Four hormones take turns. FSH lets eggs ripen, oestrogen from the ripening egg rebuilds the lining, a jump of LH lets the egg go, and progesterone looks after the lining until the next period.
+* Oestrogen is highest just before ovulation, and it falls twice: a little after ovulation and a lot before the period.
+* Progesterone is only there after ovulation. It makes you warmer and often sleepier.
+* "Hormonal imbalance" is not an illness of its own. Behind it can be PCOS (PMOS), the thyroid, stress, or simply the first and the last years of having periods.
+! Your periods stay away for three months, or you have new hair on your face, strong acne or milk from the breasts without a baby.
+> cycle, pms, pmos, thyroid
+@ cc-luteal, cc-follicular, who-pmos
+
+# first | The first period and the first years
+? when will i get my first period | when do girls get their first period | what is the right age for periods | first period signs | my periods just started | i am a teenager and my period is irregular | how to tell my daughter about periods | no period at 15
+k first period age girl daughter teen teenager school puberty menarche start
+Most girls get their first period at about 12. Between 9 and 15 everything is normal. It usually comes two or three years after the breasts begin to grow.
+In the beginning it can be only a few brown drops, and then nothing for weeks. The body needs some years to find its rhythm: 21 to 45 days between two periods is normal at this age.
+* A period is no illness and nothing to be ashamed of. Half of the world has them.
+* You can go to school, bathe, swim, play and cook just as always.
++ Keep a pad and spare underwear in your bag.
++ Tell somebody you trust: your mother, a sister, an aunt, a teacher.
+! There is no period at 15, more than three months pass between two, or you need a new pad every hour or two.
+> normal, hygiene, cramps, myths
+@ nhs-periods, acog-teen
+
+# late | A late or missed period
+? why is my period late | my period is late | period delayed | missed period | why did i miss my period | no period this month | reasons for late period | my period has not come | period not coming | my periods stopped | no period for 3 months | period late but not pregnant | how late can a period be | i missed two periods
+k late delay delayed missed skipped period stress pregnancy
+A period can be late for harmless reasons: stress, an illness, travel, little sleep, a lot of sport, or losing or gaining weight. A few days are normal for everybody.
+If a pregnancy is possible, take a test. It works from the first day your period is missed, or 21 days after sex if you don't know when it was due. If it is negative and your period still does not come, test again a few days later.
+* PCOS (PMOS), the thyroid, breastfeeding, hormonal birth control and the years before the menopause change periods, too.
+* One late period says nothing about your health. A pattern does.
+! You missed three in a row, or more than 90 days have passed. Go today if your period is missing and you have strong pain on one side, feel faint or bleed.
+> irregular, test, pmos, stress, thyroid
+@ nhs-late, figo
+
+# irregular | Irregular periods
+? why are my periods irregular | irregular periods | my cycle keeps changing | my cycle changes every month | my period came after two months | period after 45 days | periods every 15 days | period every two weeks | my cycle is irregular | my periods are not regular | how to make periods regular | period comes twice a month | two periods in one month | my cycles are short | my cycles are long | how to regulate my period
+k irregular regular rhythm changing changes twice month short long cycles varying
+Periods count as irregular when the time between them keeps changing by more than 7 to 9 days, or when it is often shorter than 21 or longer than 35 days.
+It is common in the first years, while breastfeeding, after stopping the pill and in the years before the menopause. Otherwise PCOS (PMOS), the thyroid, stress, a very low or high weight, or hard training can be behind it.
++ Write down each period for three months. A doctor can see a lot from that.
++ Regular meals, sleep and movement help the rhythm more than any remedy from the internet.
++ If you are very thin or train a lot, eat more: periods often stop when the body has too little to live on.
+! Your periods suddenly change, come more often than every 21 days or less than every 35, last longer than 7 days, or you want a baby and they are irregular.
+> normal, late, pmos, thyroid
+@ nhs-irregular, figo
+
+# heavy | Heavy periods
+? why is my period so heavy | heavy periods | heavy bleeding | i bleed a lot | how to stop heavy bleeding | too much bleeding during period | how do i know if my period is too heavy | period lasts too long | bleeding for 10 days | my period does not stop | flooding | what is menorrhagia
+k heavy tranexamic bleeding much lot soaking pad clots long flooding stop
+A period is heavy when you need a new pad or tampon every one to two hours, need two kinds of protection at once, pass clots bigger than a ten-rupee coin, or bleed for more than 7 days.
+About half of the time no illness is behind it. Otherwise it can be fibroids, polyps, the thyroid, a Copper-T, or a problem with how blood clots.
++ Ask a doctor about tranexamic acid tablets, a hormonal coil or other hormones. They reduce the bleeding a lot.
++ Have your haemoglobin checked: heavy periods are the most common reason for low iron.
+! It is like that again and again, you feel weak or breathless, or it is new after 40. Go now if you soak a pad every hour for several hours, feel faint, or could be pregnant.
+> iron, anaemia, fibroids, colour, thyroid
+@ nhs-heavy, figo
+
+# light | Very light or short periods
+? why is my period so light | light period | very light bleeding | short period | period only 2 days | scanty periods | period lasts only one day | period stops after one day
+k light scanty little short two days one day less flow
+Light periods are mostly harmless. Two days of bleeding can be quite normal for you, above all if it has always been like that.
+* The pill, a hormonal coil, an injection or an implant make periods lighter on purpose.
+* A change can come from losing weight, stress, PCOS (PMOS), an overactive thyroid or the years before the menopause.
+* Very light spotting around the time your period is due can also be an early sign of a pregnancy. A test tells.
+! Your periods got much lighter over some months, or they stay away for more than three months.
+> late, thyroid, normal
+@ nhs-irregular, ow-thyroid, nhs-early
+
+# colour | Colour, clots and what they mean
+? why is my period blood brown | brown discharge before period | what does the colour of period blood mean | black period blood | dark period blood | clots in period blood | blood clots during period | is it normal to have clots
+k colour color brown black dark bright red pink clots clot blood jelly
+Bright red blood is fresh. Dark red, brown or nearly black blood only took longer on its way out. That is normal, mostly on the first and the last days. Small clots are normal, too.
+* Pink means a little blood mixed with fluid.
+* Brown drops before the period starts are the first of the lining.
+! Clots are bigger than 2.5 cm, about a ten-rupee coin, or the blood looks grey or smells bad. That can be an infection.
+> heavy, between, discharge
+@ nhs-heavy, nhs-discharge
+
+# between | Bleeding between periods
+? why do i bleed between periods | spotting between periods | bleeding between periods | bleeding after sex | spotting before period | spotting in the middle of cycle | why am i spotting
+k spotting between drops bleeding middle after sex light blood
+A few drops around ovulation or in the first three months of a new pill are common. Bleeding that keeps coming between periods, or after sex, should be looked at once.
+* Other reasons are a forgotten pill, an infection, small growths called polyps, fibroids, or a sore spot on the cervix.
+* It is rarely something serious, but only an examination can say so.
+! It happens more than once, comes after sex, or you are over 40. Go today if a pregnancy is possible or you have strong pain.
+> discharge, cervix, fibroids, pill
+@ nhs-between, figo
+
+# delay | Moving a period to another day
+? how can i delay my period | how to postpone my period | tablet to delay period | i have a wedding and my period is due | period on puja day | how to get my period early | how to get periods early naturally | how to prepone my period | period postpone tablet | how to stop my period for a trip | does papaya bring on a period
+k delay postpone prepone norethisterone primolut papaya jaggery tablet wedding puja pooja festival travel trip exam early bring
+There are tablets that can delay a period for a few days. They are hormones, so please get them from a doctor and not just from a shop: they are not for everybody, for example not after a blood clot.
+* They have to be started a few days before the period is due, so ask at least a week or two ahead.
+* The period comes two to three days after the last tablet.
+* They do not protect from a pregnancy.
+* Who takes the combined pill can often go straight on with the next pack. Ask your doctor first.
+* Papaya, hot water or jaggery do not bring a period on. Nothing from the kitchen does that reliably.
+! You ever had a blood clot, have migraine with aura, breast cancer or liver trouble, or could be pregnant.
+> late, pill, myths
+@ sps-delay
+
+= signs | pattern | Symptoms | Cramps, headaches, mood and more
+
+# cramps | Period cramps
+? how to stop period cramps | period pain relief | what helps with cramps | why do periods hurt | severe period pain | stomach pain during period | back pain during period | leg pain during period | my stomach hurts | painful periods | home remedy for period pain | which tablet for period pain | period cramps
+k heatbag heat meftal mefenamic spasmonil cramps cramp pain hurts hurt belly stomach back legs relief painful dysmenorrhea tablet remedy
+Cramps come from the womb, which squeezes to let its lining go. They usually begin with the bleeding or shortly before, can pull into the back and the thighs, and are over within one to three days.
++ Heat: a hot water bag wrapped in a cloth, or a warm shower.
++ Gentle movement such as walking, cycling or yoga. This app has a class for cramps.
++ Light circles with a warm hand on the belly.
++ A painkiller early, before it gets bad, and with food. Ibuprofen and mefenamic acid work best on cramps. Not if you are pregnant, have asthma that reacts to them, or a sick stomach or kidneys. Paracetamol is the gentler one.
+! Painkillers do not help, it gets worse over the years, it hurts outside of your period, during sex or on the toilet, or you miss school or work because of it. Go today when it is sudden and very strong, or you could be pregnant.
+> endo, training, heavy, pms
+@ nhs-pain, nhs-endo
+
+# pms | PMS: the days before
+? what is pms | how to deal with pms | pms symptoms | how to reduce pms | why am i so emotional before my period | why do i feel bad before my period | mood swings before period | premenstrual syndrome
+k pms before period premenstrual mood swings emotional irritable symptoms bloating
+PMS means that your body and your mood change in the days up to two weeks before your period, and get better once it starts. It is real, very common, and comes from how you react to the change of hormones.
+The usual signs are mood swings, irritability, tiredness, poor sleep, bloating, tender breasts, headaches, pimples and a bigger appetite.
++ Move on most days, also a little.
++ Small meals every two to three hours, with less salt and sugar.
++ Seven to eight hours of sleep, and yoga or breathing against the tension.
++ Write it down for two or three cycles. This app shows you the pattern, and a doctor can use it.
+! It gets in the way of your work, your studies or the people around you. Talking therapy, certain tablets or hormones help well.
+> pmdd, mood, bloating, sleep, luteal
+@ nhs-pms
+
+# pmdd | PMDD: when it is much more than PMS
+? what is pmdd | severe pms | i feel very low before my period | i feel depressed before my period | i hate myself before my period | suicidal before period | extreme mood swings before period
+k pmdd severe strong low depressed depression hopeless rage before period
+PMDD is a very strong form of PMS that up to 1 in 20 people with periods have. In the one or two weeks before the period comes deep sadness, fear or anger that is hard to control, and it lifts within a few days once the period starts.
+It is an illness of the body's reaction to hormones, not a weakness, and it can be treated well: with talking therapy, with certain antidepressants, some of them only for those two weeks, or with hormones.
++ Note your mood every day for two cycles. That is exactly what a doctor needs to see it.
++ Tell somebody close to you which days are the hard ones.
+! You recognise yourself in this. If you think of hurting yourself, call Tele-MANAS now on 14416, day or night, or 112.
+> pms, lowmood, mood
+@ ow-pmdd, nhs-pms
+
+# mood | Mood through the cycle
+? how does my cycle affect my mood | why does my mood change | why am i crying | why am i so angry | why am i so irritable | why am i sad during my period | mood changes | mood swings | how to feel better
+k mood feelings emotions sad angry crying irritable happy swings cry
+Hormones have an effect on the brain, too. Many feel best in the days after their period up to ovulation, and most thin-skinned in the week before the next one. Others notice nothing at all. Both is normal.
+Hormones are only one part. Sleep, stress, food and what happens in your life usually count for more.
++ Check in once a day in this app. After two or three cycles you see whether there is a pattern.
++ Daylight and a walk in the morning, a fixed bedtime, and somebody to talk to.
+! You feel low on most days for two weeks or longer, whatever your cycle does.
+> pms, pmdd, lowmood, sleep, stress
+@ nhs-pms, ow-pmdd
+
+# lowmood | When you feel low for longer
+? i feel depressed | i am depressed | i feel sad all the time | i feel hopeless | i have anxiety | i am anxious all the time | i can't cope | panic attacks | i need someone to talk to | mental health help
+k low depressed depression anxiety anxious sad hopeless panic cope lonely alone help
+When you feel low, empty or afraid on most days for two weeks or more, it is more than a mood. It happens to very many people, it is nobody's fault, and it can be treated well.
++ Tell one person today how you are. A message is enough.
++ Call Tele-MANAS on 14416. It is free, open day and night, and in many Indian languages.
++ See a doctor. Talking therapy and medicines both work, and often the first weeks already bring relief.
++ Small things help on the way: daylight, a short walk, regular meals, no alcohol.
+! Always, when it lasts for two weeks. At once, when you think of hurting yourself: 14416 or 112.
+> pmdd, blues, stress, numbers
+@ manas, ow-pmdd
+
+# headache | Headaches and migraine
+? why do i get headaches before my period | period headache | menstrual migraine | headache during period | how to stop period headache | migraine before period
+k headache headaches migraine head period hormone
+Many people get a headache or a migraine in the two days before their period or during the first days of it. The fall of oestrogen sets it off.
++ Drink enough, do not skip meals, and keep to the same sleeping times, above all in these days.
++ Paracetamol or ibuprofen early, with food. Not on more than two or three days a week.
++ Note them here. If they always come at the same time, a doctor can help you prevent them.
+! You see flashes or zigzag lines or feel tingling before it starts: that is migraine with aura, and then the combined pill is not for you. Go to a hospital at once for the worst headache of your life, or one with fever and a stiff neck, weakness or trouble speaking.
+> pms, pill, sleep
+@ nhs-headache, nhs-pill
+
+# bloating | Bloating and water
+? why am i bloated | why do i bloat before my period | how to reduce bloating | period bloating | water retention before period | swollen before my period
+k bloating bloated bloat gas swollen water retention belly tight puffy
+Before and during the first days of a period the body holds on to more water and the gut gets slower. The belly feels tight and the scales can show about half a kilo more. It goes away by itself.
++ Less salt, papad, pickle and packet snacks in the week before.
++ Smaller meals, eaten slowly, and less fizzy drinks.
++ A walk after eating, and ajwain, saunf or ginger tea if you like it.
+! You feel bloated on most days for three weeks or more, or it comes with weight loss, pain or blood.
+> weight, pms, tummy
+@ nhs-pms, weightstudy
+
+# breasts | Tender or painful breasts
+? why do my breasts hurt | breast pain before period | sore breasts | tender breasts | my nipples hurt | breast tenderness
+k breast breasts pain sore tender nipples hurt boobs
+Breasts that feel heavy or sore in the up to two weeks before a period are very common. It comes from the hormones, usually on both sides, and gets better when the period starts.
++ A bra that fits well, also a soft one at night.
++ Paracetamol or ibuprofen, or an anti-inflammatory gel on the skin.
+* Sore breasts can also be an early sign of a pregnancy.
+! You feel a lump, only one spot hurts and does not get better, the skin is dimpled or red, or something comes out of the nipple. See a doctor soon if it is hot and red and you have a fever.
+> breastcheck, pms
+@ nhs-breast
+
+# acne | Pimples around the period
+? why do i get pimples before my period | period acne | hormonal acne | how to stop period pimples | pimples on chin | skin problems before period
+k acne pimples pimple skin breakout spots oily chin face
+In the week before a period the skin makes more oil, and pimples come most of all on the chin and the jaw. They usually calm down with the period.
++ Wash twice a day with something mild and use products that say "non-comedogenic".
++ Benzoyl peroxide or adapalene gel work for many, but need six to eight weeks. No adapalene when you are pregnant or could be.
++ Do not press them.
+! They are deep and painful, leave scars, or come together with irregular periods or new hair on the face. That can be PCOS (PMOS).
+> pmos, hair, luteal
+@ nhs-pms, nhs-pmos
+
+# cravings | Cravings and appetite
+? why am i so hungry before my period | why do i crave sweets | food cravings before period | craving chocolate | hungry during period | no appetite during period
+k cravings craving hungry hunger appetite sweet sweets chocolate eat snack
+More hunger in the week before your period is real: the body uses a little more energy then, and falling hormones make sweet and salty things look better.
++ Eat enough at your meals, with protein in each: dal, paneer, curd, egg, chana. That calms cravings the best.
++ Have the chocolate, but after a meal and not instead of one.
++ Fruit, nuts, roasted chana or makhana between the meals.
+> pms, food, weight
+@ nhs-pms
+
+# tired | Tired, dizzy or weak
+? why am i so tired during my period | period fatigue | i feel weak during periods | why do i feel dizzy | no energy during period | always tired | exhausted before my period | short of breath
+k tired tiredness fatigue weak weakness dizzy exhausted energy sleepy breathless
+Being tired in the days before and at the start of a period is common. When it goes on for weeks, low iron is the first thing to think of, above all with heavy periods.
++ Sleep half an hour longer on these days, and move a little: it wakes you up more than coffee.
++ Iron from food every day, with lemon, amla or orange. Tea and coffee an hour later.
+! You are pale, get out of breath on stairs, your heart races, or you are tired for more than a few weeks. A simple blood test shows haemoglobin, ferritin and the thyroid.
+> anaemia, iron, heavy, sleep, thyroid
+@ nhs-anaemia, nin
+
+# tummy | Stomach and gut
+? why do i have loose motions during my period | diarrhea during period | constipation before period | nausea during period | vomiting during period | vomiting on the first day of my period | period poop | feel sick during period
+k loose motion motions diarrhea diarrhoea constipation nausea vomiting vomit sick stomach gut poop
+The same substances that make the womb squeeze also reach the gut. Loose motions, some nausea or a slow gut before the period are common and pass within a few days.
++ Small, simple meals: khichdi, curd rice, banana, soup.
++ Enough water, and ginger against the nausea.
++ Ibuprofen can upset the stomach. Take it with food, or choose paracetamol.
+! You vomit so much that nothing stays down, there is blood, or it hurts a lot to go to the toilet during your period: that can be endometriosis.
+> cramps, endo, bloating
+@ nhs-pain, nhs-endo
+
+# ovpain | Pain on one side
+? pain on one side of lower belly | ovulation pain | why do my ovaries hurt | pain in the middle of my cycle | mittelschmerz | one sided pelvic pain
+k one side sided ovary ovaries pain middle pelvic ovulation left right
+A pull or a short pain on one side of the lower belly in the middle of the cycle often comes from ovulation. It lasts from some minutes to two days and is harmless.
++ Heat or paracetamol.
+! It lasts longer, is strong, or comes with fever. Go at once when the pain is sudden and severe, you vomit or feel faint, or your period is missing: it can be a twisted cyst, the appendix, or a pregnancy in the wrong place.
+> ovulation, cysts, ectopic
+@ nhs-cyst, nhs-ectopic
+
+# discharge | White discharge
+? is white discharge normal | why do i have white discharge | vaginal discharge | smelly discharge | itching down there | vaginal itching | fishy smell | yellow discharge | green discharge | thrush | yeast infection | fungal infection | what does healthy discharge look like | white discharge before period
+k discharge white yellow green itching itch smell smelly fishy thrush yeast infection vagina fluid curd
+Clear or white fluid without a strong smell is healthy. It keeps the vagina clean and changes through the cycle: little after the period, clear and stretchy around ovulation, thicker before the next one. Having it does not make anybody weak.
+* White and lumpy like curd, with itching: probably thrush, a fungus. Easy to treat.
+* Thin and greyish with a fishy smell: probably an imbalance of bacteria. Needs a tablet or gel from a doctor.
+* Green, yellow or frothy, or with pain and sores: can be an infection passed on by sex.
++ Wash only on the outside, with water. No soap, no perfume, nothing inside.
++ Cotton underwear, and change out of wet or sweaty clothes.
+! It changes its colour or smell, itches or burns, or you have pain or fever. In a pregnancy, always.
+> uti, ovsigns, hygiene, sti
+@ nhs-discharge, nhs-thrush, nhs-bv
+
+# uti | Burning when you pee
+? burning when i pee | burning sensation while urinating | urine infection | uti | why does it burn when i pee | peeing very often | pain while peeing | frequent urination
+k burning burn pee peeing urine urinate uti bladder often infection
+Burning, having to go all the time and cloudy urine usually mean a bladder infection. It is very common in women, and mild ones often pass within a few days.
++ Drink so much that your urine is nearly clear, and go when you have to.
++ Paracetamol and heat against the pain.
++ Wipe from front to back, and go to the toilet after sex.
+! It is not better after two days, there is blood in the urine, you are pregnant or have diabetes, or it keeps coming back. Go today with fever, shivering or pain in the back: then it may have reached the kidneys.
+> discharge, bumpdanger
+@ nhs-uti
+
+# painsex | Pain during sex | 18
+? why does sex hurt | pain during sex | painful sex | it hurts when we have sex | bleeding and pain after sex
+k sex painful intercourse hurt hurts pain intimacy
+Sex should not hurt. If it does, there is nearly always a reason that can be found: dryness, an infection, muscles that tighten by themselves, endometriosis, a cyst, or changes after a birth or around the menopause.
++ Take your time, and use a lubricant based on water.
++ Say stop when it hurts. Pushing through makes the muscles tighten more each time.
+! It happens more than once or twice, there is bleeding or unusual discharge, or it hurts deep inside.
+> dryness, endo, discharge, cysts
+@ nhs-dryness, nhs-endo, nhs-cyst
+
+# hair | Hair fall, and hair where you don't want it
+? why is my hair falling | hair fall in women | hair loss hormones | facial hair in women | hair on chin | hair growth on face
+k hair fall loss falling thinning facial chin face growth beard
+Losing 50 to 100 hairs a day is normal. More of it often comes some months after a birth, an illness, a strict diet or stress, or from low iron or the thyroid. It usually grows back.
+New dark hair on the chin, the chest or the belly, often together with irregular periods and acne, points to PCOS (PMOS).
++ Eat enough protein and iron.
+! It falls out in patches, gets clearly thinner, or you have new hair on your face. Ask for a check of iron, thyroid and hormones.
+> pmos, anaemia, thyroid, acne
+@ nhs-pmos, ow-thyroid, nhs-anaemia
+
+# fever | Fever
+? fever during period | i have a fever | temperature during period | is fever normal during period
+k fever temperature hot shivering chills
+A period does not cause a real fever. Being a little warmer in the second half of the cycle is normal, up to about half a degree. From 38 degrees on something else is going on.
++ Drink a lot, rest, and take paracetamol if you feel bad.
+! You are pregnant or gave birth in the last six weeks: call today. Go at once if you use a tampon or a cup and suddenly have a high fever with a rash, vomiting or dizziness. Take it out first.
+> tss, bumpdanger, afterdanger, uti
+@ nhs-tss, cc-bbt
+
+= living | leaf | Everyday life | Food, sport, sleep and hygiene
+
+# food | Eating with your cycle
+? what should i eat during my period | what to eat during periods | food for periods | what food is good before my period | foods to avoid during period | what should i eat today | diet for my cycle | which fruits are good during periods | cycle syncing diet | is curd bad during period | can i eat ice cream during period
+k eat food diet foods fruit fruits avoid drink meal cycle syncing curd sour cold
+There is no special diet for each phase that has been proven. What helps is simple: enough food, iron after the bleeding, protein in every meal and little salt before the period.
+* During your period: iron. Dal, rajma, chana, spinach, ragi, dates, egg or meat, with lemon or amla.
+* After it: just eat well, and more if you train more.
+* Before the next one: smaller meals more often, less salt, less coffee if it makes you restless.
+* Curd, sour things, cold water and ice cream do no harm during a period.
+> iron, cravings, bloating, myths
+@ nin, nhs-pms, nhs-anaemia
+
+# iron | Iron from food
+? which foods have iron | iron rich foods | how to increase iron | iron rich vegetarian food | how to increase haemoglobin | food for hemoglobin
+k iron haemoglobin hemoglobin rich food foods vegetarian increase spinach dates jaggery
+A grown woman needs about 29 mg of iron a day in India, nearly twice as much as a man. Bleeding is the reason.
+* Best sources: liver and red meat, fish, egg, and without meat dal, rajma, chana, soya, ragi, bajra, sesame, spinach, amaranth leaves, dates and nuts.
+* Vitamin C makes the body take up more: lemon, amla, orange, guava, tomato, capsicum.
+* Tea, coffee and milk with the meal take a lot away. Leave an hour between.
++ In the diary of this app you can see how much iron your meals had. Tap the nutrients.
+! You think your iron is low. Tablets help much faster than food, but the dose should come from a blood test.
+> anaemia, tired, heavy, food
+@ nin, nhs-anaemia
+
+# anaemia | Low iron
+? what is anemia | do i have anemia | signs of low iron | low hemoglobin | iron deficiency | symptoms of low iron | anaemia
+k anaemia anemia iron deficiency low haemoglobin hemoglobin pale tired blood
+Low iron means that the blood carries less oxygen. You get tired and pale, out of breath on stairs, your heart races, nails break, and some want to eat ice or clay. More than half of the women in India have it, mostly without knowing.
+Heavy periods, pregnancies and food with little iron are the usual reasons.
++ A blood test for haemoglobin and ferritin shows it.
++ Iron tablets for about six months fill the stores again. Take them with lemon water, not with tea, milk or calcium. Dark stools are normal then.
+! You have these signs. Go soon if you are breathless at rest, your chest hurts or your heart races.
+> iron, tired, heavy, irontabs
+@ nhs-anaemia, nfhs, nin
+
+# training | Sport and your cycle
+? can i exercise during my period | can i do yoga during my period | is it okay to work out during period | exercise during period | best exercise for period pain | can i go to the gym on my period | cycle syncing workout | when am i strongest | can i run during my period | can i swim during my period | can i lift weights during my period | light exercise during period | should i train on my period
+k exercise workout gym yoga sport run running swim swimming train training strong strength lift
+Yes, you can train on every day of your cycle, and movement is one of the best things against cramps. Studies find no phase in which training is reliably better or worse, so go by how you feel.
+* On hard days do half, or something soft: a walk, slow yoga, easy cycling.
+* Swimming is fine with a tampon or a cup.
+* If your periods stop since you train a lot or eat less, that is a warning sign, not a success.
++ In this section's workouts you find a soft session for period days, and the plan offers to make itself lighter.
+! Your periods stay away for three months while you train hard, or exercise makes you dizzy or bleed more.
+> cramps, tired, food, movebump
+@ training, nhs-pain
+
+# weight | Weight around the period
+? why do i gain weight before my period | weight gain during period | do periods make you gain weight | why is my weight up | does the period cause weight gain | when should i weigh myself | how to lose weight
+k weight gain kilo scales heavier kg water
+About half a kilo more around your period is normal. It is water, not fat, and it is gone a few days later.
++ Compare your weight with the same week of the last cycle, not with last week.
++ If the number bothers you, leave the scales alone in the days before and during your period.
++ If you want to lose weight, go slowly, half a kilo a week at most. Your plan for that is in the Goals tab.
+! You gain or lose a lot without wanting to, above all together with changed periods. The thyroid or PCOS (PMOS) can be behind it.
+> bloating, cravings, pmos, thyroid
+@ weightstudy
+
+# sleep | Sleep and your cycle
+? why can't i sleep before my period | insomnia before period | trouble sleeping | how to sleep better | how to sleep during period | best sleeping position for period | can't sleep
+k sleep insomnia awake night bed tired rest sleeping
+Many sleep worst in the days before and at the beginning of their period: it is warmer in bed, cramps wake you, and the mind does not stop.
++ The same bedtime every day, also on weekends.
++ A cool, dark room, and no phone for the last half hour.
++ No tea or coffee after 3 pm.
++ On your side with your knees pulled up, or with a pillow under them, the belly relaxes.
+! You sleep badly for more than a month, or you are so tired by day that it becomes dangerous.
+> pms, cramps, flushes, stress
+@ nhs-pms, nhs-change
+
+# stress | Stress and your cycle
+? can stress delay my period | does stress affect periods | stress and period | how to reduce stress | exam stress period late
+k stress stressed pressure worry exam tension relax
+Yes, stress can make a period late, early, or stay away. The part of the brain that starts your cycle also reacts to stress, and it simply waits with the egg.
++ Ten slow breaths, in for four and out for six, several times a day. The breathing sessions of this app do it with you.
++ Move, sleep, and eat regularly. These three do more than any powder.
++ Write in the journal what weighs on you.
+! Your period stays away for three months, or the pressure does not let go any more.
+> late, sleep, lowmood
+@ nhs-late, nhs-irregular
+
+# hygiene | Pads, tampons, cups and washing
+? how often should i change my pad | how to use a menstrual cup | is a menstrual cup safe | how to use a tampon | pads or tampons | period hygiene | how to clean during period | rash from pads | how to throw away pads | period panties | can i use cloth during period
+k pad pads tampon tampons cup cloth panties hygiene clean wash rash change sanitary napkin dispose
+Everything that catches the blood is fine, as long as it is clean and changed in time.
+* Pads: a new one every 4 to 6 hours, sooner when it is full.
+* Tampons: every 4 to 8 hours, never longer than 8. Use the smallest size that is enough.
+* Menstrual cup: empty it at least every 12 hours, wash it with water, and boil it for some minutes between two periods. One lasts for years.
+* Cloth is fine when it is washed well and dried in the sun, not hidden away damp.
++ Wash with plain water, only on the outside, from front to back.
++ Wrap used pads in paper and put them into the bin, never into the toilet.
+! You get a rash that does not go away, or an unusual smell, itching or fever.
+> tss, discharge, first
+@ nhs-periods, nhs-tss, unicef
+
+# tss | Toxic shock
+? what is toxic shock syndrome | toxic shock | tampon forgotten inside | i forgot my tampon | tampon stuck | can tampons be dangerous
+k toxic shock tampon tss forgotten stuck cup
+Toxic shock is a rare but dangerous infection. It can happen when a tampon or a cup stays inside for too long.
+* The signs come fast: high fever, a rash like sunburn, vomiting or loose motions, dizziness, confusion.
++ Wash your hands, change a tampon after 8 hours at the latest, and use pads at night if you sleep long.
++ A forgotten tampon: squat and look for the thread. If you cannot get it out, a doctor does it in a minute.
+! You have these signs. Take the tampon or cup out and go to a hospital at once.
+> hygiene, fever
+@ nhs-tss
+
+# myths | Things people say about periods
+? can i touch pickle during my period | can i wash my hair during period | can i go to the temple during my period | is period blood dirty | can i take a bath during period | can i cook during my period | period myths | are periods impure | can i do puja during my period | can i swim or bathe during period
+k myth myths pickle hair wash bath temple puja dirty impure touch cook kitchen plants superstition
+Period blood is not dirty. It is normal blood with some lining of the womb, and it cannot spoil a pickle, a plant or a kitchen.
+* You can bathe and wash your hair. Warm water even helps against cramps.
+* You can cook, touch everything, and sleep in your own bed.
+* You can do sport, dance and carry things.
+* What you do about prayer and temples is your own decision or your family's. There is no medical reason for or against it.
+> hygiene, training, first
+@ unicef, nhs-periods
+
+= conditions | shield | Conditions and checks | PCOS, endometriosis, thyroid, cancer checks
+
+# pmos | PCOS, now called PMOS
+? what is pcos | what is pcod | what is pmos | do i have pcos | pcos symptoms | pcod problem | how to treat pcos | pcos diet | can i get pregnant with pcos | polycystic ovary syndrome | difference between pcos and pcod | is pcos curable
+k pcos pcod pmos polycystic cysts ovary hair acne insulin metformin hormone syndrome
+PCOS got a new name in May 2026: PMOS, polyendocrine metabolic ovarian syndrome. It is the same condition, which in India is often called PCOD. About 1 in 8 to 10 women has it, and most don't know.
+The body makes more of certain hormones and often reacts less to insulin. The signs are irregular or missing periods, more hair on face and body, thinner hair on the head, acne, weight that is hard to lose, and sometimes trouble getting pregnant.
+* A doctor needs two of three things to be sure: irregular periods, signs or blood values of these hormones, and a typical ultrasound.
+* There is no cure, but it can be managed well, and most people with it can have children.
++ Movement and food do the most: losing even 5 to 10 percent, if you weigh too much, can bring periods back.
++ Meals with protein, vegetables and whole grains, and fewer sweet drinks and maida.
++ Depending on what you want, a doctor can give the pill, metformin, or medicines that help the egg to ripen.
+! You have two or more of these signs. Have your sugar checked every one to three years, too: the risk of diabetes is higher.
+> irregular, acne, hair, conceive
+@ who-pmos, nhs-pmos
+
+# endo | Endometriosis
+? what is endometriosis | endometriosis symptoms | do i have endometriosis | how is endometriosis treated | pain that is not normal during period
+k endometriosis endo tissue pain strong severe womb lining outside
+In endometriosis, tissue like the lining of the womb grows outside of it. It affects about 1 in 10 women, and it often takes years until somebody finds out, because strong pain is taken for "normal".
+* Strong cramps that keep you from your day, pain also before and after the period.
+* Pain during sex or on the toilet during the period, bloating, tiredness.
+* It can make it harder to get pregnant, but many still do.
++ Painkillers, hormones that make the bleeding rarer, or an operation in which the tissue is removed.
++ Write down where, when and how strong it hurts. The report from this app helps the doctor.
+! You know these signs from yourself. If you are not taken seriously, ask a second doctor.
+> cramps, painsex, heavy
+@ who-endo, nhs-endo
+
+# fibroids | Fibroids
+? what are fibroids | fibroids in uterus | fibroid symptoms | how are fibroids treated | myoma
+k fibroids fibroid myoma uterus womb growth lump heavy
+Fibroids are growths of muscle in or around the womb. They are not cancer. Very many women get them, mostly between 30 and 50, and most never notice.
+* If they do something, it is heavy or long periods, a feeling of pressure, having to pee often, or pain in the back.
+* After the menopause they usually shrink by themselves.
++ Small ones without trouble are only watched. Otherwise there are tablets against the bleeding, a hormonal coil, hormones, or an operation, often with the womb staying in.
+! Your periods got heavier over the last months, or your belly feels hard and full.
+> heavy, anaemia, between
+@ nhs-fibroids, nhs-heavy
+
+# cysts | Ovarian cysts
+? what is an ovarian cyst | ovarian cyst symptoms | is an ovarian cyst dangerous | cyst in ovary | do i need surgery for a cyst | chocolate cyst
+k cyst cysts ovary ovaries ovarian fluid
+A cyst is a small sac of fluid on an ovary. They are very common, most come from normal egg sacs, cause nothing and go away within some months.
+* A large one can bring a dull pain or pressure on one side, bloating, pain during sex, or changed periods.
+* A "chocolate cyst" is filled with old blood and comes from endometriosis.
+* None of this is the same as PCOS (PMOS), although that name sounds like it.
++ Usually a second ultrasound some weeks later is all that is needed.
+! You have a cyst that is known and new pain. Go at once with sudden, strong pain, or pain together with vomiting or fever.
+> ovpain, pmos
+@ nhs-cyst
+
+# thyroid | Thyroid and periods
+? can thyroid affect periods | thyroid and period | thyroid symptoms in women | does thyroid cause irregular periods | hypothyroidism periods | thyroid and pregnancy
+k thyroid tsh hypothyroid hyperthyroid gland irregular
+Yes. The thyroid sets the pace of the whole body, also of the cycle. About 1 in 8 women gets a thyroid problem at some point. Periods can become heavy, light, irregular, or stay away.
+* Too little: tired, cold, constipated, weight goes up, heavier periods.
+* Too much: heart races, nervous, sweating, weight goes down, lighter periods.
++ A blood test (TSH) shows it, and tablets usually set it right within some weeks.
+! You recognise yourself, or you want a baby and there is thyroid trouble in the family.
+> irregular, tired, prepare
+@ ow-thyroid
+
+# cervix | Test for cervical cancer
+? what is a pap smear | cervical cancer screening | do i need a pap test | cervical cancer symptoms | hpv test | how often should i get a pap smear
+k cervical cancer cervix pap smear screening via hpv test
+Cervical cancer grows slowly over many years, and a test finds it before it even begins. In India the test is offered free at health centres to women from 30 to 65, every five years.
+* It takes a few minutes: a doctor or nurse looks at the cervix or takes a small swab. It may feel strange, but it should not hurt.
+* The WHO recommends the HPV test from 30 on, every five to ten years.
+* You need it even if you feel healthy, had the vaccine, or have only ever had one partner.
+! You bleed after sex, between periods or after the menopause, or have discharge that smells. Do not wait for the next test.
+> hpv, between, breastcheck
+@ who-cervix, via
+
+# hpv | The vaccine against cervical cancer
+? what is the hpv vaccine | when to get hpv vaccine | is hpv vaccine safe | hpv vaccine in india | cervical cancer vaccine | hpv vaccine age
+k hpv vaccine vaccination cervical cancer injection girls free
+The HPV vaccine protects from the viruses that cause nearly all cervical cancer. It works best before the first sex, which is why it is given to girls from 9 to 14.
+* India has been giving it free of charge to girls at the age of 14 since February 2026: one injection.
+* Older ones can still have it. Ask a doctor whether it makes sense for you.
+* Usual effects are a sore arm for a day or two.
++ Later on, go to the tests all the same. The vaccine does not cover every type.
+> cervix, first
+@ pib-hpv, who-cervix
+
+# breastcheck | Look after your breasts
+? how to check my breasts | breast self examination | breast cancer symptoms | lump in breast | i found a lump in my breast | breast check | when should i check my breasts
+k breast check lump cancer self examination nipple armpit
+Get to know how your breasts look and feel, about once a month. The best time is a few days after your period, when they are soft. After the menopause simply pick a day.
+* In front of a mirror: arms down, then up. Look for dents, redness, a nipple that is suddenly turned in.
+* Lying down or in the shower: with flat fingers in small circles, all over the breast and up into the armpit.
+* Nine out of ten lumps are harmless. Still, every new one belongs in front of a doctor.
+* Around 20 is early enough to begin. In the teens breasts are still growing, and most lumps are part of that.
++ This app can remind you once a month.
+! You find a lump in the breast or armpit, the skin looks like orange peel, a nipple changes or something comes out of it, or one breast changes its shape.
+> breasts, cervix
+@ nhs-breast, who-breast, kids-breast
+
+# sti | Infections passed on by sex | 18
+? do i have an sti | std symptoms | sexually transmitted infection | sti symptoms in women | how to get tested for std | chlamydia | gonorrhoea | syphilis | herpes | genital warts | sores down there
+k sti std sexual infection chlamydia gonorrhoea syphilis herpes warts hiv sores test partner
+Many infections that are passed on by sex cause nothing at first, but can harm later, also the chance of a baby. Most are easy to treat once they are known.
+* Possible signs: unusual discharge, burning when you pee, bleeding between periods, sores, blisters, warts or a rash.
+* Some only show in a test some weeks after the contact.
++ Get tested, and tell your partner. Both need the treatment, and no sex until it is done.
++ Condoms protect from most of them.
+! You have one of these signs, or your partner does. Government hospitals test for free, and it stays between you and them.
+> discharge, contraception, uti
+@ nhs-sti
+
+= fertility | heart | Fertility | Planning a baby, or preventing one
+
+# fertile | The fertile days | 18
+? what are my fertile days | when am i most fertile | fertile window | when can i get pregnant | best days to get pregnant | how many days am i fertile | how long does sperm live | how long does an egg live | can i get pregnant after ovulation | chances of getting pregnant | what is a fertile window
+k fertile window days fertility egg sperm chance conceive
+You can get pregnant on about six days of a cycle: the five days before ovulation and the day itself. Sperm live for up to five days or a little longer, the egg only for 12 to 24 hours.
+The best days are the two before ovulation and the day of it. Then about one in three or four couples who are lucky with their timing gets pregnant in that cycle.
+* The app counts back from your next period. That is an estimate: ovulation can move, also in very regular cycles.
+* A test from the pharmacy, the fluid and the temperature make it much more exact.
+* Outside of these days a pregnancy is unlikely, but not impossible.
+> conceive, ovsigns, lhtest, safedays
+@ asrm, wilcox, nhs-fertile
+
+# conceive | How to get pregnant | 18
+? how to get pregnant | how to get pregnant faster | how to conceive | how often should we have sex to get pregnant | how often should we try | tips to get pregnant | i want a baby | trying for a baby | best position to get pregnant | how long does it take to get pregnant | how to improve fertility | smoking and fertility
+k conceive pregnant baby trying ttc fast faster sex often tips position
+Have sex every one or two days in the fertile days, or every two to three days all through the cycle, if you do not want to count. More than eight in ten couples get there within a year.
+* No position is better than another, and you can get up right after it.
+* Ordinary lubricants can slow sperm down. There are special ones.
+* It is nobody's fault if it takes some months. Even with perfect timing it works in fewer than one of three cycles.
++ Folic acid, 400 micrograms a day, from now on.
++ No smoking, no alcohol, less than two cups of coffee, for both of you.
+! It has not worked after 12 months, after 6 if you are 35 or older. Earlier if your periods are irregular, you are over 40, or one of you had an illness or operation down there.
+> fertile, prepare, notyet, his, lhtest
+@ asrm, nhs-fertile
+
+# ovsigns | Signs that an egg is on its way | 18
+? how do i know when i am ovulating | signs of ovulation | ovulation symptoms | how to track ovulation | how to find ovulation day | am i ovulating
+k ovulation signs symptoms track find detect mucus temperature test
+Your body shows it in three ways: the fluid becomes clear and stretchy before the egg, an ovulation test turns positive a day or so before, and the temperature on waking goes up after it.
+* The fluid and the test look ahead, the temperature only looks back. Together they are best.
+* Some also feel a pull on one side, or more desire for sex.
++ Write them down in the daily log under "Fertility signs". The app then moves your fertile days and your next period to fit.
+> lhtest, temperature, mucus, fertile
+@ asrm, cc-bbt, who-fam
+
+# lhtest | Ovulation tests | 18
+? how to use an ovulation test | ovulation kit | when to take an ovulation test | lh test positive | ovulation test positive what now | are ovulation tests accurate
+k ovulation test kit strip lh positive line pharmacy
+An ovulation test finds the hormone LH in your urine. When it is positive, the egg usually follows within 24 to 36 hours: today, tomorrow and the day after are your best days.
+* Begin about four days before the ovulation the app expects, and test once a day, best around noon or in the afternoon.
+* Positive means that the test line is as dark as the control line, or darker.
+* With PCOS (PMOS), LH can be high all the time, and the test shows positive again and again.
+> ovsigns, fertile, pmos
+@ asrm, nhs-fertile
+
+# temperature | Temperature on waking | 18
+? how to measure basal body temperature | basal body temperature | bbt chart | how to take my temperature for ovulation | when does temperature rise | thermometer for ovulation
+k temperature basal bbt chart thermometer morning waking degrees
+After ovulation, progesterone makes you 0.2 to 0.5 degrees warmer, until the next period. If three mornings in a row are higher than the six before, the egg has gone.
+* Measure right after waking up, before you get out of bed, and always at about the same time.
+* Use a thermometer with two digits after the point.
+* A bad night, alcohol, a cold or travel make the value useless. Leave that day out.
+* It tells you when the egg was there, not when it will be. After some months you see your own pattern.
+> ovsigns, mucus, fertile
+@ cc-bbt, who-fam
+
+# mucus | What the fluid tells you | 18
+? cervical mucus | egg white discharge | what does fertile discharge look like | stretchy discharge | how to check cervical mucus | clear stretchy discharge
+k mucus cervical fluid stretchy egg white clear discharge fertile slippery
+The fluid from the cervix is the best sign you can see yourself. After the period it is dry, then sticky, then creamy, and in the days before ovulation clear, wet and stretchy like raw egg white. After that it dries up again.
+* The last day of the stretchy fluid is usually the day of ovulation or the one before.
+* Look at the paper when you go to the toilet, or test it between two fingers.
+* Sex, a lubricant, an infection or some medicines change it.
+> ovsigns, discharge, fertile
+@ who-fam, nhs-fertile
+
+# prepare | Before you get pregnant | 18
+? how to prepare for pregnancy | what to do before getting pregnant | folic acid before pregnancy | tests before pregnancy | when to stop the pill to get pregnant | planning a baby checklist | preconception
+k prepare planning before folic acid checklist tests vaccine rubella thalassaemia weight preconception
+Three months before is a good time to begin. The most important thing is folic acid: 400 micrograms every day, until week 12. It protects the baby's brain and spine.
+* See a doctor: blood pressure, sugar, haemoglobin, thyroid, blood group, and thalassaemia, which is common in India. Your partner should be tested for it, too.
+* Check your vaccines. The one against rubella has to be given at least a month before a pregnancy.
+* Medicines you take every day: ask whether they are fine, but never stop them on your own.
+* You can start right after stopping the pill. The first period may take a while to come.
++ No smoking, no alcohol, a weight in the healthy range, and movement. For your partner the same.
+! You have diabetes, high blood pressure, epilepsy, a thyroid problem, or had a baby with a spine problem. Then some things need to be set right first, and the dose of folic acid may be higher.
+> conceive, his, thyroid, test
+@ nhs-vitamins, asrm, icmr
+
+# his | His part | 18
+? male fertility | how to increase sperm count | does my husband need a test | sperm test | sperm health | is it him or me
+k male man husband partner sperm count semen men fertility
+In about half of the couples who wait for a baby, his side plays a part. A sperm test is simple and should be among the first ones, not the last.
++ No smoking or tobacco, little alcohol, no steroids from the gym.
++ Nothing hot for long: no laptop on the lap, no hot baths, not too tight.
++ Sleep, movement and a healthy weight. New sperm take about three months to grow, so it takes that long to show.
+! After a year of trying, after six months if you are 35 or older, or earlier if he had an operation, an injury or mumps down there.
+> conceive, notyet
+@ asrm, nhs-fertile
+
+# notyet | When it takes long | 18
+? why am i not getting pregnant | trying for a year and not pregnant | infertility | when to see a doctor for infertility | not able to conceive | what is ivf | iui | fertility treatment
+k infertility infertile not pregnant year long trying ivf iui treatment doctor clinic
+About one couple in seven needs more than a year. That does not mean that it will never work. The reason is his, hers, both, or never found, in about equal parts.
+* First come simple tests: hormones and thyroid, an ultrasound, whether the tubes are open, and a sperm test.
+* Often a tablet that helps the egg to ripen is enough. IUI brings the sperm into the womb, IVF brings egg and sperm together outside of the body.
++ Talk about something else, too. This time is hard for both, and it is all right to need a break.
+! After 12 months of trying, after 6 if you are 35 or older, and right away if your periods are very irregular or you are over 40.
+> conceive, his, pmos, age
+@ nhs-fertile, asrm
+
+# age | Age and fertility | 18
+? does age affect fertility | is it possible to get pregnant at 40 | can i get pregnant at 35 | can i get pregnant at 40 | biological clock | is it too late to have a baby | egg freezing
+k age older 35 40 late clock eggs freezing fertility thirty forty
+Fertility falls slowly from the early thirties and faster from about 37 on, because there are fewer eggs and fewer of them are healthy. Many still get pregnant after 35, some after 40, but it takes longer and a miscarriage is more common.
+* A blood value called AMH says roughly how many eggs are left. It does not say how good your chance is this month.
+* Eggs can be frozen. It works better the younger you are, and it is no guarantee.
+! You are 35 or older and have been trying for 6 months, or you are 40 and want to begin.
+> conceive, notyet, change
+@ asrm, nhs-fertile
+
+# safedays | "Safe days" | 18
+? what are safe days | safe period to have sex | can i get pregnant during my period | can i get pregnant on my period | can i get pregnant right after my period | how many days after my period can i get pregnant | is it safe to have sex without condom today | can i use this app as contraception | calendar method | rhythm method
+k safe days calendar rhythm method contraception prevent avoid during period unprotected
+There are no really safe days. Sperm wait for up to five days or longer, and ovulation can come earlier than usual. With a short cycle you can even get pregnant from sex during your period.
+Please do not use this app to prevent a pregnancy. Its forecast is good enough to plan a trip, not good enough for that.
+* Methods that count or observe the fertile days fail for about 24 of 100 women a year, as they are usually used.
++ If you want to go without hormones, learn it from somebody who teaches it, or use condoms or a Copper-T.
+! You had sex without protection in the last five days and do not want a pregnancy: ask about emergency contraception today.
+> contraception, emergency, fertile
+@ nhs-contra, who-fam, wilcox
+
+# contraception | Which birth control is there | 18
+? which contraception is best | birth control options | types of contraception | how to avoid pregnancy | how to prevent pregnancy | best birth control | copper t side effects | what is an iud | are condoms safe | is the injection safe
+k contraception contraceptive birth control prevent avoid pregnancy condom copper iud coil implant injection pill method
+The safest are the ones you do not have to think about: Copper-T, hormonal coil and implant. Fewer than 1 in 100 women get pregnant with them in a year.
+* As they are usually used, about 6 of 100 get pregnant in a year with the injection, 9 with the pill, 18 with condoms, and 24 with counting days.
+* Only condoms protect from infections, too.
+* Copper-T: up to ten years, without hormones, but periods can be heavier.
+* Hormonal coil and injection: periods get light or stop, which is not harmful.
+* Condoms, pills and the Copper-T are free at government health centres.
++ Talk to a doctor about what fits: your health, whether you smoke, and when you might want a baby.
+> pill, emergency, safedays, heavy
+@ nhs-contra
+
+# pill | The pill | 18
+? how does the pill work | i forgot my pill | missed pill | side effects of the pill | does the pill make you gain weight | bleeding on the pill | can i take the pill | spotting on the pill | no period on the pill
+k pill pills forgot forgotten missed side effects tablet hormones pack combined
+The combined pill stops the egg from ripening. The bleeding in the break is no real period, and it can be light or even stay away.
+* Forgot one? Take it as soon as you notice, and look into the leaflet: it depends on the kind of pill and on how many you missed. Use condoms until you are sure.
+* If you vomit within three hours of taking it, it does not count. Take another one.
+* Spotting in the first three months is common.
+* While you take it, this app shows no ovulation, because there is none.
+! You are 35 or older and smoke, had a blood clot, have high blood pressure or migraine with aura: then the combined pill is not for you. Go at once with pain in one leg, sudden breathlessness, chest pain or trouble seeing.
+> contraception, emergency, between
+@ nhs-pill, nhs-contra
+
+# emergency | Emergency contraception | 18
+? emergency contraception | i pill | ipill | morning after pill | condom broke | we had unprotected sex | 72 hours pill | how does the emergency pill work | side effects of i pill | period late after i pill | plan b
+k emergency morning after pill ipill unwanted 72 broke broken condom unprotected accident hours
+The sooner, the better. The tablet with levonorgestrel, sold in every pharmacy without a prescription, works up to 72 hours after sex. One with ulipristal, where you can get it, works up to 120 hours. A Copper-T put in within 5 days works best of all.
+* It delays the egg. It does not end a pregnancy that has begun, and it does not harm your fertility.
+* Your next period can come some days earlier or later. If it is more than a week late, take a test.
+* If you vomit within three hours, you need another tablet.
++ It is meant for emergencies. If you need it often, something regular is safer and cheaper.
+! You are already past 72 hours, take medicines for epilepsy, TB or HIV, or have strong pain in the belly in the weeks after.
+> contraception, test, late, abortion
+@ who-ec
+
+# test | Pregnancy tests | 18
+? when should i take a pregnancy test | when to do a pregnancy test | how to do a pregnancy test at home | negative pregnancy test but no period | faint line on pregnancy test | how accurate is a pregnancy test | am i pregnant | positive pregnancy test what now
+k pregnancy test positive negative line faint kit home when pregnant
+A test from the pharmacy works from the first day your period is missed. If you do not know when that is, wait until 21 days after sex. It is most reliable with the first urine of the morning.
+* A faint line in the right place counts as positive.
+* Negative, but still no period? Repeat it after three to seven days.
+* Positive? Begin with folic acid, no alcohol, no smoking, and see a doctor in the next two weeks or so.
+! The test is positive and you have strong pain on one side, pain in the shoulder, bleeding or feel faint. Go at once.
+> early, late, ectopic, checks
+@ nhs-test, nhs-ectopic
+
+# abortion | Ending a pregnancy: the law in India | 18
+? abortion | how to end a pregnancy | i don't want this pregnancy | is abortion legal in india | abortion pill | unwanted pregnancy | mtp | abortion law india | can unmarried women get an abortion
+k abortion mtp end terminate unwanted termination pregnancy legal law kit
+In India, ending a pregnancy is legal up to 20 weeks with the agreement of one doctor, and up to 24 weeks with two doctors for certain groups, for example after rape, for minors, or when the marital status changes. Later only if a medical board finds a serious problem of the baby.
+* You do not have to be married, and an adult does not need anybody else's consent. It must be kept confidential.
+* Early on it is done with tablets, later with a small operation. Both are safe when a registered doctor does it.
++ Go early. It is simpler and safer, and there is more choice.
+! Never take tablets from a shop on your own: they can be the wrong ones, or the pregnancy may sit in the wrong place. Go at once with very heavy bleeding, fever or strong pain after it.
+> test, emergency, loss, numbers
+@ who-mtp
+
+# loss | When a pregnancy ends too early | 18
+? miscarriage | signs of a miscarriage | am i having a miscarriage | why did i have a miscarriage | when will my period come after a miscarriage | when can i try again after a miscarriage | i lost my baby
+k miscarriage loss lost baby ended bleeding again after
+About one in eight known pregnancies ends by itself, mostly in the first three months. Nearly always the reason is a mistake in the genes that nobody could have prevented. It is not because of work, sport, sex, food or a quarrel.
+* The signs are bleeding, from brown drops to more than a period, and cramps. Not every bleeding means it.
+* Bleeding afterwards can go on for up to two weeks. The next period usually comes within four to eight weeks.
+* An egg can come before that. When to try again is up to how you both feel, and what your doctor says.
++ Give yourself time. Grief is normal, and so is feeling nothing at first. Partners grieve, too, often silently.
++ Talking helps: with each other, with somebody who knows it, or with Tele-MANAS on 14416.
+! You are pregnant and bleed. Go at once if you soak a pad within an hour, have strong pain, a fever, or feel faint. After three losses a doctor should look for a reason.
+> ectopic, lowmood, conceive
+@ nhs-miscarriage
+
+# ectopic | A pregnancy in the wrong place | 18
+? ectopic pregnancy | ectopic pregnancy symptoms | pregnancy in the tube | pain on one side early pregnancy | shoulder pain in pregnancy
+k ectopic tube tubal wrong place shoulder one side pain early
+In about 1 of 90 pregnancies the egg settles outside of the womb, mostly in a tube. It cannot grow there, and if the tube tears, it is dangerous. It usually shows between week 4 and week 12.
+* Pain low on one side, brown watery bleeding, pain at the tip of the shoulder, pain when you pee or go to the toilet.
++ Found early, it can often be treated with an injection or a small operation, and most get pregnant again later.
+! You could be pregnant and have any of these. Go to a hospital at once, or call 108 or 112, if you have strong pain, feel faint or turn pale.
+> test, loss, ovpain
+@ nhs-ectopic
+
+= bump | baby | Pregnancy | From the first test to the birth
+
+# early | First signs of a pregnancy | 18
+? early signs of pregnancy | first signs of pregnancy | am i pregnant symptoms | pregnancy symptoms | how do i know if i am pregnant | implantation bleeding | symptoms before missed period
+k early signs symptoms first pregnancy implantation nausea sore missed
+The surest early sign is a period that does not come. Others show from about week 4 to 6: tiredness, tender breasts, nausea at any time of the day, having to pee often, and smells that suddenly bother you.
+* A little pink or brown spotting around the day your period is due can come from the egg settling in.
+* Most of these signs feel just like the days before a period. Only a test can tell the two apart.
+! You have pain in the belly, bleeding, or could not keep anything down for a day.
+> test, checks, prepare, ectopic
+@ nhs-early, nhs-test
+
+# duedate | The due date | 18
+? how is the due date calculated | when is my baby due | calculate due date | how many weeks pregnant am i | how many weeks is a pregnancy | how many months is 20 weeks | which trimester am i in
+k due date calculate weeks months trimester far along count
+A pregnancy is counted from the first day of the last period: 280 days or 40 weeks. The egg came about two weeks later, so in "week 4" the baby is really two weeks old.
+* First trimester: to the end of week 13. Second: weeks 14 to 27. Third: from week 28.
+* The first scan is more exact than the calendar. If it gives another date, change it in the app.
+* Only about 1 in 20 babies comes on the day. Everything from week 37 to 42 is on time.
+> checks, labour, overdue
+@ nhs-weeks, icmr
+
+# checks | Check-ups in pregnancy | 18
+? how many check ups in pregnancy | which tests in pregnancy | pregnancy checkup schedule | antenatal care | when is the first ultrasound | anomaly scan | when should i see a doctor in pregnancy | which vaccines in pregnancy | tt injection | when can i hear the heartbeat of my baby
+k checkup heartbeat check ups tests scan ultrasound antenatal anc visit schedule vaccine injection doctor
+At least four: one in the first three months, one in months four to six, one in weeks 28 to 34, and one from week 36. Many doctors want to see you every month, and towards the end every week.
+* First visit: blood group, haemoglobin, sugar, urine, blood pressure, weight, and tests for infections.
+* Scans: an early one, and the big one in weeks 18 to 20.
+* The heartbeat can be seen in an early scan, and heard with a small device from about week 16.
+* Sugar test: at the beginning, and again in weeks 24 to 28.
+* Injections against tetanus and diphtheria (Td).
+* On the 9th of every month, government hospitals check pregnant women in month four and later for free (PMSMA).
++ The list with your own dates is on the pregnancy page.
+> irontabs, gdm, bumpdanger, eatbump
+@ icmr, nhs-weeks
+
+# eatbump | Eating in pregnancy | 18
+? what should i eat during pregnancy | pregnancy diet | best food for pregnancy | how much should i eat when pregnant | do i need to eat for two | vegetarian pregnancy diet | foods good for baby | should i eat ghee in pregnancy
+k eat food diet pregnancy pregnant best good healthy protein ghee milk
+You do not need to eat for two. In the first three months you need nothing more than usual, and from the fourth month about 350 kcal more a day: that is a roti with a bowl of dal and a glass of milk.
+* Protein in every meal: dal, chana, curd, paneer, milk, egg, fish or meat. In the last months about 20 g more a day than before.
+* Iron: dal, greens, ragi, dates, and lemon with it. Calcium: milk, curd, ragi, sesame.
+* Fruit and vegetables of many colours, well washed.
+* Ghee, saffron and coconut are fine as food. They do not make the baby fairer or the birth easier.
++ Star Track adds the extra food to your daily goal by itself while you are pregnant.
+> avoidbump, irontabs, weightbump, sickness
+@ nin, icmr
+
+# avoidbump | What to leave out in pregnancy | 18
+? what foods to avoid in pregnancy | can i eat papaya during pregnancy | can i drink coffee in pregnancy | can i drink tea while pregnant | can i eat pineapple when pregnant | is alcohol safe in pregnancy | can i eat egg during pregnancy | can i eat fish during pregnancy | street food in pregnancy | smoking in pregnancy
+k avoid papaya pineapple cheese paneer coffee tea caffeine alcohol raw fish egg not safe smoking street food
+Leave out alcohol, smoking and tobacco altogether, raw or half-cooked meat, fish and eggs, milk that was not boiled or pasteurised, liver, and tablets with vitamin A (retinol).
+* Paneer, cheese and curd are fine when the milk was pasteurised or boiled.
+* Coffee and tea: up to 200 mg of caffeine a day. That is two mugs of instant coffee or not quite three of tea.
+* Unripe or half-ripe papaya: no. Fully ripe papaya and pineapple in normal amounts are fine.
+* Fish is good for you, but no shark, swordfish or marlin: too much mercury.
+* Outside: only what is freshly cooked and hot. No cut fruit, raw sprouts, or pani puri with water you don't know.
+! You ate something bad and have a fever, loose motions for more than a day, or cannot keep water down.
+> eatbump, medicines, sickness
+@ nhs-foods, papaya
+
+# irontabs | Iron, folic acid and calcium | 18
+? why do i need iron tablets in pregnancy | which vitamins in pregnancy | folic acid in pregnancy | calcium tablets in pregnancy | how to take iron tablets | iron tablets side effects | black stool from iron tablets
+k iron tablets folic acid calcium vitamins supplements ifa pregnancy constipation black
+Folic acid daily until week 12. From the fourth month one tablet with 60 mg of iron and folic acid every day, for at least 180 days, and calcium with vitamin D twice a day. These are given free at government health centres.
+* Iron: with water or lemon water, an hour before or two after a meal. If it upsets your stomach, take it with food or at bedtime.
+* Calcium: with a meal, and never together with the iron. They get in each other's way.
+* Dark stools are normal with iron. Against constipation: water, fruit, vegetables, isabgol.
++ Under "Tablets" the app reminds you, at the times you choose.
+! Your haemoglobin is under 11, or you cannot bear the tablets. There are others, also by drip.
+> eatbump, anaemia, checks
+@ icmr, nhs-vitamins
+
+# sickness | Nausea and vomiting | 18
+? morning sickness | how to stop morning sickness | nausea in pregnancy | vomiting in pregnancy | i can't eat anything pregnant | when does morning sickness stop
+k morning sickness nausea vomiting vomit sick pregnancy ginger smell
+Nausea is very common, at any time of the day, and usually gets better by weeks 16 to 20. It does not harm the baby, even if you eat little for some weeks.
++ Eat something dry before you get up: a toast, a khakhra, a biscuit.
++ Small meals every two hours, more cold than hot, and little fat.
++ Drink in sips between the meals. Ginger helps many.
++ Leave out whatever smells bad to you, and let somebody else cook.
+! You cannot keep anything down for 24 hours, have not peed for 8 hours, your urine is very dark, you feel faint, or you lose weight. You need fluids, and there are medicines that are safe for the baby.
+> eatbump, heartburn, bumpdanger
+@ nhs-sickness
+
+# heartburn | Heartburn | 18
+? heartburn in pregnancy | acidity in pregnancy | acid reflux | gas in pregnancy | how to stop acidity
+k heartburn acidity acid reflux burning chest gas indigestion
+A burning feeling behind the breastbone after eating is common, above all in the last months, when the womb presses on the stomach.
++ Small meals, slowly, and nothing for three hours before bed.
++ Less fried, spicy and sour food, coffee and fizzy drinks.
++ Sleep with your head and shoulders higher, on your left side.
+! It does not get better, you cannot swallow well, or lose weight. In the second half of a pregnancy, strong pain under the ribs is no heartburn: call today.
+> sickness, preeclampsia, eatbump
+@ nhs-weeks, nhs-preeclampsia
+
+# backbump | Aches in pregnancy | 18
+? back pain in pregnancy | leg cramps in pregnancy | pelvic pain in pregnancy | stomach pain in pregnancy | round ligament pain | swollen feet in pregnancy | is cramping normal in pregnancy
+k back stretch marks pain ache legs cramps pelvic hips swollen feet stomach ligament pregnancy
+As ligaments get softer and the bump grows, back, hips and groin can ache. A short pull at the side of the belly when you move or cough is the ligaments, too.
++ Move every day, bend your knees and not your back when you lift, and wear flat, soft shoes.
++ A pillow under the bump and one between the knees at night.
+* Stretch marks come from the skin that has to give way. Creams keep it soft but cannot prevent them, and they fade with time.
++ Leg cramps: pull your toes up hard and rub the calf. Swollen feet: put them up, and no tight socks.
+! The pain does not go after resting for 30 to 60 minutes, comes regularly, or with bleeding, fluid, fever or burning when you pee. Go today if one leg is swollen and hurts, or your face and hands swell suddenly.
+> movebump, sleepbump, labour, preeclampsia
+@ nhs-weeks, nhs-bellypain
+
+# movebump | Sport in pregnancy | 18
+? can i exercise during pregnancy | is yoga safe in pregnancy | prenatal yoga | which exercises are safe during pregnancy | can i do sit ups when pregnant | can i lift weights when pregnant | can i dance during pregnancy | walking in pregnancy | can i work out while pregnant
+k exercise yoga workout sport walk walking gym weights dance safe pregnancy prenatal swim
+Yes. If your pregnancy is going well, moving is good for you and the baby: about 150 minutes a week, so that you can still talk but not sing. Strength exercises twice a week are good, too.
+* Not any more: lying flat on your back for long after week 16, sport where you can fall or get hit, diving with a tank, hot rooms.
+* In yoga: no deep twists, no lying on the belly, no strong backbends or headstands, and no Kapalbhati, Bhastrika or holding your breath.
+* Slow breathing, Anulom Vilom without holding, Ujjayi and Bhramari are fine.
++ The app leaves out what does not suit you, and makes your plan gentler, as soon as you turn pregnancy on.
+! Ask your doctor first after bleeding, with a low placenta, high blood pressure, heart trouble, or if you expect twins or more. Stop with bleeding, dizziness, chest pain, pain in the calf, regular tightening or fluid.
+> training, pelvic, backbump
+@ nhs-exercise, ayush, cdc-active
+
+# sleepbump | Sleeping in pregnancy | 18
+? how should i sleep during pregnancy | best sleeping position in pregnancy | can i sleep on my back when pregnant | which side to sleep on when pregnant | can't sleep during pregnancy | vivid dreams pregnancy
+k sleep sleeping position side back left pillow pregnancy night dreams
+From week 28 on, go to sleep on your side, left or right. Lying on the back for long presses on a large vessel and lowers the flow to the baby. If you wake up on your back, just turn over.
++ A pillow behind your back, one under the bump, one between the knees.
++ Drink more by day and less in the evening, so you have to get up less.
++ Vivid dreams about the birth are normal. Talk about what worries you.
+! You snore loudly and stop breathing, or cannot sleep for many nights.
+> backbump, movements
+@ nhs-weeks
+
+# weightbump | Weight in pregnancy | 18
+? how much weight should i gain during pregnancy | pregnancy weight gain | am i gaining too much weight in pregnancy | not gaining weight in pregnancy | can i diet during pregnancy
+k weight gain gaining kilo pregnancy much little diet lose
+It depends on your weight before. With a BMI of 18.5 to 25 usually 11.5 to 16 kg in all, below that 12.5 to 18, from 25 to 30 about 7 to 11.5, and above 30 about 5 to 9.
+* In the first three months hardly anything, or even a little less because of the nausea.
+* After that about 400 to 500 g a week, less if you weighed more before.
+* A diet to lose weight is not for now. Star Track switches weight loss and fasting off while you are pregnant.
+! You gain more than a kilo in a week in the second half, above all with swelling or headache, or you lose weight.
+> eatbump, gdm, preeclampsia
+@ cdc-weight, nin
+
+# movements | Feeling the baby move | 18
+? when will i feel the baby move | baby movements | baby is not moving | baby moving less | how many kicks per day | how to count kicks | fetal movement | baby kicks less
+k baby move moving movement kick kicks less stopped not feel count quickening
+You feel the first flutters between weeks 16 and 24, with a first baby often only after week 20. From about week 28 you know its own pattern. There is no number that every baby has to reach.
+* Babies do not move less towards the end. That is a myth.
++ If you are unsure: lie down on your left side in a quiet room and count. The kick counter of the app helps.
+! It moves less or differently than usual, or you count fewer than 10 movements in two hours. Call your hospital at once, also at night, and do not wait for the next day. By week 24 you have not felt anything: tell your doctor.
+> bumpdanger, labour
+@ nhs-movements
+
+# bumpdanger | Danger signs in pregnancy | 18
+? danger signs in pregnancy | bleeding during pregnancy | when to go to hospital pregnant | is bleeding in pregnancy normal | water broke early | itching in pregnancy | fever in pregnancy | spotting while pregnant | headache in pregnancy
+k danger warning signs emergency bleeding pregnant hospital fever fluid water itching severe headache spotting
+Some things always have to be looked at on the same day, also when they turn out to be harmless. Nobody will be annoyed with you for coming.
+* Bleeding from the vagina, or fluid that runs out.
+* Strong or regular pain in the belly.
+* A bad headache, flickering before the eyes, sudden swelling of the face or hands, pain under the ribs, fits.
+* The baby moves less or not at all.
+* Fever, burning when you pee, or hardly any urine.
+* Vomiting that does not stop, breathlessness or a racing heart at rest, itching all over.
+! You have any of these. Call your hospital, 102 or 108. They take pregnant women for free.
+> preeclampsia, movements, ectopic, labour
+@ icmr, nhs-preeclampsia
+
+# preeclampsia | High blood pressure and pre-eclampsia | 18
+? what is preeclampsia | high blood pressure in pregnancy | bp in pregnancy | swelling in pregnancy face and hands | signs of preeclampsia
+k preeclampsia eclampsia blood pressure bp high swelling headache vision protein pregnancy
+Pre-eclampsia is high blood pressure together with protein in the urine or other signs, from week 20 on. It often begins without being felt. That is why blood pressure and urine are checked at each visit.
+* Later signs: a bad headache that stays, flickering or blurred sight, pain just below the ribs, vomiting, sudden swelling of face, hands and feet.
+* The risk is higher with a first baby, over 40, with twins, diabetes, high blood pressure before, or if your mother or sister had it.
++ Found early it can be controlled well with tablets and more checks. Some women are given a small dose of aspirin from week 12 to prevent it, but only by their doctor.
+! You have one of the signs. Go to a hospital now, also at night.
+> bumpdanger, checks
+@ nhs-preeclampsia, icmr
+
+# gdm | Sugar in pregnancy | 18
+? gestational diabetes | sugar in pregnancy | high sugar during pregnancy | gtt test | what to eat with gestational diabetes | diabetes in pregnancy
+k sugar diabetes gestational glucose gtt test pregnancy diet high
+In pregnancy the body needs more insulin, and in some it is not enough. Then sugar rises, mostly without any signs. It is common in India, so everybody is tested at the beginning and again in weeks 24 to 28.
+* If it is treated, nearly all mothers and babies do well. Untreated, the baby gets very big and the birth harder.
++ Three small meals and two or three snacks, whole grains, dal and vegetables first, no juice and few sweets.
++ A walk of 15 minutes after each meal lowers it noticeably.
+* It usually goes after the birth. Have your sugar checked 6 to 12 weeks later and then every year.
+! You are very thirsty, pee a lot and are very tired, or your values stay too high in spite of the food.
+> eatbump, checks, weightbump
+@ icmr, nhs-gdm
+
+# medicines | Medicines in pregnancy | 18
+? which medicines are safe in pregnancy | can i take paracetamol during pregnancy | can i take ibuprofen when pregnant | crocin in pregnancy | cold medicine in pregnancy | which painkiller is safe in pregnancy | can i take antibiotics while pregnant
+k medicine medicines tablet paracetamol crocin dolo ibuprofen painkiller safe pregnancy cold antibiotics
+Paracetamol is the first choice against pain and fever, in the smallest dose that helps and for the shortest time. Do not take ibuprofen, diclofenac or similar painkillers unless a doctor tells you to.
+* Tell everybody who prescribes or sells you something that you are pregnant.
+* If you take something every day, for example for the thyroid, asthma, epilepsy or blood pressure, do not stop it on your own. That can be more dangerous than the medicine.
+* "Herbal" or "ayurvedic" does not mean safe. Ask first.
+! You took something and are not sure. Most of the time nothing happened, and your doctor can tell you.
+> avoidbump, irontabs, fever
+@ nhs-foods, nhs-pain
+
+# sexbump | Sex in pregnancy | 18
+? is sex safe during pregnancy | can we have sex during pregnancy | sex while pregnant | does sex harm the baby
+k sex intercourse pregnancy safe harm husband intimacy
+If your pregnancy is going well, sex is safe right to the end. The baby is well protected and notices nothing. It is just as fine if you do not feel like it.
+* A light tightening of the belly afterwards is normal.
++ With a big bump, lying on the side or being on top is more comfortable.
+! Your doctor told you not to, you bled heavily, the placenta is low, your water has broken, or you had an early birth before or expect twins: then ask first.
+> bumpdanger, labour
+@ tommys-sex
+
+# travel | Travelling in pregnancy | 18
+? can i travel during pregnancy | can i fly when pregnant | is it safe to travel by train during pregnancy | long journey while pregnant | can i ride a scooter when pregnant
+k travel fly flight flying railway car journey trip scooter road pregnant
+Most people travel best in months four to six. Flying does no harm in a normal pregnancy. Many airlines ask for a letter from your doctor after week 28, and do not take you in the last weeks.
++ On journeys of more than four hours: get up often, move your feet, drink a lot, and wear loose clothes.
++ In a car the belt goes below and above the bump, never across it.
++ Take your file with all reports along, and know where the next hospital is.
+* Bumpy roads do not cause a miscarriage, but a fall from a scooter can be dangerous.
+! You had bleeding, high blood pressure, or an early birth before, or expect twins: ask before you book.
+> bumpdanger, duedate
+@ nhs-travel
+
+# boygirl | Boy or girl? | 18
+? is it a boy or a girl | how to know if it is a boy or girl | baby gender | signs of baby boy | signs of baby girl | gender test in india | can i find out the sex of the baby
+k boy girl gender sex baby signs determination know
+Nobody may tell you before the birth. In India it is against the law to find out or to say the sex of a baby (PCPNDT Act of 1994), to protect girls.
+* The shape of the bump, cravings, nausea, the heartbeat or the colour of your skin say nothing about it. That is always a guess with a chance of one in two.
+> checks, duedate
+@ pcpndt
+
+# birthplan | Get ready for the birth | 18
+? what to pack in hospital bag | hospital bag list | how to prepare for birth | birth plan | when should i pack my hospital bag
+k hospital bag pack list prepare birth plan ready
+By about week 36 everything should be settled: which hospital, who comes along, how you get there at night, and who looks after the home. Pack the bag about three weeks before the date.
+* Know your blood group and two people who could give blood.
+* Save the numbers of your hospital, 102 and 108.
+* Ask early what a birth costs and what your insurance, Ayushman card or JSY pays.
++ The list for the bag is on the pregnancy page. Tick things off as you pack them.
+> labour, birth, checks
+@ icmr, nhs-bag
+
+# labour | How labour begins | 18
+? signs of labour | how do i know labour has started | when to go to the hospital for delivery | contractions | false labour | braxton hicks | water broke | my belly is getting tight | mucus plug | what do contractions feel like
+k labour labor contractions contraction water broke waters tight tightening belly start signs delivery braxton hospital
+Labour begins with contractions that come regularly, get longer, stronger and closer together. The belly gets hard, and it often pulls into the back. Practice contractions come irregularly and stop when you rest or move.
+* A plug of slime with a little blood can come days before, or hours.
+* The water can break first: a gush, or a slow trickle.
+* It is time to go when they come every five minutes and last about a minute, earlier if the way is long or it is not your first.
++ Time them with the contraction timer of the app.
++ At home: walk, shower, breathe out slowly, and eat something light.
+! Go at once: your water breaks, you bleed, the baby moves less, it is before week 37, one contraction lasts over two minutes, or six come within ten minutes.
+> birthplan, birth, overdue, movements
+@ nhs-labour
+
+# birth | The birth | 18
+? what happens during birth | normal delivery | normal delivery or c section | does birth hurt | how long does labour take | pain relief during birth | what is an epidural | how to have a normal delivery | normal delivery tips
+k birth delivery normal caesarean cesarean section pain epidural push long operation
+First the cervix opens up to 10 cm, with a first baby often over 8 to 18 hours. Then you push, for some minutes up to two or three hours. In the end the placenta follows, and the baby lies on your chest.
+* Against the pain: moving, warm water, breathing, somebody at your side, gas, an injection, or an epidural, which numbs you from the waist down.
+* A caesarean is needed when it gets dangerous for one of you, or the baby lies across. It is an operation: safe, but the recovery takes longer.
++ Staying active in pregnancy, a companion you trust, and upright positions make a normal birth more likely. Nothing guarantees it, and either way you have given birth.
+! You have questions about what your hospital offers. Ask them before week 36.
+> labour, birthplan, caesarean
+@ nhs-labour, nhs-caesarean
+
+# overdue | Past the date | 18
+? i am overdue | baby is late | past due date | how to start labour naturally | 41 weeks pregnant | when will the baby come | what is induction
+k overdue late past date 41 42 weeks induce induction start labour naturally
+Most babies come in the ten days before or after the date. From week 41 a doctor should look at you and the baby, because the placenta slowly gets weaker, and usually offers to start the birth.
+* Walking, sex or spicy food are harmless, but it is not proven that they start anything. Castor oil gives you loose motions and is no good idea.
++ Keep on watching the movements every day.
+! The baby moves less, you bleed or lose water. Go at once.
+> labour, movements, birth
+@ nhs-weeks, nhs-labour
+
+= after | leaf | After the birth | Healing, feeding, sleep and mood
+
+# afterbirth | The first six weeks | 18
+? what to expect after delivery | postpartum recovery | how long do you bleed after birth | bleeding after delivery | recovery after normal delivery | body after birth | stitches after birth | when can i exercise after delivery | when can i have sex after birth
+k after birth delivery recovery postpartum postnatal bleeding stitches lochia weeks heal
+Your body needs about six weeks to heal, and often longer to feel like yours again. The bleeding is strong and red at first, then brown, then yellowish, and stops after two to six weeks.
+* Cramps while you feed the baby mean that the womb is shrinking. Good.
+* Stitches: rinse with warm water, pat dry, and sit on something soft. They dissolve by themselves.
+* Use pads, no tampons and no cup until the check after six weeks.
+* Sport: walking, stretching and the pelvic floor as soon as you feel like it. Running and jumping only after the check at six weeks.
+* Sex: when the bleeding has stopped and you both want to. A lubricant helps, above all while you breastfeed.
++ Sleep when the baby sleeps, let others cook, and say no to visitors.
++ Get up and walk a little from the first day. It protects from clots.
+! You soak a pad in an hour, have a fever, or anything else from the list of danger signs.
+> afterdanger, blues, pelvic, feeding, caesarean
+@ nhs-after, nhs-bodyafter
+
+# afterdanger | Danger signs after the birth | 18
+? danger signs after delivery | fever after delivery | heavy bleeding after birth | when to see a doctor after birth | infection after delivery
+k danger warning after birth delivery fever heavy bleeding infection clot leg smell
+Most of it heals by itself. But some things in the first six weeks need a doctor on the same day.
+* You soak a pad within an hour, or pass clots bigger than a lemon.
+* Fever or shivering, or discharge that smells bad.
+* A bad headache, flickering before the eyes, or vomiting. Pre-eclampsia can still come after the birth.
+* One calf is swollen, red or painful. Or you are suddenly breathless or your chest hurts.
+* The wound opens, gets red and hot, or runs.
+* You have thoughts of harming yourself or the baby.
+! You have any of these. Call your hospital or 108 now. For dark thoughts also 14416, day and night.
+> afterbirth, blues, caesarean
+@ nhs-after, nhs-caesarean, icmr
+
+# caesarean | After a caesarean | 18
+? caesarean | cesarean | recovery after c section | c section recovery | c section scar care | when can i exercise after c section | when can i lift after c section | when can i climb stairs after cesarean
+k caesarean cesarean section csection scar wound recovery lift stairs operation after
+You had a birth and an operation. Most go home after one or two days, and need about six weeks until normal days are easy again.
+* Lift nothing heavier than your baby for these weeks. Stairs are fine, slowly.
+* Clean the wound gently each day, pat it dry, and wear loose cotton.
+* Paracetamol or ibuprofen against pain are fine while breastfeeding. No aspirin.
+* Hold a pillow against the scar when you cough or laugh.
++ Short walks from the first day. Driving, sport and sex when nothing hurts any more, mostly after about six weeks.
+! The wound gets red, swollen, opens or runs, you have a fever, strong pain, pain when you pee or a cough, or one leg swells.
+> afterbirth, afterdanger, pelvic
+@ nhs-caesarean
+
+# blues | Low after the birth | 18
+? postpartum depression | baby blues | i feel sad after having a baby | i can't bond with my baby | crying after birth | i feel like a bad mother | postnatal depression | depressed after delivery
+k postpartum postnatal low depression baby blues sad crying mother bond bad anxious after birth
+Crying a lot around the third to fifth day, for no reason, is called baby blues. It happens to most mothers and is gone within two weeks.
+If the sadness, the emptiness or the fear stays longer or begins later, any time in the first year, it can be postnatal depression. It affects more than one in ten mothers. You are not a bad mother, it is an illness, and it gets better, much faster with help.
++ Tell your partner, your mother or a friend how it really is.
++ One hour a day for yourself, one stretch of sleep of four hours, one short walk.
++ Talking therapy helps, and there are medicines that go together with breastfeeding.
+! It lasts longer than two weeks, you cannot sleep even when the baby does, or you have no feelings for it. If you think of harming yourself or the baby, call 14416 or 112 at once.
+> lowmood, afterbirth, numbers
+@ nhs-pnd, manas
+
+# feeding | Breastfeeding and you | 18
+? what should i eat while breastfeeding | how to increase breast milk | foods to increase milk supply | how much more should i eat when breastfeeding | breastfeeding diet | sore nipples | not enough milk | can i lose weight while breastfeeding
+k breastfeeding breastfeed milk supply nursing feeding increase food nipples sore lactation
+While you breastfeed fully you need about 600 kcal and 17 g of protein more a day in the first six months, then about 520 kcal and 13 g. Drink whenever you are thirsty.
+* Milk comes from feeding: the more often the baby drinks, the more there is. Methi, gondh or jeera do no harm, but feeding often does the work.
+* The baby gets enough when it has six or more wet nappies a day and gains weight.
+* Sore nipples usually come from how the baby takes the breast. A nurse can show you in a few minutes.
+* Do not diet now. Many lose the weight slowly by themselves in the first half year.
++ Star Track adds this food to your goal when you say in the section that you breastfeed.
+! A breast is hot, red and hurts, and you have a fever. Go on feeding, and see a doctor the same day.
+> afterbirth, backperiod, blues
+@ nin, nhs-breast, who-feeding
+
+# backperiod | When do periods come back? | 18
+? when will my period come back after birth | period after delivery | when do periods start after delivery | can i get pregnant while breastfeeding | when can i get pregnant again after delivery | first period after baby | contraception after birth | no period while breastfeeding | breastfeeding and periods | how long to wait before next baby
+k period back return after birth delivery breastfeeding pregnant again contraception next baby
+Without breastfeeding often after five to six weeks. If you breastfeed fully, it can take many months, also until you stop. The first ones can be heavier and irregular.
+* You can get pregnant again from three weeks after the birth, before the first period comes.
+* Breastfeeding protects quite well only while all three are true: the baby is under six months, gets only your milk by day and night, and you have not bled yet.
+* The body recovers best with at least 18 to 24 months until the next pregnancy.
++ Copper-T, coil, implant, injection, tablets without oestrogen and condoms all go together with breastfeeding.
+! You do not breastfeed and there is no period after three months, or the first ones are very heavy.
+> contraception, feeding, afterbirth
+@ nhs-after, who-fam, who-spacing
+
+# babyvax | The baby's vaccines | 18
+? which vaccines does my baby need | baby vaccination schedule | when is the next vaccine | vaccines at birth | vaccines at 6 weeks | baby injections | immunisation schedule | is vaccination safe for my baby
+k baby vaccine vaccines vaccination immunisation injection schedule bcg polio opv pentavalent pcv rotavirus measles
+In India the baby gets its vaccines free of charge at every government health centre: at birth, at 6, 10 and 14 weeks, at 9 to 12 months and at 16 to 24 months.
+* At birth: BCG against tuberculosis, polio drops, and hepatitis B.
+* At 6, 10 and 14 weeks: the five-in-one injection, polio drops and rotavirus drops. At 6 and 14 weeks also polio and pneumonia as an injection.
+* At 9 to 12 months: measles and rubella, a booster against pneumonia, and vitamin A drops. In some districts also Japanese encephalitis.
+* At 16 to 24 months: measles and rubella again, and boosters against diphtheria, whooping cough, tetanus and polio.
+* A little fever and a sore thigh for a day or two are normal. Breastfeed right after the injection, it comforts.
++ Bring the green card or the mother and child book along each time. If a date was missed, simply go as soon as you can.
+! The fever is over 39 or lasts longer than two days, the baby cannot be calmed for hours, is limp or has a fit. Under three months any fever over 38 belongs to a doctor at once.
+> afterbirth, feeding, checks
+@ pib-vax
+
+# pelvic | Pelvic floor | 18
+? how to do pelvic floor exercises | kegel exercises | leaking urine when i cough | i leak when i laugh or sneeze | urine leakage | loose after birth | weak bladder
+k pelvic floor kegel leak leaking urine cough sneeze laugh weak bladder incontinence loose
+The pelvic floor is the muscle that carries bladder, womb and gut. A birth and the menopause weaken it, and then a cough or a jump can let drops out. Training helps most women.
++ Squeeze as if you wanted to hold back urine and wind at the same time. The belly stays soft, and you go on breathing.
++ Ten times a little longer: hold for 2 seconds at first, later up to 10. Then ten quick ones. Every day.
++ Tighten it before you cough, sneeze or lift.
+* It takes two to three months until you notice it. Do not practise on the toilet.
+! It does not get better after three months, you feel something pushing down, or you cannot hold back stool.
+> afterbirth, movebump, dryness
+@ nhs-pelvic
+
+= change | sun | Pre-menopause and menopause | When cycles begin to change
+
+# change | What pre-menopause means
+? what is perimenopause | what is premenopause | what is pre menopause | am i in perimenopause | symptoms of perimenopause | first signs of menopause | when does menopause start | perimenopause age | menopause symptoms | how long does perimenopause last
+k perimenopause premenopause pre menopause change signs symptoms start age 40 45 forty
+Pre-menopause, also called perimenopause, is the time in which the ovaries slowly come to rest. It usually starts in the forties and takes about four years, sometimes up to eight, until the last period.
+Hormones do not simply fall, they go up and down. That is why good and bad weeks take turns.
+* The first sign is mostly a changed cycle: shorter, then longer, heavier or lighter.
+* Then come hot flushes, bad sleep, a thin skin, trouble concentrating, aching joints, a dry vagina, a racing heart.
+* Some notice nearly nothing. Both is normal.
+* From about 45 no blood test is needed to know it. Hormones change from day to day.
++ Write down your periods and signs here. After some months you see your own way through it.
+! You are under 45 and have these signs, bleed very heavily, or they make your days hard. Nobody has to grit their teeth.
+> changeperiods, flushes, moodchange, treat, menopause
+@ nhs-change, cc-peri, who-meno
+
+# menopause | The menopause
+? what is menopause | when is menopause | average age of menopause in india | how do i know menopause is over | what happens after menopause | how do i know i reached menopause | my periods stopped at 48
+k menopause last period twelve months year age after over reached
+Menopause is the very last period. You only know it afterwards: when twelve months have passed without one. In most women that is between 45 and 55, in India often a few years earlier than in Europe.
+* After that there are no eggs and hardly any oestrogen. Many feel better again once the up and down is over.
+* Hot flushes can go on for some more years.
+* Bones and heart now need more care.
++ This section counts the months since your last period for you.
+! You bleed again after twelve months without. Even a few drops belong to a doctor within two weeks.
+> change, afterbleed, bones, earlymeno
+@ nhs-change, who-meno
+
+# changeperiods | How periods change
+? irregular periods at 45 | period changes in perimenopause | heavy periods in my 40s | skipped periods in 40s | can i get pregnant during perimenopause | do i need contraception after 45 | periods closer together at 40
+k irregular periods forties 40s 45 heavy skipped changes pregnant contraception perimenopause
+At first the cycles usually get a few days shorter. Later some are left out, and the gaps get longer. Bleeding can be heavier or lighter than you know it.
+* You can still get pregnant, as long as there are periods. Birth control is needed until two years after the last one if it came before 50, and one year if it came after.
+* The pill and the hormonal coil hide what is going on, because they make their own rhythm.
+! You bleed for more than 7 to 8 days, more often than every 21 days, between periods or after sex, or soak a pad every one to two hours. It is mostly the hormones, but it has to be checked.
+> change, heavy, contraception, afterbleed
+@ cc-peri, nhs-change, nhs-heavy
+
+# flushes | Hot flushes and night sweats
+? what are hot flashes | how to stop hot flushes | hot flashes | night sweats | why do i feel hot suddenly | sweating at night | palpitations menopause | how long do hot flashes last
+k hot flush flushes flashes sweat sweats night heat sudden palpitations racing heart
+A wave of heat rises to your chest, neck and face, often with sweat and a racing heart, and is over after one to five minutes. About three in four women get them. The brain's thermostat reacts more finely when oestrogen changes.
++ Several thin layers of cotton, a fan at the bed, and a cool room.
++ Find out what sets them off. Often it is spicy food, hot drinks, coffee, alcohol, smoking or stress.
++ Breathe slowly while it lasts, about six breaths a minute. It does not make them rarer, but easier to bear.
++ If you are heavy, losing a little weight can make them rarer. Moving more helps you sleep.
++ If that is not enough, hormones help best, and there are other medicines for those who cannot take them.
+! They wake you every night, your heart races without heat, too, or you sweat at night and lose weight or have a fever.
+> treat, sleep, change
+@ nhs-change, nhs-changehelp
+
+# moodchange | Mood in these years
+? mood swings in perimenopause | mood swings at 45 | menopause depression | menopause anxiety | why am i so angry in my 40s | crying during menopause | rage perimenopause
+k mood swings anger anxiety depression rage sad crying menopause perimenopause irritable 40s
+Changing hormones, bad sleep and a full life all at once: many are more irritable, sad or anxious than they know themselves. If you had PMS or a low after a birth, you feel it more often.
++ Sleep comes first. Treat the night sweats, and the mood often follows.
++ Move on most days, meet people, and say at home what is going on.
++ Talking therapy (CBT) helps with mood, sleep and hot flushes. Hormones can help, too.
+! It lasts longer than two weeks, or you cannot enjoy anything any more. If you think of hurting yourself: 14416 or 112.
+> lowmood, sleep, treat, fog
+@ nhs-change, nhs-changehelp
+
+# fog | Forgetful and foggy
+? brain fog | why am i so forgetful | can't concentrate | memory problems in menopause | brain fog before period
+k brain fog forgetful memory concentrate concentration forget words
+You look for words, forget why you went into the room, and read a page twice. In the years around the menopause this is common, and it usually gets better again. It is not the beginning of dementia.
++ Sleep, movement, and one thing at a time.
++ Write lists, and put things in the same place always.
+! It gets worse quickly, you get lost in places you know, or others worry about it. Have iron, B12 and the thyroid checked, too.
+> change, sleep, anaemia, thyroid
+@ nhs-change
+
+# dryness | Dryness, and less desire | 18
+? vaginal dryness | dry vagina | no interest in sex | low libido | sex hurts after menopause | how to treat dryness | oestrogen cream | itching after menopause
+k dryness dry cream vagina libido desire sex interest lubricant itching burning
+Less oestrogen makes the skin of the vagina thinner and drier. It can itch, burn, hurt during sex, and bring bladder infections more often. Breastfeeding, some medicines and perfumed soap do the same.
+Desire can change as well, up or down. As long as you are fine with it, nothing has to be done.
++ A moisturiser for the vagina two or three times a week, and a lubricant based on water for sex.
++ No soap, no perfume, no douches.
++ A cream or tablet with a little oestrogen for the vagina works very well, and hardly any of it gets into the body. Ask your doctor.
+! It lasts for some weeks in spite of that, or you bleed after sex or after the menopause.
+> painsex, uti, treat, afterbleed
+@ nhs-dryness, nhs-changehelp
+
+# bones | Strong bones
+? how to keep bones strong after menopause | osteoporosis | calcium for women | bone density | vitamin d for women | how much calcium do i need
+k bones bone osteoporosis calcium vitamin d density strong fracture
+In the years after the last period bones lose strength faster, because oestrogen protected them. What you do now counts for the next thirty years.
++ Put weight on them: brisk walking, stairs, dancing, and strength exercises two or three times a week.
++ About 1,000 mg of calcium a day, a little more after the menopause: milk, curd, paneer, ragi, sesame, greens.
++ Vitamin D: some sun on arms and face on most days. In India very many have too little, so ask for a test.
++ No smoking, little alcohol.
+! You broke a bone in a small fall, got shorter, had your menopause before 45, or took cortisone for months. Then a bone scan makes sense.
+> treat, joints, earlymeno
+@ nhs-changehelp, nin
+
+# joints | Aching joints and muscles
+? joint pain in menopause | why do my joints hurt | body ache during menopause | body pain before period | stiff in the morning
+k joints joint pain aching ache stiff muscles body knees hands
+Stiff hands in the morning, aching knees and shoulders are among the most common signs of these years. A little of it can also come in the days before a period.
++ Move them every day. The mobility and yoga sessions of this app are made for that.
++ Strength training protects joints better than resting them.
++ Warmth, enough protein, and a healthy weight.
+! A joint is swollen, red or hot, it stays stiff for more than half an hour each morning, or the pain wakes you up.
+> change, bones, training
+@ nhs-change
+
+# heart | Heart, weight and belly
+? weight gain in menopause | why am i gaining belly fat | heart disease after menopause | how to lose menopause weight | belly fat at 45 | cholesterol after menopause
+k heart weight belly fat gain cholesterol blood pressure menopause lose
+Around the menopause fat moves to the belly, muscles get less, and blood pressure and cholesterol rise. So the heart now needs the same care as a man's.
++ Strength exercises twice a week keep the muscles, and muscles burn energy.
++ Protein in every meal, more vegetables and dal, less sugar and white flour.
++ Have blood pressure, sugar and cholesterol checked once a year.
+! Pressure in the chest, pain in the arm, jaw or back, breathlessness or cold sweat: call 112 at once. In women a heart attack often feels less typical, like a sick stomach or great weakness.
+> bones, treat, training
+@ nhs-change, who-meno
+
+# treat | What helps: hormones and other ways
+? hormone replacement therapy | hrt | is hrt safe | treatment for menopause | medicine for hot flushes | natural remedies for menopause | does soy help with menopause | supplements for menopause
+k hrt hormone replacement therapy treatment medicine natural remedies soy supplement help menopause
+Hormone therapy gives back some of the oestrogen that is missing, as a gel, a patch or a tablet. It is the most effective help against hot flushes, bad sleep and dryness, and it protects the bones.
+* Who still has a womb also needs a progestogen to protect it.
+* For most healthy women under 60, or within ten years of the last period, it does more good than harm. A slightly higher risk of breast cancer and, with tablets, of blood clots is part of the talk.
+* It is no birth control.
+* Without hormones: talking therapy (CBT), and certain tablets against hot flushes.
+* Soy food is healthy, but helps only a little. Red clover, black cohosh and other plants are hardly proven and can disturb medicines.
+! You had breast cancer, a clot, a stroke or liver trouble: then hormones are mostly not for you, and there are other ways. This decision needs a doctor who takes time.
+> flushes, dryness, bones, change
+@ nhs-treat, nhs-changehelp
+
+# earlymeno | Menopause before 45
+? early menopause | premature menopause | menopause at 40 | menopause in 30s | premature ovarian insufficiency | periods stopped at 38
+k early premature menopause young 30s 38 40 stopped ovarian insufficiency
+When periods stop before 45, it is called early, before 40 premature. It runs in families, or comes after an operation, chemotherapy or radiation, or without any known reason. In India it is more common than in many other countries.
+* Bones and heart then miss the oestrogen for many years. That is why hormones are usually recommended until about the usual age.
+* A pregnancy is rarely possible, but not ruled out.
+! You are under 45 and have had no period for three months or more. A pregnancy test and a blood test come first.
+> menopause, bones, treat, late
+@ nhs-earlymeno, who-meno
+
+# afterbleed | Bleeding after the menopause
+? bleeding after menopause | spotting after menopause | period came back after a year | is bleeding after menopause cancer
+k bleeding after menopause postmenopausal spotting year came back again cancer
+Any bleeding after twelve months without a period has to be looked at, also a single brown spot, and best within two weeks. In about nine out of ten it is something harmless, such as thin, dry skin or a polyp.
+In the others it can be cancer of the womb. Found this early it can nearly always be cured. That is why it matters to go.
+* The doctor will examine you and do an ultrasound, sometimes take a small sample.
+! Always. Do not wait to see whether it comes again.
+> menopause, dryness, cervix
+@ nhs-pmb
+
+= help | phone | Help and this app | Numbers to call, and how things work here
+
+# numbers | Numbers that help, in India
+? helpline numbers | emergency number | whom can i call | women helpline | mental health helpline | ambulance number | i need help | who can i talk to
+k helpline number call emergency ambulance women child mental police help phone
+In an emergency call 112. It works from every phone, also without credit.
+* 108: ambulance. 102: ambulance for pregnant women and small children, free of charge.
+* 104: advice from a doctor or nurse by phone, in many states.
+* 14416: Tele-MANAS, for everything that weighs on your mind. Day and night, free, in many languages.
+* 181: help for women, for example with violence at home. Day and night.
+* 1098: Childline, for everybody under 18.
+> lowmood, bumpdanger, doctor
+@ manas, icmr
+
+# doctor | Seeing a doctor about it
+? how to talk to a doctor about periods | what will the doctor ask | which doctor for period problems | what happens at the gynecologist | first visit to gynecologist | gynaecologist
+k doctor gynecologist gynaecologist visit appointment ask first examination which
+The right one is a gynaecologist, but any good family doctor or health centre can begin. You may bring somebody along, and you may ask for a woman.
+* They will ask for the first day of your last period, how long your cycles are, how heavy it is, and what you take.
+* An examination is only done if you agree. You can say stop at any time. Often a talk, a blood test and an ultrasound over the belly are enough.
++ Take the report from this section along. It has everything on one or two pages.
++ Write down your three most important questions before.
+! You feel you are not taken seriously. Ask for the reason, or go to somebody else.
+> numbers, cramps, irregular
+@ nhs-periods, icmr
+
+# predict | How the forecast works
+? how does the app predict my period | how accurate is the prediction | why was the prediction wrong | how do you calculate ovulation | how is my next period calculated | how do you know when my period comes | why did my period come earlier than predicted
+k predict prediction forecast accurate wrong calculate app how estimate earlier
+The app takes the length of your last cycles, counts the newer ones more, and leaves out those that are clearly not real, for example when you forgot to write a period down. It then shows the most likely day and a range in which about eight in ten periods begin.
+* The more regular you are and the more cycles it knows, the narrower the range.
+* Ovulation is counted back from the next period, by about 14 days. If you note a positive test or your temperature, it uses that instead, and learns how long it takes for you.
+* Stress, illness and travel can move everything by days. No app can see that coming.
+* It is never good enough to prevent a pregnancy.
+> normal, cycle
+@ bull, asrm, figo
+
+# privacy | Who can see this
+? who can see my data | is my data safe | is my period data private | where is my data stored | can my husband see this | can my mother see what i write here | can my parents see this | can friends see my period | how to delete my data | how to lock this section
+k data private privacy safe see stored friends delete lock hide secret
+Everything in this section stays on your phone. Friends in Star Track never see any of it, and there are no ads and no trackers.
+* Only if you turn it on yourself, a copy goes into your own Google account, so that a new phone has it, too.
+* The backup file that you save contains it as well. Keep that file somewhere private.
+* If you ask the assistant with the microphone, your phone's own voice input listens. On many phones that is Google's, and it may use the internet. What you type stays here.
+* You can lock the section with your fingerprint or the code of your phone, and keep reminders vague.
+* You can delete all of it at once, on the phone and in the cloud.
++ You find all of this under "Privacy and reminders".
+> assistant, predict
+
+# assistant | What the assistant can do
+? what can you do | who are you | are you a doctor | are you a real person | are you ai | how do you work | can i trust you | help
+k assistant who you ai robot doctor real trust chat bot able
+I am the health assistant of Star Track. I look up answers in a library that was written after the NHS, the WHO, ICMR and other medical sources, and I know what you wrote down here. I am not a doctor, and I am not a chat program that makes things up.
+* Ask me about periods, symptoms, moods, fertility, pregnancy or the menopause.
+* Ask about yourself, too: "When is my next period?", "Am I late?", "What do I usually feel before my period?"
+* I work without internet, and nothing you type leaves your phone. If you use the microphone, your phone's own voice input turns it into text first, and that may go over the internet.
+* When I don't know something, I say so.
+> privacy, numbers, predict
+
+# young | For your age
+? sex | can i get pregnant | protection
+k sex pregnant pregnancy condom contraception boyfriend
+This section is made a little differently for people under 18, and I leave the details about sex and pregnancy to somebody who can talk with you in person.
+If you are worried that you could be pregnant, or something happened that you did not want, please do not wait. A doctor can help, and some things only help within the first days. A doctor has to keep it confidential, with a few exceptions made by law to protect you.
++ Talk to an adult you trust: a parent, an aunt, a teacher, a doctor.
++ Call Childline on 1098, day and night, free. Or 112 if you are in danger.
+> numbers, first, doctor
+@ manas
+
+// Week by week. Lengths and weights are in cycle/Bump.kt.
+w 4 | a poppy seed | A tiny ball of cells settles in the lining of your womb. The placenta and the sac of water begin to form. | Your period stays away. Breasts may be tender, and you may be tired without knowing why. | Take folic acid every day from now on, and no alcohol or tobacco.
+w 5 | a sesame seed | Brain, spine and heart begin as thin layers of cells. Towards the end of the week the heart starts to beat. | A test is clearly positive now. Many are tired, need to pee often, or suddenly dislike a smell. | Book your first check-up. Tell the doctor about every medicine you take.
+w 6 | a grain of moong | Small buds show where arms and legs will grow, and there are dents for the ears. | Nausea often begins now, at any time of the day. | Eat something dry before you get up, and small meals after that.
+w 7 | a pea | The brain grows faster than everything else. The eyes get their first lids. | Your womb is about as big as a lemon. You may be thirsty, and your mood jumps. | Rest without a bad conscience. Your body is doing a lot.
+w 8 | a rajma bean | The head comes up from the chest, hands and feet get their shape. From now on doctors call it a fetus. | Your belly may feel bloated, and trousers get tight without a bump to show for it. | The first scan is usually between now and week 13. You may see the heart flicker.
+w 9 | a grape | Fingers and toes begin to show, the mouth forms, and there are the first taste buds. | Breasts grow. A soft bra without wires feels better now. | Drink enough. Six to eight glasses help against headaches and constipation.
+w 10 | a jamun | It makes small, jerky movements. The heart beats up to 180 times a minute, about twice as fast as yours. | Heartburn and dizziness when you get up fast are common. | Get up slowly, and do not stay hungry for long.
+w 11 | a small fig | Fingers and toes are free now and get tiny nails. The bones begin to harden. | The nausea may still be strong. For many it gets better within the next weeks. | The time for the scan and blood test in weeks 11 to 13 is now, if you want them.
+w 12 | a lemon | Everything that a human needs is there. From now on it mostly grows and ripens. The placenta takes over the feeding. | The risk of a miscarriage is much lower now, and many tell their family and friends. | You can stop the folic acid tablets after this week. Iron and calcium take over in the fourth month.
+w 13 | a chikoo | It bends its arms, turns its head and may find its thumb. | Your bump may begin to show. A short pull at the side of the belly comes from the ligaments. | Start with the pelvic floor: ten slow squeezes, once a day.
+w 14 | a guava | It swallows a little water, and the kidneys make urine. It kicks, but you cannot feel it yet. | The second trimester begins. Many have more energy now, and more hunger. | From now on about 350 kcal more a day. Your goal in the app already includes it.
+w 15 | an orange | Soft fine hair covers the skin. It begins to hear: your heart, your stomach, your voice. | A little more clear or white discharge is normal. | Talk or sing to it, if you feel like it. It cannot answer yet, but it is listening.
+w 16 | a small mango | It can make a fist and pull faces. The heart can be heard with a small device. | Nosebleeds and a blocked nose come from the extra blood in your body. | From now on do not lie flat on your back for long, also not during exercise.
+w 17 | a pomegranate | The eyes move behind closed lids. Its fingerprints are already its own. | Perhaps you feel a first flutter, like a small fish or bubbles. With a first baby it often takes longer. | Make the appointment for the big scan in weeks 18 to 20.
+w 18 | a capsicum | It practises sucking and swallowing, and moves a lot. | You may get dizzy when you stand up quickly, because your blood pressure is lower now. | This is the week of the big scan, up to week 20.
+w 19 | a large mango | The buds of its second teeth form behind those of the first. | Sleeping gets less comfortable. A pillow under the bump helps. | Lie on your side as often as you can. It is good practice for later.
+w 20 | a long cucumber | A white, creamy layer protects its skin. It sleeps and wakes in turns. | Halfway! Cramps in the calves at night are common. | Pull your toes up against a cramp, and stretch the calves before you go to bed.
+w 21 | a carrot with its leaves | It hears voices from outside. It now weighs more than the placenta that feeds it. | Back pain, heartburn and piles can start to bother you. | Dal, fruit, vegetables and water keep the gut moving. Walk every day.
+w 22 | a small papaya | It practises breathing, still with water in its lungs. | Red or brown lines on the belly are stretch marks. Creams make the skin soft but do not prevent them. | Oil or cream against the itching is lovely. The marks fade by themselves later.
+w 23 | a large brinjal | Arms and legs now fit the rest of the body. It has times of sleep and times of kicking. | Your breasts may already lose a few yellow drops. That is the first milk. | Have you had your second check-up? Blood pressure and urine matter from now on.
+w 24 | a corn cob | With very good care a baby born now has a chance to live. Each week inside makes it stronger. | You are hungry often, and your ribs may ache. | Time for the sugar test, up to week 28. If you have not felt any movement yet, tell your doctor.
+w 25 | a small bottle gourd | It gets hiccups. You feel them as small, regular jumps. | Feet and fingers may swell by the evening. | Put your feet up. If your face or hands swell suddenly, have your blood pressure checked the same day.
+w 26 | a bunch of spinach | It opens its eyes for the first time and blinks. | You may be clumsy and forget things. It passes. | Flat shoes, and no climbing on chairs. Your balance has changed.
+w 27 | a cauliflower | The lungs could already breathe with help. It gets rounder. | The last week of the second trimester. | Ask about the vaccines against whooping cough and flu.
+w 28 | a coconut with its husk | It can see light through your belly, and turns its head to it. | The third trimester begins. You know its times of day by now. | From now on go to sleep on your side, and watch its movements every day.
+w 29 | a cabbage | Its organs are nearly ready. Now it mainly gets fat under the skin. | You get out of breath on stairs. The womb needs the space. | Slowly, with breaks. If you are breathless at rest, call your doctor.
+w 30 | a big coconut | Its eyes can focus on something close, about as far as your face will be when you feed it. | Vivid dreams are common now, also about the birth. | Talk about what worries you, best with somebody who has been through it.
+w 31 | a pineapple | It knows your voice and those of the people around you. | Your belly gets hard now and then. Practice contractions come irregularly and stop. | If they come regularly before week 37, call your hospital.
+w 32 | a drumstick pod in length | Most babies lie with the head down by now. It gets a little fat for warmth. | You gain up to half a kilo a week. | Talk about the birth: which hospital, who comes along, how you get there at night.
+w 33 | a muskmelon | Brain and nerves are fully formed. The bones of the skull stay soft for the way out. | You may sleep badly and need to go to the toilet a lot. | Look at the list for the hospital bag, and buy what is missing.
+w 34 | a large papaya | It lies curled up with its knees to its chest. | If it drops lower, you breathe easier but have to pee more often. | Know the way to the hospital, by day and at night.
+w 35 | a honeydew melon | It gets chubbier. There is less space, but it moves as strongly as before. | Hips and pelvis can ache. | Fewer movements are never normal, also not from now on. If you notice it, go at once.
+w 36 | a head of lettuce, a heavy one | The lungs are ready to breathe. It can suck and drink. | Check-ups are usually every week from now on. | The bag should be packed, and the numbers saved on your phone.
+w 37 | a bunch of leeks in length | It could come any day now. It practises faces, and nearly all lie head down. | Many suddenly want to clean and arrange everything. | Rest is just as useful. Cook something for the freezer, if you like.
+w 38 | a small pumpkin | Most of the fine hair has gone. The gut is filled with its first stool. | You feel pressure low down, and sometimes a sharp twinge. | If the water breaks, look at its colour. Green or brown means: go right away.
+w 39 | a small watermelon | The skin gets tougher. It keeps on gaining weight. | A plug of slime with a little blood can come off. That is a good sign, not an emergency. | Time the contractions with the timer in the app once they are regular.
+w 40 | a pumpkin | Ready. It has little room but moves as usual. | Only 1 in 20 babies comes on this day. Waiting is hard. | Do something nice each day. And go on watching its movements.
+w 41 | a big pumpkin | It still grows, only more slowly. Its skin may be dry after the birth. | You are past the date. That is common with a first baby. | See your doctor this week, and talk about whether the birth should be started.
+w 42 | a ripe watermelon | The placenta gets weaker now. That is why the birth is started at this point. | You need checks every few days. | Do not wait at home any longer without talking to your hospital.
+
+// Something for today. Goes round, one a day.
+t menstrual | drop | Warmth first | A hot water bag on the belly works about as well as a mild painkiller for many. Wrap it in a cloth. | cramps
+t menstrual | leaf | Fill up on iron | Dal, rajma, spinach, ragi or dates today, with lemon on top. Tea an hour later. | iron
+t menstrual | move | Ten easy minutes | A slow walk or the class for cramps. Moving gets the blood flowing and eases the pain. | training
+t menstrual | bed | Half an hour more sleep | Go to bed a little earlier in the first days of your period. On your side, knees pulled up. | sleep
+t menstrual | drop2 | Drink warm | Ginger, saunf or ajwain in hot water. It relaxes, and drinking enough helps against the headache. | headache
+t menstrual | clock | Change in time | Pads every 4 to 6 hours, tampons after 8 at the latest, a cup after 12. | hygiene
+t menstrual | note | How strong is it today? | Note how much you bleed. After three cycles you know what is normal for you. | heavy
+t follicular | bolt | A good time to push | Many feel strong now. If you do, take the heavier weight or the longer run. | training
+t follicular | sparkle | Start something new | Energy and mood often go up in these days. Put the difficult talk or the new project here. | follicular
+t follicular | leaf | Refill what you lost | Your period cost iron. Go on with greens, pulses and vitamin C for some days. | iron
+t follicular | people | Meet somebody | Many are more outgoing in this phase. Call a friend. | mood
+t follicular | shield | Look after your breasts | A few days after the period is the best time for the monthly check. It takes five minutes. | breastcheck
+t follicular | bed | Keep your rhythm | The same bedtime every day keeps your cycle steady, too. | sleep
+t follicular | note | Look back at the last cycle | What helped you during your period? Write it into the journal for next time. | pms
+t ovulation | egg | Around the egg | A short pull on one side or clear, stretchy fluid is normal now. | ovulation
+t ovulation | bolt | Use the energy | If you feel good, this is a day for a hard workout. Warm up well first. | training
+t ovulation | drop2 | Drink a glass more | You get a little warmer from now on. Your body needs a bit more water. | luteal
+t ovulation | heart | Feeling more open? | Many are in the best mood of the cycle now. Enjoy it, and note it. | mood
+t ovulation | leaf | Colour on the plate | Three different vegetables today. That is a better plan than any seed or powder. | food
+t luteal | leaf | Eat enough | You burn a little more now. Protein in each meal keeps the cravings small. | cravings
+t luteal | drop2 | Less salt this week | Papad, pickle and packet snacks hold water in your body. Leave some of them out. | bloating
+t luteal | calm | Six breaths a minute | In for four, out for six, five minutes long. It takes the edge off. | stress
+t luteal | move | Move, but kindly | A walk, easy cycling or yoga lift the mood in these days, better than resting. | training
+t luteal | bed | Cool and dark | You are warmer at night now. A cooler room and light cotton help you sleep. | sleep
+t luteal | scale | Ignore the scales | Up to half a kilo more is water. It goes when your period comes. | weight
+t luteal | bag | Be prepared | Put pads and a painkiller into your bag. Then it cannot surprise you. | hygiene
+t luteal | note | Hard day? Write it down | One line in the journal is enough. In three months you see a pattern. | pms
+t none | note | How are you today? | A check-in takes ten seconds. After a few weeks you see what does you good. | mood
+t none | leaf | Iron counts | Women need nearly twice as much iron as men. Dal, greens, ragi and something sour with it. | iron
+t none | move | Move today | Half an hour, however you like. It helps mood, sleep and heart. | training
+t none | shield | Once a month | Five minutes for your breasts: look, feel, done. | breastcheck
+t none | bed | Sleep is medicine | Seven to eight hours. No phone for the last half hour. | sleep
+t none | calm | Breathe out | Longer out than in, for two minutes. It tells your body that all is well. | stress
+t baby | leaf | Folic acid today? | 400 micrograms, every day, from now until week 12. | prepare
+t baby | heart | Every one or two days | That is often enough in the fertile days. More does not help more. | conceive
+t baby | people | You are two | He should skip smoking and hot baths as well. New sperm take three months. | his
+t baby | calm | Take the pressure out | Plan something together that has nothing to do with it. | notyet
+t baby | shield | Have you been checked? | Haemoglobin, thyroid, sugar and thalassaemia. Better now than later. | prepare
+t bump1 | leaf | Small and often | Something every two hours keeps the nausea away better than three big meals. | sickness
+t bump1 | bed | You may be tired | Your body is building a placenta. Lie down when you can. | early
+t bump1 | shield | Folic acid until week 12 | One tablet a day. Set a reminder if you forget it. | irontabs
+t bump1 | drop2 | Water in sips | Between the meals, not with them. Ginger or lemon make it easier. | sickness
+t bump1 | move | A short walk | Fresh air helps against nausea and for sleep. | movebump
+t bump1 | calm | Everything you feel is allowed | Joy, fear, both in one hour. Tell somebody. | mood
+t bump2 | leaf | A little more food | About 350 kcal more: a roti with dal and a glass of milk. | eatbump
+t bump2 | clock | Iron and calcium apart | Iron with lemon water in the morning, calcium with lunch and dinner. | irontabs
+t bump2 | move | Ten squeezes | For the pelvic floor. Nobody sees it, and you will be glad of it. | pelvic
+t bump2 | bed | On your side | A pillow between the knees takes the load off your back. | sleepbump
+t bump2 | heart | Say hello | It hears you now. Talk, sing or read to it. | movements
+t bump2 | move | Swim or walk | Half an hour on most days, so that you can still talk. | movebump
+t bump3 | heart | How does it move today? | You know its pattern. If it is less than usual, call at once. | movements
+t bump3 | bed | Go to sleep on your side | Left or right. If you wake up on your back, just turn over. | sleepbump
+t bump3 | bag | Is the bag packed? | Three weeks before the date it should stand at the door. | birthplan
+t bump3 | calm | Practise breathing out | Long and slow, with loose shoulders. That is how you breathe through a contraction, too. | labour
+t bump3 | leaf | Small meals | There is not much space left. Six small ones instead of three. | heartburn
+t bump3 | people | Who comes along? | Settle it now, with a second person in case the first one cannot. | birthplan
+t after | bed | Sleep when the baby sleeps | The dishes can wait. | afterbirth
+t after | people | Let others help | Say exactly what you need: food, an hour of sleep, a shower. | blues
+t after | leaf | Eat and drink enough | If you breastfeed, about 600 kcal more, and a glass of water each time. | feeding
+t after | move | Pelvic floor | Two seconds each, ten times. Start as soon as it does not hurt. | pelvic
+t after | heart | How are you, really? | Check in every day. If you are low for more than two weeks, tell your doctor. | blues
+t after | move | A few steps outside | Ten minutes of daylight do more for you than it sounds. | afterbirth
+t change | leaf | Calcium today | A bowl of curd, a glass of milk, ragi or sesame. Your bones need it now. | bones
+t change | bolt | Lift something | Strength exercises twice a week keep bones and muscles. | bones
+t change | calm | When the heat comes | Breathe slowly, six times a minute, until it is over. | flushes
+t change | bed | Cool bedroom | A fan, cotton, and no coffee after 3 pm. | sleep
+t change | note | What sets it off? | Note the hot flushes and what was before. Spicy food, coffee, stress? | flushes
+t change | heart | Know your numbers | Blood pressure, sugar and cholesterol, once a year. | heart
+t change | people | Talk about it | Half of all people go through this. Hardly anybody says so. | moodchange
+
+// Where it comes from.
+s nhs-periods | NHS: Periods | https://www.nhs.uk/conditions/periods/
+s nhs-pain | NHS: Period pain | https://www.nhs.uk/symptoms/period-pain/
+s nhs-heavy | NHS: Heavy periods | https://www.nhs.uk/conditions/heavy-periods/
+s nhs-irregular | NHS: Irregular periods | https://www.nhs.uk/symptoms/irregular-periods/
+s nhs-late | NHS: Missed or late periods | https://www.nhs.uk/symptoms/missed-or-late-periods/
+s nhs-between | NHS: Bleeding between periods or after sex | https://www.nhs.uk/symptoms/vaginal-bleeding-between-periods-or-after-sex/
+s nhs-pms | NHS: Premenstrual syndrome | https://www.nhs.uk/conditions/pre-menstrual-syndrome/
+s nhs-headache | NHS: Headaches | https://www.nhs.uk/symptoms/headaches/
+s nhs-breast | NHS: Breast pain | https://www.nhs.uk/symptoms/breast-pain/
+s nhs-discharge | NHS: Vaginal discharge | https://www.nhs.uk/symptoms/vaginal-discharge/
+s nhs-thrush | NHS: Thrush | https://www.nhs.uk/conditions/thrush-in-men-and-women/
+s nhs-bv | NHS: Bacterial vaginosis | https://www.nhs.uk/conditions/bacterial-vaginosis/
+s nhs-uti | NHS: Urinary tract infections | https://www.nhs.uk/conditions/urinary-tract-infections-utis/
+s nhs-tss | NHS: Toxic shock syndrome | https://www.nhs.uk/conditions/toxic-shock-syndrome/
+s nhs-anaemia | NHS: Iron deficiency anaemia | https://www.nhs.uk/conditions/iron-deficiency-anaemia/
+s nhs-pmos | NHS: PMOS, formerly PCOS | https://www.nhs.uk/conditions/polyendocrine-metabolic-ovarian-syndrome-pmos/
+s nhs-endo | NHS: Endometriosis | https://www.nhs.uk/conditions/endometriosis/
+s nhs-fibroids | NHS: Fibroids | https://www.nhs.uk/conditions/fibroids/
+s nhs-cyst | NHS: Ovarian cyst | https://www.nhs.uk/conditions/ovarian-cyst/
+s nhs-sti | NHS: Sexually transmitted infections | https://www.nhs.uk/conditions/sexually-transmitted-infections-stis/
+s nhs-contra | NHS: How well contraception works | https://www.nhs.uk/contraception/choosing-contraception/how-well-it-works-at-preventing-pregnancy/
+s nhs-pill | NHS: The combined pill | https://www.nhs.uk/contraception/methods-of-contraception/combined-pill/
+s nhs-fertile | NHS: Trying to get pregnant | https://www.nhs.uk/pregnancy/trying-for-a-baby/trying-to-get-pregnant/
+s nhs-test | NHS: Doing a pregnancy test | https://www.nhs.uk/pregnancy/trying-for-a-baby/doing-a-pregnancy-test/
+s nhs-early | NHS: Signs and symptoms of pregnancy | https://www.nhs.uk/pregnancy/trying-for-a-baby/signs-and-symptoms-that-might-mean-youre-pregnant/
+s nhs-weeks | NHS: Pregnancy week by week | https://www.nhs.uk/best-start-in-life/pregnancy/week-by-week-guide-to-pregnancy/
+s nhs-foods | NHS: Foods to avoid in pregnancy | https://www.nhs.uk/pregnancy/keeping-well/foods-to-avoid/
+s nhs-vitamins | NHS: Vitamins in pregnancy | https://www.nhs.uk/best-start-in-life/pregnancy/vitamins-and-supplements-in-pregnancy/
+s nhs-exercise | NHS: Exercise in pregnancy | https://www.nhs.uk/pregnancy/keeping-well/exercise/
+s tommys-sex | Tommy's: Sex in pregnancy | https://www.tommys.org/pregnancy-information/im-pregnant/sex-pregnancy
+s nhs-travel | NHS: Travelling in pregnancy | https://www.nhs.uk/pregnancy/keeping-well/travelling/
+s nhs-sickness | NHS: Vomiting and morning sickness | https://www.nhs.uk/pregnancy/common-symptoms/vomiting-and-morning-sickness/
+s nhs-bellypain | NHS: Stomach pain in pregnancy | https://www.nhs.uk/pregnancy/common-symptoms/stomach-pain/
+s nhs-movements | NHS: Your baby's movements | https://www.nhs.uk/pregnancy/keeping-well/your-babys-movements/
+s nhs-preeclampsia | NHS: Pre-eclampsia | https://www.nhs.uk/conditions/pre-eclampsia/
+s nhs-gdm | NHS: Gestational diabetes | https://www.nhs.uk/conditions/gestational-diabetes/
+s nhs-ectopic | NHS: Ectopic pregnancy | https://www.nhs.uk/conditions/ectopic-pregnancy/
+s nhs-miscarriage | NHS: Miscarriage | https://www.nhs.uk/conditions/miscarriage/
+s nhs-labour | NHS: Signs that labour has begun | https://www.nhs.uk/pregnancy/labour-and-birth/signs-that-labour-has-begun/
+s nhs-bag | NHS: Pack your bag for labour | https://www.nhs.uk/best-start-in-life/pregnancy/preparing-for-labour-and-birth/hospital-bag-checklist/
+s nhs-caesarean | NHS: Recovery after a caesarean | https://www.nhs.uk/tests-and-treatments/caesarean-section/recovery/
+s nhs-after | NHS: Your body after the birth | https://www.nhs.uk/pregnancy/labour-and-birth/your-body/
+s nhs-bodyafter | NHS: Keeping fit with a baby | https://www.nhs.uk/baby/support-and-services/keeping-fit-and-healthy-with-a-baby/
+s nhs-pnd | NHS: Postnatal depression | https://www.nhs.uk/mental-health/conditions/postnatal-depression/
+s nhs-pelvic | NHS: Ten ways to stop leaks | https://www.nhs.uk/conditions/urinary-incontinence/10-ways-to-stop-leaks/
+s nhs-change | NHS: Menopause | https://www.nhs.uk/conditions/menopause-and-perimenopause/
+s nhs-changehelp | NHS: Menopause, things you can do | https://www.nhs.uk/conditions/menopause-and-perimenopause/things-you-can-do/
+s nhs-treat | NHS: Menopause, treatment | https://www.nhs.uk/conditions/menopause-and-perimenopause/treatment/
+s nhs-earlymeno | NHS: Early menopause | https://www.nhs.uk/conditions/early-or-premature-menopause/
+s nhs-pmb | NHS: Bleeding after the menopause | https://www.nhs.uk/symptoms/post-menopausal-bleeding/
+s nhs-dryness | NHS: Vaginal dryness | https://www.nhs.uk/symptoms/vaginal-dryness/
+s sps-delay | NHS Specialist Pharmacy Service: Medicines to delay periods | https://sps.nhs.uk/articles/choosing-a-medicine-to-delay-periods/
+s who-pmos | WHO: Polycystic ovary syndrome | https://www.who.int/news-room/fact-sheets/detail/polycystic-ovary-syndrome
+s who-endo | WHO: Endometriosis | https://www.who.int/news-room/fact-sheets/detail/endometriosis
+s who-cervix | WHO: Cervical cancer | https://www.who.int/news-room/fact-sheets/detail/cervical-cancer
+s who-breast | WHO: Breast cancer | https://www.who.int/news-room/fact-sheets/detail/breast-cancer
+s kids-breast | KidsHealth | https://kidshealth.org/en/teens/bse.html
+s who-meno | WHO: Menopause | https://www.who.int/news-room/fact-sheets/detail/menopause
+s who-ec | WHO: Emergency contraception | https://www.who.int/news-room/fact-sheets/detail/emergency-contraception
+s who-fam | WHO: Family planning, a handbook for providers | https://fphandbook.org/
+s who-feeding | WHO: Infant and young child feeding | https://www.who.int/news-room/fact-sheets/detail/infant-and-young-child-feeding
+s who-spacing | WHO: Birth spacing | https://www.who.int/publications/i/item/WHO-RHR-07.1
+s who-mtp | WHO India: The Medical Termination of Pregnancy Amendment Act 2021 | https://www.who.int/india/news/item/13-04-2021-india-s-amended-law-makes-abortion-safer-and-more-accessible
+s figo | FIGO: Normal and abnormal bleeding | https://pubmed.ncbi.nlm.nih.gov/30198563/
+s bull | Bull and others 2019: 600,000 menstrual cycles | https://pubmed.ncbi.nlm.nih.gov/31482137/
+s acog-teen | ACOG: The menstrual cycle in girls | https://pubmed.ncbi.nlm.nih.gov/26595586/
+s asrm | ASRM 2021: Optimizing natural fertility | https://www.asrm.org/practice-guidance/practice-committee-documents/optimizing-natural-fertility-a-committee-opinion-2021/
+s wilcox | Wilcox and others 1995: Timing of sex and pregnancy | https://pubmed.ncbi.nlm.nih.gov/7477165/
+s weightstudy | Weight and water through the cycle, 2023 | https://pubmed.ncbi.nlm.nih.gov/37395124/
+s training | Menstrual cycle and training, a review | https://pmc.ncbi.nlm.nih.gov/articles/PMC10076834/
+s cc-luteal | Cleveland Clinic: Luteal phase | https://my.clevelandclinic.org/health/body/24417-luteal-phase
+s cc-follicular | Cleveland Clinic: Follicular phase | https://my.clevelandclinic.org/health/body/23953-follicular-phase
+s cc-bbt | Cleveland Clinic: Basal body temperature | https://my.clevelandclinic.org/health/articles/21065-basal-body-temperature
+s cc-peri | Cleveland Clinic: Perimenopause | https://my.clevelandclinic.org/health/diseases/21608-perimenopause
+s ow-pmdd | Office on Women's Health: PMDD | https://womenshealth.gov/menstrual-cycle/premenstrual-syndrome/premenstrual-dysphoric-disorder-pmdd
+s ow-thyroid | Office on Women's Health: Thyroid disease | https://womenshealth.gov/a-z-topics/thyroid-disease
+s cdc-weight | CDC: Weight gain during pregnancy | https://www.cdc.gov/maternal-infant-health/pregnancy-weight/
+s cdc-active | CDC: Physical activity in pregnancy | https://www.cdc.gov/physical-activity-basics/guidelines/healthy-pregnant-or-postpartum-women.html
+s icmr | ICMR: Standard treatment workflow, care in pregnancy | https://www.icmr.gov.in/standard-treatment-workflows-stws
+s nin | ICMR-NIN 2020: Nutrient requirements for Indians | https://www.nin.res.in/rdabook/brief_note.pdf
+s ayush | Ministry of AYUSH: Yoga for pregnant women | https://yogamdniy.nic.in/
+s via | Ministry of Health: Screening for common cancers | https://www.pib.gov.in/PressReleasePage.aspx?PRID=2148754
+s pib-vax | Government of India: National Immunisation Schedule, 2026 | https://static.pib.gov.in/WriteReadData/specificdocs/documents/2026/mar/doc2026320830601.pdf
+s pib-hpv | Government of India: HPV vaccination, 2026 | https://www.pib.gov.in/PressReleasePage.aspx?PRID=2233906
+s nfhs | National Family Health Survey 5 | https://www.unicef.org/india/media/14221/file/IFPRI%20Data%20note_Tracking%20anemia%20and%20its%20determinants_UNICEF%20India%20website%20docs.pdf.pdf
+s pcpndt | PCPNDT Act 1994 | https://pcpndt.delhi.gov.in/
+s manas | Tele-MANAS, 14416 | https://telemanas.mohfw.gov.in/
+s unicef | UNICEF India: Myths around menstruation | https://www.unicef.org/india/stories/busting-myths-and-misconceptions-around-menstruation
+s papaya | Papaya and pregnancy, British Journal of Nutrition 2002 | https://pubmed.ncbi.nlm.nih.gov/12144723/

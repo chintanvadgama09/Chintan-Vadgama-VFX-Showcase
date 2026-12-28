@@ -35,6 +35,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import cvapps.startrack.cycle.RestCard
+import cvapps.startrack.cycle.SoftStrip
+import cvapps.startrack.cycle.softToday
 import cvapps.startrack.data.Coach
 import cvapps.startrack.data.Ex
 import cvapps.startrack.data.Gear
@@ -105,8 +108,8 @@ fun DoneList(w: Workout) { var all by remember { mutableStateOf(false) }; val fe
 
 /** An exercise in a list. */
 @Composable
-fun ExRow(e: Ex, sub: String, m: Modifier = Modifier, onClick: () -> Unit, right: @Composable RowScope.() -> Unit = {}) = Row(m.fillMaxWidth().tap(e.name, onClick = onClick).padding(vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-    Thumb(e); Column(Modifier.weight(1f)) { T(e.name, 15, 600, lines = 1); T(sub, 13, 400, pal.ink2, lines = 2) }; right() }
+fun ExRow(e: Ex, sub: String, m: Modifier = Modifier, onClick: () -> Unit, lines: Int = 1, right: @Composable RowScope.() -> Unit = {}) = Row(m.fillMaxWidth().tap(e.name, onClick = onClick).padding(vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Thumb(e); Column(Modifier.weight(1f)) { T(e.name, 15, 600, lines = lines); T(sub, 13, 400, pal.ink2, lines = lines + 1) }; right() }
 
 /** The round box that ticks a whole exercise off. [part] is how much of it is done already. */
 @Composable
@@ -126,7 +129,7 @@ fun Checklist(items: List<Item>, sets: List<List<SetDone>>?, at: Int = -1, open:
 // ── on Home ───────────────────────────────────────────────────────────────────────────────────────────
 /** Today's workout, big while there is something to do and one quiet line when there is not. */
 @Composable
-fun GymCard(m: Modifier) { val p = pal; val plan = Train.plan; val live = Train.live; val now = Hub.now; val s = Train.planned(now); val did = Train.on(now).firstOrNull(); val next = Train.ahead().firstOrNull { it.first > now }; val go = { if (Nav.tab != Tab.Train) Nav.go(Tab.Train) }
+fun GymCard(m: Modifier) { val p = pal; val plan = Train.plan; val live = Train.live; val now = Hub.now; val s = Train.planned(now); val did = Train.on(now).firstOrNull(); val next = Train.ahead().firstOrNull { it.first > now }; val go = { if (Nav.tab != Tab.Train) Nav.go(Tab.Train) }; if (plan != null && live == null && did == null && Train.resting) { RestCard(plan.mode, m); return }
     val x = live?.session ?: s?.takeIf { did == null }; val left = live != null && live.left(System.currentTimeMillis())
     if (x != null) { val ex = live?.item?.e ?: x.face
         Card(m, onClick = go) { Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T(if (left) "Left open ${dayWord(live?.day ?: now)}" else if (live != null) "Workout going on" else "Today's workout", 13, 600, p.accentText); T(x.name, 24, 750, lines = 1)
@@ -136,7 +139,7 @@ fun GymCard(m: Modifier) { val p = pal; val plan = Train.plan; val live = Train.
     else Card(m, PaddingValues(16.dp), onClick = go) { Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(46.dp).background(if (did != null) p.accent else p.sunk, CircleShape), Alignment.Center) { Ico(if (did != null) "check" else if (plan == null) "dumbbell" else "bed", 22.dp, if (did != null) p.accentInk else p.ink2, w = if (did != null) 2.6f else 1.9f) }
         val nx = if (plan != null && next != null) "Next: ${next.say(plan)}" else ""
-        Column(Modifier.weight(1f)) { T(if (did != null) "${did.first.name} done" else if (plan == null) "Workouts" else "Rest day", 16, 650, lines = 1); T(if (plan == null && did == null) "Gym, yoga or dance, made for your body" else nx.ifEmpty { "${did?.first?.mins ?: 0} min" }, 13, 400, p.ink2, lines = 2) }
+        Column(Modifier.weight(1f)) { T(if (did != null) "${did.first.name} done" else if (plan == null) "Workouts" else "Rest day", 16, 650, lines = 1); T(if (plan == null && did == null) "Gym, yoga or dance, made for your body" else nx.ifEmpty { "${did?.first?.mins ?: 0} min" }, 13, 400, p.ink2, lines = 3) }
         if (plan == null && did == null) Btn("Set up", tall = false) { go() } else Ico("next", 18.dp, p.ink3) } } }
 
 // ── the tab ───────────────────────────────────────────────────────────────────────────────────────────
@@ -145,11 +148,13 @@ fun Workouts() { val p = pal; val live = Train.live; val mode = Shown.mode ?: li
     LazyColumn(Modifier.fillMaxSize(), st, pagePad(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item("title") { Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { T("Workouts", 28, 750, m = Modifier.weight(1f), lines = 1); if (d != now && plan != null) SoftBtn("Today") { d = now }; IcoBtn("sound", "Sound and voice") { Nav.open(Page.Sounds) }; if (mine != null) IcoBtn("edit", "Change plan") { Nav.open(Page.Setup(mode)) } } }
         item("mode") { Seg(Mode.entries.map { it.label }, mode.ordinal, pad, p.card) { Shown.mode = Mode.entries[it]; d = now } }
-        if (plan != null) item("days") { DayStrip(plan, d) { d = it } }
+        val rest = live == null && Train.resting // the first weeks after a birth: the plan waits
+        if (plan != null && !rest) item("days") { DayStrip(plan, d) { d = it } }
         // A workout on a day that has no plan, or another one than planned, still needs its way back in.
         if (live != null && (plan == null || d != now || Train.planned(now)?.id != live.session.id)) item("live") { GymCard(pad) }
         if (mine == null) item("intro") { Intro(mode, pad) }
         else if (plan == null) item("waiting") { Waiting(mine, pad) }
+        else if (rest) item("refit") { Refit(plan, pad) }
         else { item("refit") { Refit(plan, pad) }; item("day") { DayCard(plan, d, pad) }; item("next") { NextCard(plan, pad) { d = it; scope.launch { st.animateScrollToItem(0) } } } }
         if (plan != null || Train.history().isNotEmpty()) item("progress") { ProgressCard(plan, pad) }
         item("more") { Card(pad, PaddingValues(horizontal = 18.dp, vertical = 4.dp)) { @Composable fun row(icon: String, t: String, v: String, on: Boolean, f: () -> Unit) = Row(Modifier.fillMaxWidth().tap(t, onClick = f).padding(vertical = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Ico(icon, 20.dp, p.ink2); T(t, 15, 600, m = Modifier.weight(1f)); T(v, 15, 600, if (on) p.accentText else p.ink2); Ico("next", 16.dp, p.ink3) }
@@ -184,6 +189,8 @@ private fun DayCard(plan: Routine, d: Int, m: Modifier) { val p = pal; val now =
             val miss = if (d == now && live == null) Train.missed() else null
             if (miss != null) Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(R16).background(p.sunk).padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Ico("swap", 18.dp, p.ink2); T("${dayWord(miss).cap()} went by without a workout, so everything moved along by itself.", 13, 450, p.ink2, Modifier.weight(1f)) }
             if (d == now && live == null) shortNight()?.let { t -> Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(R16).background(p.sunk).padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Ico("bed", 18.dp, p.ink2); T(t, 13, 450, p.ink2, Modifier.weight(1f)) } }
+            val softly = { val y = Maker.softer(s, Train.fit(plan.level)); startWorkout(y); Say.it("Softer today: about ${y.mins(plan.aim)} min. The plan moves on as usual.") }; val soft = if (d == now && live == null && Train.live == null) softToday() else null
+            if (soft != null) SoftStrip(soft, Modifier.padding(top = 12.dp), softly)
             BodyMap("What this trains", remember(x) { Worked.of(x) }, x.mode, Modifier.padding(top = 12.dp))
             Spacer(Modifier.height(8.dp)); val look = { k: Int -> Nav.open(Page.Exercise(x.items[k].ex)) }
             // Only today's can be ticked. Taking the only tick back leaves no half-started workout behind.
@@ -194,7 +201,7 @@ private fun DayCard(plan: Routine, d: Int, m: Modifier) { val p = pal; val now =
             else { Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(10.dp)) { SoftBtn("Skip", Modifier.weight(.6f).anchor(a), "skip", tall = true) { Nav.open(Page.Skip(d), a.rect) }
                     if (d == now) Btn("Start", Modifier.weight(1f), "play") { startWorkout(s) } else SoftBtn("Do it today", Modifier.weight(1f), "play", tall = true) { startWorkout(s) } }
                 if (d == now) Row(Modifier.fillMaxWidth().padding(top = 6.dp)) { @Composable fun link(t: String, f: () -> Unit) = Box(Modifier.weight(1f).tap(t, onClick = f).padding(vertical = 10.dp), Alignment.Center) { T(t, 14, 600, p.ink2, lines = 1) }
-                    link("Already done") { Train.did(s); Say.it("${s.name} logged. Next: ${Train.plan!!.tell(1)}") }; if (Train.live == null) link(if (Hub.profile.periodDays) "Period-friendly" else "Lighter today") { val y = Maker.softer(s, Train.fit(plan.level)); startWorkout(y); Say.it("Softer today: about ${y.mins(plan.aim)} min. The plan moves on as usual.") } } }
+                    link("Already done") { Train.did(s); Say.it("${s.name} logged. Next: ${Train.plan!!.tell(1)}") }; if (Train.live == null && soft == null) link(softWord(), softly) } }
         } else if (done.isEmpty()) Card(Modifier.fillMaxWidth()) { val off = d in plan.off; val next = Train.ahead(35).firstOrNull { it.first > d }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(52.dp).background(p.sunk, CircleShape), Alignment.Center) { Ico(if (off) "skip" else if (d < now) "calendar" else "bed", 24.dp, p.ink2) }
                 Column(Modifier.weight(1f)) { T(if (off) "Skipped" else if (d < now) "No workout" else "Rest day", 20, 700); T(when { d < now -> dayWord(d).cap(); off -> "Everything after it moved along." + if (next != null) " Next: ${next.say(plan)}." else ""; next != null -> "Muscles grow while you rest. Next: ${next.say(plan)}."; else -> "Muscles grow while you rest." }, 14, 400, p.ink2) } }

@@ -29,6 +29,8 @@ Wait about 5 minutes, then sign in from the app's profile page.
 
 **Version 1.2 needed this step again** (done on 22 December 2026). Its rules add competitions and the level on a friend's card. Without them, 1.2 keeps syncing and friends work as before, but competitions say "The cloud said no" and friends see a rank instead of a level.
 
+**Version 2.2 does not need it.** The locked copy of the Cycle section goes where the diary already is, and the published rules cover it.
+
 ## If it does not work
 
 | The app says | Do this |

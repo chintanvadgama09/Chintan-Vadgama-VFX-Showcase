@@ -3,6 +3,9 @@ package cvapps.startrack.data
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import cvapps.startrack.cycle.Carry
+import cvapps.startrack.cycle.Gentle
+import cvapps.startrack.cycle.Her
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
@@ -23,11 +26,12 @@ private fun many(n: Int, one: String) = "$n $one${if (n == 1) "" else "s"}"
  * about what was not logged, and never praises eating too little or losing weight too fast.
  */
 class Report(val monday: Int, val days: List<WeekDay>, val plan: Plan, val aim: Goal = Goal.Keep, val diet: Diet = Diet.All, val foods: List<WeekFood> = emptyList(), /** The food most of a nutrient came from. */ private val most: Map<Nu, String> = emptyMap(),
-             /** The last weigh-in before the week, and the last one in it: day and kg. */ val from: Pair<Int, Float>? = null, val to: Pair<Int, Float>? = null, /** Training days a week the plan asks for, 0 without a plan. */ val perWeek: Int = 0, private val before: Report? = null) {
+             /** The last weigh-in before the week, and the last one in it: day and kg. */ val from: Pair<Int, Float>? = null, val to: Pair<Int, Float>? = null, /** Training days a week the plan asks for, 0 without a plan. */ val perWeek: Int = 0, private val before: Report? = null, /** A pregnancy or the time after a birth: eating less is no goal then. */ her: Carry? = null) {
     class Line(val icon: String, val title: String, val text: String)
     class Fact(val v: String, val unit: String, val label: String)
 
     private val n = days.size; val over = n == 7
+    private val soft = her?.gentle == true; private val carries = her?.pregnant == true; /** The first weeks after a birth. */ private val heals = (her?.days ?: 999) < Gentle.REST
     private val ate = days.filter { it.foods > 0 }; /** Days with enough in the diary to judge what was eaten. */ private val whole = days.filter { it.foods >= 3 }
     /** "Most days" is four of a whole week, and fewer while it is still going on. */
     private val most4 = (4 * n + 6) / 7; private val some3 = (3 * n + 6) / 7
@@ -44,14 +48,14 @@ class Report(val monday: Int, val days: List<WeekDay>, val plan: Plan, val aim: 
     val change = if (from != null && to != null) to.second - from.second else null; val gap = if (from != null && to != null) to.first - from.first else 0
     /** The same as a pace per week. Two weigh-ins close together say more about the last dinner than about the week. */
     private val pace = change?.takeIf { gap >= 4 }?.let { it / gap * 7 }
-    private val limit = maxOf(1f, (from?.second ?: 70f) * .01f); private val tooFast = pace != null && pace < -limit - .05f
+    private val limit = maxOf(1f, (from?.second ?: 70f) * .01f); private val tooFast = pace != null && !heals && pace < if (carries) -.5f else -limit - .05f
     private val tooLittle = whole.size >= maxOf(3, some3) && kcal < aimed * .7f
     /** Something that is not good for you comes before any praise. */
     val careful = tooFast || tooLittle
 
     val good: List<Line> = buildList {
         fun say(icon: String, title: String, text: String) { add(Line(icon, title, text)) }
-        if (pace != null && !careful) when (aim) {
+        if (pace != null && !careful && !soft) when (aim) {
             Goal.Lose -> if (pace <= -.15f) say("scale", "${f1(-change!!)} kg down", "At a healthy pace towards your goal."); Goal.Gain -> if (pace in .1f..(.7f)) say("scale", "${f1(change!!)} kg up", "At a good pace towards your goal.")
             Goal.Keep -> if (abs(pace) < .4f) say("scale", "Weight held steady", "Just as you wanted it.") }
         if (perWeek > 0 && workouts >= perWeek) say("dumbbell", "Every workout done", "$workouts of $perWeek, ${many(mins, "minute")} in all.") else if (mins >= 150) say("run", "Plenty of movement", "$mins active minutes. The WHO recommends 150 a week.")
@@ -65,7 +69,7 @@ class Report(val monday: Int, val days: List<WeekDay>, val plan: Plan, val aim: 
         if (nights.size >= most4 && sleep >= 420f) say("bed", "Slept enough", "${Fast.say(sleep / 60)} a night on average.")
         if (whole.size >= most4 && avg(whole) { it.n[Nu.FIBRE] } >= 25f) say("leaf", "Plenty of fibre", "${f0(avg(whole) { it.n[Nu.FIBRE] })} g a day on average.")
         val wet = days.count { it.water >= plan.water }; if (wet >= most4) say("drop", "Enough water", "Goal reached on ${many(wet, "day")}.")
-        val fasts = days.filter { it.fast >= 12f }; if (fasts.size >= 2) say("moon", "${fasts.size} fasts kept", "The longest took ${Fast.say(fasts.maxOf { it.fast })}.")
+        val fasts = days.filter { it.fast >= 12f }; if (fasts.size >= 2 && !soft) say("moon", "${fasts.size} fasts kept", "The longest took ${Fast.say(fasts.maxOf { it.fast })}.")
     }.take(4)
 
     /** One thing to try, the one that matters most. Never a list. */
@@ -74,16 +78,17 @@ class Report(val monday: Int, val days: List<WeekDay>, val plan: Plan, val aim: 
         val pr = avg(whole) { it.n[Nu.PROTEIN] }; val fibre = avg(whole) { it.n[Nu.FIBRE] }; val wet = days.filter { it.water > 0 }; val few = whole.size >= some3
         when {
             logged < most4 -> Line("mic", "Log a little more often", (if (logged == 0) "No food is in the diary yet." else "There is food in the diary on ${many(logged, "day")} of $n.") + " Saying it takes ten seconds: \u201c2 roti, dal and chaas\u201d.")
+            tooFast && soft -> Line("scale", "Eat enough", "You lost ${f1(-change!!)} kg in $gap days, and now is no time for that. Eat up to your calorie goal. If food does not stay down, or it goes on, tell your doctor.")
             tooFast -> Line("scale", "Go a little slower", "You lost ${f1(-change!!)} kg in $gap days. More than about ${f1(limit)} kg a week costs muscle as well. Eat up to your calorie goal.")
             tooLittle -> Line("foods", "Eat enough", "${f0(kcal)} kcal a day is far below your goal of ${f0(aimed)}. If meals are missing from the diary, add them. If not, eat more.")
             over != null -> Line("warn", when (over.first) { Nu.SODIUM -> "Less salt"; Nu.ADDED -> "Less added sugar"; else -> "Less saturated fat" }, "Over the limit on ${many(over.second, "day")}." + (most[over.first]?.let { " The most came from $it." } ?: ""))
             few && pr < plan.protein * .75f -> Line("bolt", "More protein", "${f0(pr)} g a day, and your goal is ${f0(plan.protein)} g. " + when (diet) { Diet.Veg -> "Dal, curd, paneer or soya chunks with every meal get you there."; Diet.Egg -> "Dal, curd, paneer or eggs with every meal get you there."; Diet.All -> "Dal, curd, eggs, fish or chicken with every meal get you there." })
-            aim != Goal.Gain && whole.count { it.n[Nu.KCAL] > it.goal * 1.1f } >= most4 -> Line("target", "A little less on most days", "Over your calorie goal on ${many(whole.count { it.n[Nu.KCAL] > it.goal * 1.1f }, "day")}. \u201cWhat to eat?\u201d on Home shows what still fits.")
+            aim != Goal.Gain && !soft && whole.count { it.n[Nu.KCAL] > it.goal * 1.1f } >= most4 -> Line("target", "A little less on most days", "Over your calorie goal on ${many(whole.count { it.n[Nu.KCAL] > it.goal * 1.1f }, "day")}. \u201cWhat to eat?\u201d on Home shows what still fits.")
             aim == Goal.Gain && whole.count { it.n[Nu.KCAL] < it.goal * .9f } >= most4 -> Line("target", "A little more on most days", "Under your calorie goal on ${many(whole.count { it.n[Nu.KCAL] < it.goal * .9f }, "day")}. Nuts, milk, bananas and ghee add a lot without filling you up.")
-            perWeek > 0 && workouts < perWeek -> Line("dumbbell", "One more workout", (if (workouts == 0) "None of $perWeek done." else "$workouts of $perWeek done.") + " A short one counts as well.")
+            perWeek > 0 && workouts < perWeek && !heals -> Line("dumbbell", "One more workout", (if (workouts == 0) "None of $perWeek done." else "$workouts of $perWeek done.") + " A short one counts as well.")
             nights.size >= some3 && sleep < 390f -> Line("bed", "Sleep more", "${Fast.say(sleep / 60)} a night on average. Half an hour more makes you less hungry, and stronger.")
             few && fibre < 18f -> Line("leaf", "More fibre", "${f0(fibre)} g a day of 30 g. Rajma, chana, guava, oats and vegetables have the most.")
-            perWeek == 0 && mins < 60 -> Line("run", "Move a little more", (if (mins == 0) "No activity is logged." else "Only $mins active minutes.") + " Twenty minutes of walking on most days is a good start.")
+            perWeek == 0 && mins < 60 && !heals -> Line("run", "Move a little more", (if (mins == 0) "No activity is logged." else "Only $mins active minutes.") + " Twenty minutes of walking on most days is a good start.")
             wet.size >= some3 && avg(wet) { it.water.toFloat() } < plan.water * .6f -> Line("drop", "Drink more water", "${f1(avg(wet) { it.water.toFloat() } / 1000)} L a day of ${f1(plan.water / 1000f)} L.")
             else -> Line("check", "Nothing to fix", "Do the same again.")
         } }
@@ -115,7 +120,7 @@ object Weekly {
         val most = Report.CAPS.mapNotNull { u -> all.groupBy { it.name }.mapValues { (_, l) -> l.fold(0f) { s, e -> s + e.n[u] } }.maxByOrNull { it.value }?.let { u to it.key } }.toMap()
         val w = Hub.weights; val now = w.lastOrNull { it.first in monday..to }; val was = now?.let { w.lastOrNull { x -> x.first in monday - 21 until monday } ?: w.firstOrNull { x -> x.first in monday until now.first } }
         // A plan made in the middle of the week is not held against that week.
-        return Report(monday, days, Hub.plan, Hub.profile.goal, Hub.profile.diet, foods, most, was, now, Train.plan?.takeIf { it.made <= monday }?.perWeek ?: 0, if (back) of(monday - 7, false) else null) }
+        return Report(monday, days, Hub.plan, Hub.profile.goal, Hub.profile.diet, foods, most, was, now, Train.plan?.takeIf { it.made <= monday }?.perWeek ?: 0, if (back) of(monday - 7, false) else null, if (Hub.profile.male) null else Her.carry) }
 
     private fun any(m: Int) = (m..m + 6).any { Hub.entries(it).isNotEmpty() || !Hub.moves[it].isNullOrEmpty() }
     /** The week to open first: the last whole one, or the one going on when there is nothing before it. */

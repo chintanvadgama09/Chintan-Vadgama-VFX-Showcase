@@ -2,6 +2,8 @@ package cvapps.startrack.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -13,6 +15,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
@@ -23,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -72,6 +76,15 @@ fun T(s: AnnotatedString, size: Int = 15, w: Int = 400, c: Color = pal.ink, m: M
     BasicText(s, m, style(size, w, c, align, 1.3f, if (size >= 26) -.03f else 0f), overflow = TextOverflow.Ellipsis, maxLines = lines)
 fun style(size: Int, w: Int, c: Color, align: TextAlign = TextAlign.Start, lh: Float = 1.3f, track: Float = 0f) =
     TextStyle(color = c, fontFamily = Figtree, fontSize = size.sp, fontWeight = FontWeight(w), textAlign = align, lineHeight = (size * lh).sp, letterSpacing = track.em, fontFeatureSettings = "tnum")
+/** A label for a narrow place. It looks like [T] as long as there is room, and gets smaller before it is cut off, down to [least] of its size. That matters when the phone is set to large text. */
+@Composable
+fun Fit(s: String, size: Int = 15, w: Int = 400, c: Color = pal.ink, m: Modifier = Modifier, align: TextAlign = TextAlign.Start, lines: Int = 1, lh: Float = 1.3f, track: Float = if (size >= 26) -.03f else if (size >= 18) -.015f else 0f, least: Float = .62f) =
+    BasicText(s, m, style(size, w, c, align, lh, track), overflow = TextOverflow.Ellipsis, maxLines = lines, autoSize = Shrink(size, least))
+private data class Shrink(val size: Int, val least: Float) : TextAutoSize {
+    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit { val low = minOf(least, .9f / fontScale); var k = 1f; while (k > low && !fits(performLayout(constraints, text, (size * k).sp))) k -= .04f; return (size * k.coerceAtLeast(low)).sp }
+    /** Nothing is cut off, and no line ends in the middle of a word. */
+    private fun fits(r: TextLayoutResult): Boolean { val s = r.layoutInput.text; return !r.hasVisualOverflow && (0 until r.lineCount).none { r.isLineEllipsized(it) } && (0 until r.lineCount - 1).all { val e = r.getLineEnd(it); e !in 1 until s.length || !s[e - 1].isLetterOrDigit() || !s[e].isLetterOrDigit() } }
+}
 /** A big number with a small unit after it. */
 @Composable
 fun Amount(v: String, unit: String, size: Int, w: Int = 700, c: Color = pal.ink, m: Modifier = Modifier) { val c2 = pal.ink2

@@ -172,6 +172,7 @@ y.b.sheetali|sheetali pranayama cooling breath how to
 y.b.box|sama vritti box breathing guided
 y.dhyana|dhyana meditation for beginners guided
 y.nidra|yoga nidra guided
+y.parsva|side lying savasana pregnancy how to
 y.chrest|chair yoga savasana relaxation
 d.march|march in place dance warm up
 d.step|step touch dance step tutorial for beginners

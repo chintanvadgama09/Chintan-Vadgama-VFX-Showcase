@@ -1,6 +1,8 @@
 package cvapps.startrack.data
 
 import androidx.compose.runtime.Immutable
+import cvapps.startrack.cycle.Carry
+import cvapps.startrack.cycle.Gentle
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -93,9 +95,12 @@ data class Told(val push: Int = -1, val hold: Int = -1, val legs: Int = -1, val 
  * The sources: ACSM's guidelines for exercise testing and prescription, the WHO's activity guidelines, the cautions in the Ministry of Ayush's Common Yoga Protocol, and BMI cut-offs for Asian bodies.
  */
 @Immutable
-class Fit(val age: Int, val male: Boolean, val cm: Float, val kg: Float, val active: Active = Active.Light, val goal: Goal = Goal.Keep, val cares: Map<Care, Hurt> = emptyMap(), val focus: Set<Focus> = emptySet(), val level: Int = 1, val told: Told = Told()) {
+class Fit(val age: Int, val male: Boolean, val cm: Float, val kg: Float, val active: Active = Active.Light, val goal: Goal = Goal.Keep, val cares: Map<Care, Hurt> = emptyMap(), val focus: Set<Focus> = emptySet(), val level: Int = 1, val told: Told = Told(), /** A pregnancy or the time after a birth: [Gentle] knows what that rules out. */ val carry: Carry? = null) {
     val bmi = Bmi.of(kg, cm)
     private fun has(vararg c: Care) = c.any { it in cares }
+    private val out = Gentle.out(carry)
+    /** Carrying a baby, or healing from its birth. */
+    val tender = out.isNotEmpty()
     /** The joints that hurt. */
     private val joints = cares.filterKeys { it.joint >= 0 }
     /** Muscle weighs too: for somebody who trains hard the line is higher. */
@@ -103,10 +108,10 @@ class Fit(val age: Int, val male: Boolean, val cm: Float, val kg: Float, val act
     val chair = has(Care.Floor) || age >= 80 || bmi >= 40f
     val old = age >= 60
     /** Needs the easier exercises that would bore others. */
-    val gentle = age >= 65 || heavy || chair || cares.any { (c, h) -> if (c.joint < 0) c != Care.Diabetes && c != Care.Asthma else h != Hurt.Old }
+    val gentle = tender || age >= 65 || heavy || chair || cares.any { (c, h) -> if (c.joint < 0) c != Care.Diabetes && c != Care.Asthma else h != Hurt.Old }
 
     /** Whether landing from a jump is a good idea. An injury anywhere feels it. */
-    private val lands = Hurt.Now !in joints.values && !has(Care.Knee, Care.Hip, Care.Ankle, Care.Back, Care.Neck, Care.Heart, Care.Pressure, Care.Dizzy, Care.Floor, Care.Surgery) && !heavy && (level > 1 || bmi < 27.5f) && age < listOf(50, 58, 65)[level - 1]
+    private val lands = !tender && Hurt.Now !in joints.values && !has(Care.Knee, Care.Hip, Care.Ankle, Care.Back, Care.Neck, Care.Heart, Care.Pressure, Care.Dizzy, Care.Floor, Care.Surgery) && !heavy && (level > 1 || bmi < 27.5f) && age < listOf(50, 58, 65)[level - 1]
     val jumps = lands && !told.quiet
     /** Getting down to the floor and up again is a job for the legs: with one of them injured there are poses on a chair too. */
     private val sits = joints.any { (c, h) -> h == Hurt.Now && c in LOWER }
@@ -116,20 +121,20 @@ class Fit(val age: Int, val male: Boolean, val cm: Float, val kg: Float, val act
     private fun room(c: Care, e: Ex) = joints.getValue(c).room.let { if (e.mode == Mode.Dance && c in UPPER) max(1, it) else it }
     /** The joint [e] asks too much of, or null. */
     fun hurts(e: Ex): Care? = joints.keys.firstOrNull { e.load(it) > room(it, e) }
-    fun ok(e: Ex) = hurts(e) == null && e.avoid.none { it in not } && told.leave.none { e.id in it.ids } && (!e.chair || chair || sits || e.id == "y.chair")
+    fun ok(e: Ex) = hurts(e) == null && e.id !in out && e.avoid.none { it in not } && told.leave.none { e.id in it.ids } && (!e.chair || chair || sits || e.id == "y.chair")
     /** How much [e] asks of joints with an old injury. It is allowed, but the gentler of two exercises is the better one. */
     fun strain(e: Ex) = joints.entries.sumOf { (c, h) -> if (h == Hurt.Old) e.load(c) else 0 }
     /** Why [e] is not in the plan, for somebody who picks it by hand. */
-    fun against(e: Ex): String? { hurts(e)?.let { c -> val n = c.label.lowercase(); return when (cares.getValue(c)) { Hurt.Now -> "Loads your $n, and that is injured."; Hurt.Sore -> "Too much for a sore $n."; Hurt.Old -> "Hard on your $n, with the old injury." } }
+    fun against(e: Ex): String? { if (carry != null && e.id in out) return Gentle.against(e.id, carry); hurts(e)?.let { c -> val n = c.label.lowercase(); return when (cares.getValue(c)) { Hurt.Now -> "Loads your $n, and that is injured."; Hurt.Sore -> "Too much for a sore $n."; Hurt.Old -> "Hard on your $n, with the old injury." } }
         e.avoid.firstOrNull { it in not }?.let { c -> return Care.entries.firstOrNull { it.code == c }?.let { "Not a good match for: ${it.label.replaceFirstChar { x -> x.lowercase() }}." } ?: when (c) { 'j' -> if (lands) "It has jumps in it, and you asked for a quiet plan." else "It has jumps in it. A version without them suits you better for now."; 'q' -> "It is loud on the floor, and you asked for a quiet plan."; 'o' -> "A fall risk past sixty unless you do it often."; 'v' -> "Hard on the joints at your weight. Leave it for later."; else -> "Better after sixteen." } }
         return told.leave.firstOrNull { e.id in it.ids }?.let { "You asked to leave out ${it.label.lowercase()}." } }
     /** Why a mode has to wait altogether, or null. */
-    fun wait(m: Mode): String? { val legs = joints.filter { it.value == Hurt.Now && it.key in LOWER }.keys
+    fun wait(m: Mode): String? { Gentle.wait(carry, m)?.let { return it }; val legs = joints.filter { it.value == Hurt.Now && it.key in LOWER }.keys
         if (m == Mode.Dance && legs.isNotEmpty()) return "Dancing has to wait until your ${legs.joinToString(" and ") { it.label.lowercase() }} has healed. Gym and Yoga work around it."
         return if (m == Mode.Gym && Moves.gym.count { it.free && ok(it) } < 5) "With this much hurting, training has to wait. Ask your doctor or physio what you may do. The breathing and rest in Yoga are always fine." else null }
 
     /** The hardest level this body should try at all, however used to training it is. */
-    private val ceiling = when { age >= 75 || has(Care.Surgery) -> 1; age >= 65 || heavy || has(Care.Heart, Care.Pressure, Care.Dizzy) -> 2; else -> 3 }
+    private val ceiling = when { age >= 75 || has(Care.Surgery) || tender && !carry!!.pregnant -> 1; age >= 65 || heavy || tender || has(Care.Heart, Care.Pressure, Care.Dizzy) -> 2; else -> 3 }
     /** The hardest level an exercise may have. */
     val top = min(level, ceiling)
     /** What the quick check said about this kind of exercise, as a level. Null when that was skipped. */
@@ -143,42 +148,44 @@ class Fit(val age: Int, val male: Boolean, val cm: Float, val kg: Float, val act
     val holds = listOf(15, 25, 40, 60).getOrNull(told.hold)
 
     /** Rest between sets, in percent of the usual. */
-    val rest = (100 + (if (age >= 65) 30 else if (age >= 50) 15 else 0) + (if (heavy) 15 else 0) + (if (has(Care.Heart, Care.Asthma, Care.Pressure, Care.Surgery)) 20 else 0) + (if (told.wind == 0) 15 else 0) + (if (told.sleep == 0) 10 else 0) + when (told.drive) { 0 -> 15; 2 -> -15; else -> 0 }).coerceIn(80, 160)
+    val rest = (100 + (if (age >= 65) 30 else if (age >= 50) 15 else 0) + (if (heavy) 15 else 0) + (if (has(Care.Heart, Care.Asthma, Care.Pressure, Care.Surgery)) 20 else 0) + (if (told.wind == 0) 15 else 0) + (if (told.sleep == 0) 10 else 0) + (if (tender) 20 else 0) + when (told.drive) { 0 -> 15; 2 -> -15; else -> 0 }).coerceIn(80, 160)
     /** Minutes to warm up. */
-    val warm = min(10, (when { age >= 65 -> 8; age >= 55 -> 7; age >= 45 -> 5; else -> 4 }) + (if (has(Care.Heart, Care.Asthma)) 3 else 0) + if (told.time == 0) 2 else 0)
+    val warm = min(10, (when { age >= 65 -> 8; age >= 55 -> 7; age >= 45 -> 5; else -> 4 }) + (if (has(Care.Heart, Care.Asthma)) 3 else 0) + (if (tender) 2 else 0) + if (told.time == 0) 2 else 0)
     /** Medium weights and at least ten reps instead of few heavy ones. */
-    val light = age < 18 || age >= 65 && level < 3 || has(Care.Pressure, Care.Heart, Care.Back, Care.Surgery)
+    val light = tender || age < 18 || age >= 65 && level < 3 || has(Care.Pressure, Care.Heart, Care.Back, Care.Surgery)
     /** Weights are lighter for everything a joint that hurts has a part in. */
     fun ease(e: Ex) = joints.minOfOrNull { (c, h) -> if (e.load(c) == 0) 1f else if (h == Hurt.Old) .8f else .65f } ?: 1f
     /** How fast Dance goes, in percent of the song's full speed. */
-    val tempo = ((listOf(84, 92, 100)[level - 1]) - (when { age >= 70 -> 16; age >= 60 -> 10; age >= 50 -> 5; else -> 0 }) - (if (heavy) 6 else 0) - (if (has(Care.Heart, Care.Pressure, Care.Asthma, Care.Dizzy, Care.Knee, Care.Hip, Care.Ankle, Care.Surgery)) 6 else 0) - (if (told.wind == 0) 6 else 0) + if (told.drive == 2) 4 else 0).coerceAtLeast(60)
+    val tempo = ((listOf(84, 92, 100)[level - 1]) - (when { age >= 70 -> 16; age >= 60 -> 10; age >= 50 -> 5; else -> 0 }) - (if (heavy) 6 else 0) - (if (has(Care.Heart, Care.Pressure, Care.Asthma, Care.Dizzy, Care.Knee, Care.Hip, Care.Ankle, Care.Surgery)) 6 else 0) - (if (told.wind == 0) 6 else 0) - (if (tender) 8 else 0) + if (told.drive == 2) 4 else 0).coerceAtLeast(60)
     /** How fast Yoga moves from pose to pose, in percent. */
-    val flow = ((listOf(82, 92, 100)[level - 1]) - (when { age >= 65 -> 14; age >= 50 -> 6; else -> 0 }) - (if (heavy) 6 else 0) - if (chair || has(Care.Dizzy, Care.Surgery)) 6 else 0).coerceAtLeast(60)
+    val flow = ((listOf(82, 92, 100)[level - 1]) - (when { age >= 65 -> 14; age >= 50 -> 6; else -> 0 }) - (if (heavy) 6 else 0) - if (chair || tender || has(Care.Dizzy, Care.Surgery)) 6 else 0).coerceAtLeast(60)
     /** How long a pose is held, in percent. */
-    val hold = (listOf(75, 100, 130)[level - 1] * (if (age >= 65) .8f else 1f) * if (has(Care.Pressure, Care.Heart, Care.Surgery)) .75f else 1f).roundToInt()
+    val hold = (listOf(75, 100, 130)[level - 1] * (if (age >= 65) .8f else 1f) * if (tender || has(Care.Pressure, Care.Heart, Care.Surgery)) .75f else 1f).roundToInt()
     /** Seconds to breathe in and out. Longer out than in is what calms. */
     val breath: Pair<Int, Int> = when { age >= 70 || has(Care.Asthma) -> 3 to 5; level == 1 -> 3 to 4; level == 2 -> 4 to 6; else -> 5 to 7 }
 
-    /** Heartbeats a minute to aim for (208 less 0.7 for each year). Medicine for the heart or blood pressure makes the number wrong, so then there is none. */
-    val beats: IntRange? = if (has(Care.Heart, Care.Pressure, Care.Surgery)) null else (208 - .7f * age).let { m -> val (a, b) = listOf(.55f to .7f, .6f to .78f, .65f to .85f)[min(level, max(1, top)) - 1]; ((m * a / 5).roundToInt() * 5)..((m * b / 5).roundToInt() * 5) }
+    /** Heartbeats a minute to aim for (208 less 0.7 for each year). Medicine for the heart or blood pressure and a pregnancy make the number wrong, so then there is none. */
+    val beats: IntRange? = if (tender || has(Care.Heart, Care.Pressure, Care.Surgery)) null else (208 - .7f * age).let { m -> val (a, b) = listOf(.55f to .7f, .6f to .78f, .65f to .85f)[min(level, max(1, top)) - 1]; ((m * a / 5).roundToInt() * 5)..((m * b / 5).roundToInt() * 5) }
     val effort get() = beats?.let { "Aim for ${it.first} to ${it.last} heartbeats a minute: you can talk, but not sing." } ?: "Go by feel: you should always be able to talk."
 
     // ── what to begin with ──
     val aims: Map<Mode, Aim> get() = mapOf(
-        Mode.Gym to when { bmi < 18.5f || goal == Goal.Gain -> Aim.Muscle; goal == Goal.Lose || bmi >= 27.5f -> Aim.Lean; else -> Aim.Fit },
-        Mode.Yoga to when { Focus.Calm in focus || told.sleep == 0 -> Aim.Calm; Focus.Flex in focus -> Aim.Bend; Focus.Belly in focus || Focus.Balance in focus -> Aim.Power; else -> Aim.Whole },
+        Mode.Gym to when { tender -> Aim.Fit; bmi < 18.5f || goal == Goal.Gain -> Aim.Muscle; goal == Goal.Lose || bmi >= 27.5f -> Aim.Lean; else -> Aim.Fit },
+        Mode.Yoga to when { Focus.Calm in focus || told.sleep == 0 -> Aim.Calm; tender -> Aim.Whole; Focus.Flex in focus -> Aim.Bend; Focus.Belly in focus || Focus.Balance in focus -> Aim.Power; else -> Aim.Whole },
         Mode.Dance to when { gentle || age >= 60 -> Aim.Easy; goal == Goal.Lose || bmi >= 25f -> Aim.Burn; else -> Aim.Joy })
+    /** Whether a goal suits this body now. */
+    fun suits(a: Aim) = !tender || Gentle.aim(a) == a
     /** Days and minutes to suggest: small when the days are spent sitting, because the plan that gets done is the one that works. */
     fun start(m: Mode): Pair<Int, Int> { val few = active == Active.Low || gentle; return when (m) { Mode.Gym -> 0b0010101 to if (few) 30 else 45; Mode.Yoga -> (if (few) 0b0010101 else 0b0011111) to if (few) 20 else 30; Mode.Dance -> (if (few) 0b0010010 else 0b0101010) to if (few) 20 else 30 } }
 
     /** What was done with all of it, in words: an icon and a sentence each. What hurts comes first. */
-    fun why(m: Mode): List<Pair<String, String>> { val l = ArrayList<Pair<String, String>>(); val b = "%.1f".format(java.util.Locale.ENGLISH, bmi); val who = if (male) "man" else "woman"
+    fun why(m: Mode): List<Pair<String, String>> { val l = ArrayList<Pair<String, String>>(); val b = "%.1f".format(java.util.Locale.ENGLISH, bmi); val who = if (male) "man" else "woman"; if (carry != null && tender) l += Gentle.why(carry)
         cares.entries.sortedBy { it.key.ordinal }.forEach { (c, h) -> l += "warn" to "${c.say(h)}: " + if (m == Mode.Dance && c in UPPER) "no reaching up. Let that arm rest on your hip whenever you like." else c.note(h) }
         when { age < 18 -> l += "user" to "You are $age and still growing: light to medium weights, ten reps or more, and nothing to the limit."
             age >= 65 -> l += "user" to "At $age: balance in every session, ${if (m == Mode.Gym) "$warm minutes to warm up, longer rests" else "a longer, slower start"}, and nothing with a high risk of a fall."
             age >= 45 -> l += "user" to "At $age joints like a longer start${if (m == Mode.Gym) ": $warm minutes to warm up" + (if (rest > 100) ", and rests ${rest - 100}% longer" else "") else ", so more of the time goes into warming up"}."
-            cares.isEmpty() -> l += "user" to "At $age there is nothing to hold back for: the pace follows your experience." }
-        when { heavy -> l += "scale" to "BMI $b: no jumping, and nothing where your arms or one knee carry all of you. It opens up as the number comes down."
+            cares.isEmpty() && !tender -> l += "user" to "At $age there is nothing to hold back for: the pace follows your experience." }
+        when { tender -> {}; heavy -> l += "scale" to "BMI $b: no jumping, and nothing where your arms or one knee carry all of you. It opens up as the number comes down."
             !lands && bmi >= 27.5f && level == 1 -> l += "scale" to "BMI $b: no jumps for the first months, to give knees and ankles time."
             bmi < 18.5f -> l += "scale" to "BMI $b is underweight: building strength comes before burning calories. Eat enough around it."
             bmi >= 23f -> l += "scale" to "BMI $b: the parts that keep the heart working are a little longer." }
@@ -200,7 +207,7 @@ class Fit(val age: Int, val male: Boolean, val cm: Float, val kg: Float, val act
     // ── has the person changed since the plan was made? ──
     private val ageBand get() = listOf(16, 18, 45, 50, 55, 60, 65, 70, 75, 80).count { age >= it }
     private val bmiBand get() = listOf(18.5f, 27.5f, 30f, 34f, 40f).count { bmi >= it }
-    /** The parts of a person a plan of [m] depends on. A few kilos up or down change nothing until they cross a line. */
+    /** The parts of a person a plan of [m] depends on. A few kilos up or down change nothing until they cross a line. A pregnancy is not among them: plans are synced, and that is hers alone (see Train.suit). */
     fun sign(m: Mode) = listOf("$ageBand", if (male) "m" else "f", "$bmiBand", "${active.ordinal}", "-" + Care.write(cares), "-" + Focus.write(focus), "-" + told.sign(m)).joinToString(" ")
     /** What is different from the person a plan of [m] with [old] on it was made for, or null. */
     fun changed(old: String, m: Mode): String? { val now = sign(m); if (old == now) return null; val o = old.split(' '); val n = now.split(' ')
@@ -213,7 +220,7 @@ class Fit(val age: Int, val male: Boolean, val cm: Float, val kg: Float, val act
         /** Too much for somebody who cannot do a push-up yet, or ten squats. */
         private val NOT_YET = setOf("kneepush", "slowpush", "planktap", "pike", "chairdip"); private val NO_SQUAT = setOf("squat", "splitsquat", "revlunge")
         private val LOWER = setOf(Care.Knee, Care.Hip, Care.Ankle); private val UPPER = setOf(Care.Shoulder, Care.Elbow, Care.Wrist)
-        fun of(p: Profile, kg: Float?, level: Int, year: Int) = Fit((year - p.born).coerceIn(8, 100), p.male, p.cm, kg ?: (22f * (p.cm / 100) * (p.cm / 100)), p.active, p.goal, p.cares, p.focus, level, p.told)
+        fun of(p: Profile, kg: Float?, level: Int, year: Int, carry: Carry? = null) = Fit((year - p.born).coerceIn(8, 100), p.male, p.cm, kg ?: (22f * (p.cm / 100) * (p.cm / 100)), p.active, p.goal, p.cares, p.focus, level, p.told, carry)
     }
 }
 

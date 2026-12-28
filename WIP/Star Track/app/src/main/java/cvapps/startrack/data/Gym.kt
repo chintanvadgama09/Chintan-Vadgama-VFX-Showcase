@@ -397,7 +397,7 @@ object Maker {
     /** What this body can train with [gear] at all. */
     private fun can(gear: Set<Gear>, fit: Fit) = Moves.gym.filter { it.fits(gear) && fit.ok(it) && it.level <= fit.cap(it) }.map { it.part }.toSet()
     /** The parts a day is named after have to be possible. One whose first four mostly are not goes to something this body can do, so "Legs" is never a day of leftovers. */
-    private fun kinds(l: List<String>, gear: Set<Gear>, fit: Fit?): List<String> { if (fit == null || fit.cares.none { it.key.joint >= 0 }) return l; val can = can(gear, fit)
+    private fun kinds(l: List<String>, gear: Set<Gear>, fit: Fit?): List<String> { if (fit == null || !fit.tender && fit.cares.none { it.key.joint >= 0 }) return l; val can = can(gear, fit)
         fun full(k: String): Boolean { val p = KINDS[k] ?: return false; return if (k == "Mobility") Moves.gym.count { it.part == Part.Stretch && fit.ok(it) } >= 4 else if (k.startsWith("Full")) p.any { it.lower && it in can } && p.any { it.group in UPPER && it in can } && p.take(4).count { it in can } >= 2 else p.take(4).count { it in can } >= 3 }
         val main = listOf("Legs and core", "Hips and core", "Core and calves", "Upper body").firstOrNull(::full); val move = listOf("Cardio and core", "Mobility").filter(::full); val turns = (if (l.size < 5) listOfNotNull(main, move.firstOrNull(), main) + move.drop(1) else listOfNotNull(main) + move); var i = 0
         return if (turns.isEmpty()) l else l.map { if (full(it)) it else turns[i++ % turns.size] } }
@@ -504,7 +504,9 @@ object Maker {
         for (s in p.sessions) { val n = s.items.count(bad); if (n == 0) continue
             now = now.with(if (n * 2 > s.items.size || p.mode == Mode.Dance) again(now, s, r.nextLong(), fit) else { val l = s.items.toMutableList(); for (k in l.indices.reversed()) { val i = l[k]; if (!bad(i)) continue; val have = l.map { it.ex }.toSet()
                 val e = if (p.mode == Mode.Yoga) Yoga.instead(i.e, have, fit, used, r) else (listOf(i.e.part) + SPARE).firstNotNullOfOrNull { pick(it, have, p.aim, p.level, p.gear, used, r, fit) }
-                if (e == null) { if (l.size > 1) l.removeAt(k) } else { used.merge(e.id, 1, Int::plus); l[k] = item(e, p, fit).let { if (p.mode == Mode.Gym) it.copy(sets = i.sets.coerceAtMost(5)) else it } } }; s.copy(items = if (p.mode == Mode.Yoga) Yoga.order(l) else l) }) }
+                if (e == null) { if (l.size > 1) l.removeAt(k) } else { used.merge(e.id, 1, Int::plus); l[k] = item(e, p, fit).let { if (p.mode == Mode.Gym) it.copy(sets = i.sets.coerceAtMost(5)) else it } } }; val x = s.copy(items = if (p.mode == Mode.Yoga) Yoga.order(l) else l)
+                // In a pregnancy so many poses go that a class could end up half as long. Then it is made again in full.
+                if (fit.tender && p.mode == Mode.Yoga && x.mins(p.aim) < s.mins(p.aim) * .85f) again(now, s, r.nextLong(), fit) else x }) }
         return now.copy(fit = fit.sign(p.mode)) }
 
     /** The same session made easy, for a tired day or a period day: about two thirds of it, nothing hard, and the plan moves on as if it were whole. */
@@ -552,11 +554,12 @@ object Coach {
     fun step(e: Ex, kg: Float): Float { val hand = e.needs.any { 'D' in it || 'K' in it }; return if (hand) (if (kg < 10) 1f else 2f) else if (e.part.lower && kg >= 40) 5f else 2.5f }
     fun kg(x: Float) = if (x == x.toInt().toFloat()) "${x.toInt()}" else "%.2f".format(java.util.Locale.ENGLISH, x).trimEnd('0').trimEnd('.')
 
-    /** [first] is the weight to begin with when there is no last time. */
-    fun next(i: Item, last: List<SetDone>?, first: Float = 0f): Try { val e = i.e
+    /** [first] is the weight to begin with when there is no last time. [hold]: nothing goes up for now. */
+    fun next(i: Item, last: List<SetDone>?, first: Float = 0f, hold: Boolean = false): Try { val e = i.e
         if (last.isNullOrEmpty()) return Try(first, i.reps, if (e.loaded && first > 0) "First time: start with about ${kg(first)} kg. You should have two more reps left in you." else if (e.loaded) "First time: pick a weight you could lift ${i.reps + 2} times." else if (e.timed || e.minutes) "First time: stop while it still looks tidy." else "First time: stop with two reps left in you.")
         val top = last.maxOf { it.kg }; val at = last.filter { it.kg >= top - .01f }; val low = at.minOf { it.reps }; val full = last.size >= i.sets && low >= i.reps
         val was = "Last time ${short(e, last)}."
+        if (hold) return Try(if (first > 0 && top > 0) min(top, first) else top, min(low, i.reps).coerceAtLeast(1), "$was No more than that for now, and less on a tired day.")
         if (e.loaded && top > 0) return if (full && at.size >= min(i.sets, last.size)) Try(top + step(e, top), i.reps, "$was All of it done, so try ${kg(top + step(e, top))} kg.") else Try(top, i.reps, "$was Same weight, aim for ${i.reps} each.")
         if (!full) return Try(top, i.reps, "$was Aim for ${i.reps} ${e.word}.")
         val cap = when { e.minutes -> i.reps * 2; e.timed -> 120; else -> 30 }; val more = min(low + when { e.minutes -> 1; e.timed -> 5; else -> 1 }, max(cap, low))

@@ -78,5 +78,7 @@ fun BodySheet() { val p = pal; val ctx = LocalContext.current; val buzz = rememb
 /** Hours of sleep that are recommended at this age. */
 private fun need(): Pair<Float, Float> = (LocalDate.now().year - Hub.profile.born).let { if (it < 14) 9f to 11f else if (it < 18) 8f to 10f else if (it < 65) 7f to 9f else 7f to 8f }
 
+/** What the softer session of today is called. Who uses the section Cycle has a word of its own for period days there, see [cvapps.startrack.cycle.softToday]. */
+internal fun softWord() = if (Hub.profile.periodDays && !cvapps.startrack.cycle.Her.used) "Period-friendly" else "Lighter today"
 /** Said above today's workout after a short night. */
-fun shortNight(): String? = Hub.goals[Hub.now]?.get(Health.SLEEP)?.takeIf { it in 30f..330f }?.let { "You slept only ${Fast.say((it.roundToInt()) / 60f)}. \u201c${if (Hub.profile.periodDays) "Period-friendly" else "Lighter today"}\u201d below is a good choice." }
+fun shortNight(): String? = Hub.goals[Hub.now]?.get(Health.SLEEP)?.takeIf { it in 30f..330f }?.let { "You slept only ${Fast.say((it.roundToInt()) / 60f)}. \u201c${softWord()}\u201d below is a good choice." }

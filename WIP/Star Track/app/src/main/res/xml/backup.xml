@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only Star Track's own data. The sign-in keys Google keeps next to it must not travel to another phone. -->
+<!-- Only Star Track's own data. The sign-in keys Google keeps next to it must not travel to another phone. The Cycle section goes along when the
+     data is moved from one phone to the next, but never into the daily copy at Google: for that it has its own, locked with her password. -->
 <data-extraction-rules>
     <cloud-backup><include domain="database" path="startrack.db" /><include domain="database" path="startrack.db-wal" /><include domain="sharedpref" path="startrack.xml" /></cloud-backup>
-    <device-transfer><include domain="database" path="startrack.db" /><include domain="database" path="startrack.db-wal" /><include domain="sharedpref" path="startrack.xml" /></device-transfer>
+    <device-transfer><include domain="database" path="startrack.db" /><include domain="database" path="startrack.db-wal" /><include domain="database" path="cycle.db" /><include domain="database" path="cycle.db-wal" /><include domain="sharedpref" path="startrack.xml" /></device-transfer>
 </data-extraction-rules>

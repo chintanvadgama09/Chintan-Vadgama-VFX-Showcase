@@ -1,6 +1,8 @@
 package cvapps.startrack.data
 
 import androidx.compose.runtime.Immutable
+import cvapps.startrack.cycle.Carry
+import cvapps.startrack.cycle.Gentle
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -24,6 +26,12 @@ class Fast(val from: Long, val hours: Int) {
         /** The longest fast the app offers. For somebody still growing, or who weighs too little already, it is no longer than a night without food. */
         fun most(age: Int, bmi: Float?) = if (age < 18 || bmi != null && bmi < 18.5f) 12 else HOURS.last()
         fun why(age: Int, bmi: Float?): String? = if (age < 18) "You are still growing, so this stops at 12 hours: a normal night without food." else if (bmi != null && bmi < 18.5f) "You weigh little for your height, so this stops at 12 hours: a normal night without food." else null
+
+        /** Why there is no fasting at all for now, or null. */
+        fun off(c: Carry?): String? = when { c == null || !c.gentle -> null; c.hush -> "Your body needs food at regular times right now, so the timer waits. It comes back by itself."
+            c.pregnant -> "Not in a pregnancy. The baby needs food at regular times, and long gaps make sickness and dizziness worse. The timer comes back by itself."
+            c.feeds -> "Not while you breastfeed. Milk takes a lot of food and water, and long gaps leave you drained. The timer comes back by itself."
+            else -> "Not in the first weeks after a birth. Healing takes food at regular times. The timer comes back by itself." }
 
         /** What goes on in the body, without promising anything. */
         fun stage(h: Float) = when { h < 4 -> "Your body is still busy with the last meal"; h < 12 -> "Your body lives off the sugar it stored"; else -> "The stored sugar runs low, and your body turns more to fat" }

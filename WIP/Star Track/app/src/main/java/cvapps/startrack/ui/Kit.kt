@@ -92,7 +92,7 @@ fun Card(m: Modifier = Modifier, pad: PaddingValues = PaddingValues(18.dp), fill
 @Composable
 fun Btn(label: String, m: Modifier = Modifier, icon: String? = null, fill: Color = pal.accent, ink: Color = pal.accentInk, enabled: Boolean = true, tall: Boolean = true, onClick: () -> Unit) =
     Row(m.tap(label, enabled = enabled, onClick = onClick).graphicsLayer { alpha = if (enabled) 1f else .4f }.clip(CircleShape).background(fill).defaultMinSize(minHeight = if (tall) 54.dp else 42.dp).padding(horizontal = if (tall) 22.dp else 16.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-        if (icon != null) Ico(icon, 20.dp, ink, w = 2.2f); T(label, if (tall) 16 else 14, 600, ink, lines = 1) }
+        if (icon != null) Ico(icon, 20.dp, ink, w = 2.2f); Fit(label, if (tall) 16 else 14, 600, ink) }
 @Composable fun SoftBtn(label: String, m: Modifier = Modifier, icon: String? = null, tall: Boolean = false, onClick: () -> Unit) = Btn(label, m, icon, pal.sunk, pal.ink, tall = tall, onClick = onClick)
 
 @Composable
@@ -112,7 +112,7 @@ fun Seg(options: List<String>, at: Int, m: Modifier = Modifier, fill: Color = pa
     val p = pal; val x by animateFloatAsState(at.toFloat(), snappy(), label = "seg"); val buzz = rememberBuzz()
     Row(m.clip(CircleShape).background(fill).height(46.dp).padding(4.dp).drawBehind { val w = size.width / options.size; drawRoundRect(p.ink, Offset(w * x, 0f), Size(w, size.height), CornerRadius(size.height / 2)) }) {
         options.forEachIndexed { i, o -> val c by animateColorAsState(if (i == at) p.bg else p.ink2, tween(160), label = "segInk")
-            Box(Modifier.weight(1f).fillMaxHeight().tap(o) { if (i != at) { buzz.tick(); onPick(i) } }, Alignment.Center) { T(o, 14, 600, c, lines = 1) } } }
+            Box(Modifier.weight(1f).fillMaxHeight().tap(o) { if (i != at) { buzz.tick(); onPick(i) } }, Alignment.Center) { Fit(o, 14, 600, c, Modifier.padding(horizontal = 3.dp)) } } }
 }
 
 @Composable

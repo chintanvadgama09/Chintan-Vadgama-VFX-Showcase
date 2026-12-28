@@ -9,6 +9,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import cvapps.startrack.cycle.Her
+import cvapps.startrack.cycle.HerSync
 import cvapps.startrack.Remind
 import cvapps.startrack.Widget
 import org.json.JSONArray
@@ -96,7 +98,7 @@ object Hub {
     /** The day every screen is showing. */
     var day by mutableIntStateOf(today())
     /** Call when the app comes to the front and at midnight. "Today" moves on with the clock; a past day you were looking at stays. */
-    fun tick() { val t = today(); if (t != now) { if (day == now) day = t; now = t; if (::app.isInitialized) Friends.poke() }; if (::app.isInitialized && accent == Tint.WALL) readWall() }
+    fun tick() { val t = today(); if (t != now) { if (day == now) day = t; now = t; if (::app.isInitialized) { Friends.poke(); if (Her.carry != null) again() } }; if (::app.isInitialized && accent == Tint.WALL) readWall() }
 
     /** 0 follow the phone, 1 light, 2 dark */
     var theme by mutableIntStateOf(0); private set
@@ -130,8 +132,10 @@ object Hub {
         app = ctx.applicationContext; db = Db.open(app); java.util.Locale.setDefault(java.util.Locale.ENGLISH) // numbers would otherwise come out in Devanagari digits on phones set to Marathi or Nepali
         sp = app.getSharedPreferences("startrack", Context.MODE_PRIVATE)
         readPrefs(); readWall()
+        // What the pages read has to be there before the first of them is drawn. If the thread below made one of these in that very moment, the drawing would not know it yet, and reading it would end the app.
+        listOf(Sync, Friends, Comps, Her, HerSync)
         io.execute {
-            val a = readAll(); ui.post { show(a); ready = true; later.forEach { it() }; later.clear() }
+            val a = readAll(); val her = runCatching { Her.read() }.getOrNull(); ui.post { her?.let { runCatching { Her.show(it) } }; show(a); runCatching { Train.suit() }; ready = true; later.forEach { it() }; later.clear() }
             Catalog.load(app); ui.post { catalog = Catalog.foods.size }
             runCatching { Sync.start() }
         }
@@ -176,15 +180,20 @@ object Hub {
 
     // ── profile and plan ──
     fun save(p: Profile) { keep(p); touchMe() }
-    private fun keep(p: Profile) { profile = p; replan(); sp.edit().putInt("diet", p.diet.ordinal).putString("name", p.name).putBoolean("male", p.male).putInt("born", p.born).putFloat("cm", p.cm).putInt("goal", p.goal.ordinal).putInt("active", p.active.ordinal).putFloat("target", p.target).putInt("kcal", p.kcal).putStringSet("avoid", p.avoid).putBoolean("setup", p.setUp).putBoolean("eatburned", p.eatBurned).putString("cares", Care.write(p.cares)).putString("focus", Focus.write(p.focus)).putBoolean("perioddays", p.periodDays).putString("told", p.told.write()).putString("vrats", Vrat.write(p.vrats)).apply() }
+    private fun keep(p: Profile) { profile = p; replan(); sp.edit().putInt("diet", p.diet.ordinal).putString("name", p.name).putBoolean("male", p.male).putInt("born", p.born).putFloat("cm", p.cm).putInt("goal", p.goal.ordinal).putInt("active", p.active.ordinal).putFloat("target", p.target).putInt("kcal", p.kcal).putStringSet("avoid", p.avoid).putBoolean("setup", p.setUp).putBoolean("eatburned", p.eatBurned).putString("cares", Care.write(p.cares)).putString("focus", Focus.write(p.focus)).putBoolean("perioddays", p.periodDays).putString("told", p.told.write()).putString("vrats", Vrat.write(p.vrats)).apply(); if (!p.male && ready) Her.wake() }
     fun kg(on: Int = Int.MAX_VALUE): Float? = weights.lastOrNull { it.first <= on }?.second ?: weights.firstOrNull()?.second
-    fun planFor(p: Profile, kg: Float): Plan {
+    fun planFor(p: Profile, now: Float): Plan {
+        val kg = if (!p.male && Her.carry?.pregnant == true) Her.before() ?: now else now // a pregnancy is counted from the weight before it
         val age = (LocalDate.now().year - p.born).coerceIn(14, 100); val bmr = 10 * kg + 6.25f * p.cm - 5 * age + if (p.male) 5 else -161
-        val tdee = bmr * p.active.k; val auto = max(if (p.male) 1500f else 1200f, tdee + when (p.goal) { Goal.Lose -> -500f; Goal.Keep -> 0f; Goal.Gain -> 280f })
-        val k = if (p.kcal > 0) p.kcal.toFloat() else (auto / 10).roundToInt() * 10f
-        val ideal = min(kg, 24.9f * (p.cm / 100) * (p.cm / 100)); val pro = (ideal * (if (p.goal == Goal.Keep) 1f else 1.4f)).roundToInt().toFloat(); val fat = (k * .27f / 9).roundToInt().toFloat()
+        // In a pregnancy and while breastfeeding nothing is taken off, and what the baby needs comes on top. A number typed in counts only if it is enough for that.
+        val her = if (p.male) null else Her.carry; val goal = if (her?.gentle == true && p.goal == Goal.Lose) Goal.Keep else p.goal
+        val tdee = bmr * p.active.k; val auto = max(if (p.male) 1500f else 1200f, tdee + when (goal) { Goal.Lose -> -500f; Goal.Keep -> 0f; Goal.Gain -> 280f }) + (her?.kcal ?: 0); val sum = (auto / 10).roundToInt() * 10f
+        val k = if (p.kcal > 0) (if (her?.gentle == true) max(p.kcal.toFloat(), sum) else p.kcal.toFloat()) else sum
+        val ideal = min(kg, 24.9f * (p.cm / 100) * (p.cm / 100)); val pro = (ideal * (if (goal == Goal.Keep) 1f else 1.4f)).roundToInt().toFloat() + (her?.protein ?: 0); val fat = (k * .27f / 9).roundToInt().toFloat()
         return Plan(k, pro, max(0f, ((k - pro * 4 - fat * 9) / 4).roundToInt().toFloat()), fat, ((kg * 35 / 250).roundToInt() * 250).coerceIn(1500, 4000), bmr, tdee)
     }
+    /** Something the goals depend on changed outside of the profile: a pregnancy, or the weeks of one. */
+    internal fun again() { replan(); if (::app.isInitialized) { Train.suit(); Widget.refresh(app) } }
     private fun replan() { plan = planFor(profile, kg() ?: (22f * (profile.cm / 100) * (profile.cm / 100))); sp.edit().putFloat("w.kcal", plan.kcal).putInt("w.water", plan.water).putFloat("w.protein", plan.protein).putBoolean("w.counted", !addsBurned).apply() }
 
     // ── food log ──
@@ -207,7 +216,7 @@ object Hub {
     /** Everything the ideas for a meal are made from. */
     fun plate(d: Int = day): Plate { val often = HashMap<String, Int>(); for (x in d - 60 until d) entries(x).forEach { often.merge(it.food, 1, Int::plus) }
         val own = combos.map { "One of your saved meals" to it.items } + (d - 2 downTo d - 45).flatMap { x -> entries(x).groupBy { it.meal }.values.filter { it.size > 1 }.map { "You had this on ${x.date().format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMM", java.util.Locale.ENGLISH))}" to it } }
-        return Plate(d, goal(d), plan, entries(d), profile.diet, profile.warnAbout, often, (entries(d) + entries(d - 1)).map { it.food }.toSet(), own, vrat(d) != null) }
+        return Plate(d, goal(d), plan, entries(d), profile.diet, if (!profile.male && Her.carry?.pregnant == true) profile.warnAbout + "bump" else profile.warnAbout, often, (entries(d) + entries(d - 1)).map { it.food }.toSet(), own, vrat(d) != null) }
     /** What you meant the last time you corrected a name, so that it is right the next time. */
     fun meant(): Map<String, String> = runCatching { JSONObject(note("said") ?: "{}").let { o -> o.keys().asSequence().associateWith { o.getString(it) } } }.getOrDefault(emptyMap())
     fun meant(name: String, id: String) { val l = (meant() - name).entries.toList().takeLast(299); note("said", JSONObject().also { o -> l.forEach { o.put(it.key, it.value) }; o.put(name, id) }.toString()) }
@@ -316,7 +325,7 @@ object Hub {
     fun saved(t: Long) { saved = t; sp.edit().putLong("saved", t).apply() }
 
     // ── moving data in and out ──
-    fun export(onlyFoods: Boolean): String = Port.write(onlyFoods, mine, log, weights, water, moves, profile, combos, stars, habits, goals, Train.plan, Train.kept.values)
+    fun export(onlyFoods: Boolean): String = Port.write(onlyFoods, mine, log, weights, water, moves, profile, combos, stars, habits, goals, Train.plan, Train.kept.values, if (onlyFoods) null else runCatching { Her.file() }.getOrNull())
     /** Adds what is in [text] to what is here. Nothing already logged is lost. Returns a sentence saying what came in. */
     fun import(text: String, done: (String) -> Unit) { val p = try { Port.read(text) } catch (e: Exception) { done("That file is not a Star Track backup, a food list or a CSV."); return }
         io.execute {
@@ -326,9 +335,10 @@ object Hub {
                     p.log.forEach { if ("${it.day}|${it.at}|${it.name}|${it.amount}" !in have && (it.gid.isEmpty() || it.gid !in gids)) { db.put(ids[it.food]?.let { f -> Entry(0, it.day, it.meal, f, it.name, it.amount, it.ml, it.n, it.at, it.score, it.gid) } ?: it.with(id = 0)); logs++ } }
                     p.weights.forEach { db.weight(it.first, it.second) }; p.water.forEach { db.water(it.first, it.second) }; p.moves.forEach { if ("${it.day}|${it.name}|${it.mins}" !in hadMoves) db.put(Move(0, it.day, it.name, it.mins, it.kcal, x = it.x)) }
                     p.goals.forEach { (d, h, v) -> if ((db.goalOn(d, h) ?: 0f) < v) db.goal(d, h, v) } }
+                val hers = p.her?.let { runCatching { Her.take(it) }.getOrNull() } ?: 0
                 reload(true); Sync.poke()
                 ui.post { if (p.profile != null && !profile.setUp) save(p.profile.copy(setUp = true)); p.combos.filter { c -> combos.none { it.id == c.id } }.forEach { keep(it) }; p.stars.filter { it !in stars }.forEach { star(it) }; p.habits.filter { h -> habits.none { it.id == h.id } }.forEach { put(it) }; if (Train.plan == null && p.routine != null) Train.restore(p.routine, p.waiting.associateBy { it.mode }) }
-                listOfNotNull(if (foods > 0) "$foods foods" else null, if (logs > 0) "$logs log entries" else null, if (p.weights.isNotEmpty()) "${p.weights.size} weights" else null).joinToString(", ").ifEmpty { "nothing new" }.let { "Imported $it." }
+                listOfNotNull(if (foods > 0) "$foods foods" else null, if (logs > 0) "$logs log entries" else null, if (p.weights.isNotEmpty()) "${p.weights.size} weights" else null, if (hers > 0) "$hers days of your cycle" else null).joinToString(", ").ifEmpty { "nothing new" }.let { "Imported $it." }
             }.getOrElse { "Import failed. Nothing was changed." }
             ui.post { done(r) }
         }

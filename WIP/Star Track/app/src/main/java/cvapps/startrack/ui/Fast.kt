@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import cvapps.startrack.cycle.noFast
 import cvapps.startrack.data.Bmi
 import cvapps.startrack.data.Care
 import cvapps.startrack.data.Fast
@@ -81,9 +82,11 @@ fun FastPage(vrat: Boolean) {
 
 /** The clock itself: how long it has been, and how long it still is. */
 @Composable
-private fun TimerCard(m: Modifier) { val p = pal; val buzz = rememberBuzz(); val now = rememberClock(); val f = Hub.fast; val most = Fast.most(age(), bmi()); var hours by remember { mutableIntStateOf((f?.hours ?: Hub.fastHours).coerceAtMost(most)) }; var shift by remember { mutableStateOf(false) }
+private fun TimerCard(m: Modifier) { val p = pal; val buzz = rememberBuzz(); val now = rememberClock(); val f = Hub.fast; val most = Fast.most(age(), bmi()); val off = noFast(); var hours by remember { mutableIntStateOf((f?.hours ?: Hub.fastHours).coerceAtMost(most)) }; var shift by remember { mutableStateOf(false) }
     val t = maxOf(now, f?.from ?: 0); val h = f?.gone(t) ?: 0f; val over = f != null && h >= f.hours; val lost = h >= 30f; val ate = if (f == null) null else Fast.broke(f, recent())
+    if (off != null && f == null) { Card(m) { Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { Box(Modifier.size(46.dp).background(p.sunk, CircleShape), Alignment.Center) { Ico("moon", 22.dp, p.ink2) }; Column(Modifier.weight(1f)) { T("No fasting for now", 20, 700); T(off, 14, 400, p.ink2, Modifier.padding(top = 2.dp)) } } }; return }
     Card(m.animateContentSize(snappy())) {
+        if (off != null) Row(Modifier.fillMaxWidth().padding(bottom = 14.dp).clip(R16).background(p.warn.copy(alpha = .14f)).padding(14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Ico("warn", 20.dp, p.warnText, w = 2.1f); T(off, 14, 500, m = Modifier.weight(1f)) }
         Box(Modifier.fillMaxWidth(), Alignment.Center) { Orbit(if (f == null) 0f else (h / f.hours).coerceAtMost(1f), Modifier.size(232.dp)) { Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (f == null) { T("$hours h", 44, 750, lh = 1.1f, lines = 1); T("${24 - hours} hours to eat in", 13, 500, p.ink2) }
             else { T("%d:%02d".format((h * 60).toInt() / 60, (h * 60).toInt() % 60), 46, 750, lh = 1.1f, lines = 1); T(if (over) "goal reached" else "of ${f.hours} hours", 13, 550, if (over) p.goodText else p.ink2) } } } }
@@ -134,6 +137,7 @@ private fun vratItems(l: androidx.compose.foundation.lazy.LazyListScope) = with(
             Line(Modifier.padding(top = 12.dp, bottom = 10.dp)); val notify = rememberNotify()
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T("Tell me the evening before", 15, 600); T(if (Hub.vratUp.on) "At ${clock(Hub.vratUp.at)}" else "Off", 13, 400, p.ink2) }; Switch(Hub.vratUp.on) { on -> if (on) notify { Hub.alarm("vrat", Hub.Alarm(true, Hub.vratUp.at)) } else Hub.alarm("vrat", Hub.Alarm(false, Hub.vratUp.at)) } } } }
     item("note") { val p = pal; Column(Modifier.padding(horizontal = 22.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) { if (Care.Diabetes in Hub.profile.cares) T("You marked diabetes. Talk to your doctor before you keep a vrat, and do not go long without eating.", 13, 600, p.warnText)
+        if (noFast() != null) T("Going without food is not for you right now. Keep the day with prayers, and eat vrat food at regular times: fruit, milk, curd, nuts, sabudana, and enough water. Ask your doctor first.", 13, 600, p.warnText)
         T("Worked out from the sun and the moon over central India, the way families keep it (smarta). Your own calendar, or a Vaishnava one, can differ by a day.", 13, 400, p.ink2) } }
 }
 @Composable private fun SoftFill(label: String, m: Modifier, f: () -> Unit) = Btn(label, m, fill = pal.card, ink = pal.ink, tall = false, onClick = f)
@@ -145,7 +149,7 @@ fun fastOnHome(d: Int): Boolean = Hub.vrat(d) != null || d == Hub.now && (Hub.fa
 /** The vrat of tomorrow, from the late afternoon on, while the shops are open. Once before Navratri is enough. */
 private fun eve() = if (java.time.LocalTime.now().hour < 17) null else Hub.vrat(Hub.now + 1)?.takeIf { !(it.kind == Vrat.Navratri && Hub.vrat(Hub.now)?.kind == Vrat.Navratri) }
 /** In the evening, for people who use the timer these days: dinner is logged, so the next fast can begin. */
-private fun evening(): Boolean = java.time.LocalTime.now().hour >= 19 && (Hub.now - 3..Hub.now).any { (Hub.goals[it]?.get(Fast.DONE) ?: 0f) > 0f } && Hub.entries(Hub.now).any { it.meal == Meal.Dinner }
+private fun evening(): Boolean = java.time.LocalTime.now().hour >= 19 && noFast() == null && (Hub.now - 3..Hub.now).any { (Hub.goals[it]?.get(Fast.DONE) ?: 0f) > 0f } && Hub.entries(Hub.now).any { it.meal == Meal.Dinner }
 
 /** The fast going on and the vrat of the day, each on one line. */
 @Composable
@@ -169,6 +173,6 @@ fun FastCard(d: Int, m: Modifier) { val p = pal; val buzz = rememberBuzz(); val 
 @Composable
 fun FastRow() { val p = pal; val f = Hub.fast; val now = Hub.now; val mine = Hub.profile.vrats
     val next by androidx.compose.runtime.produceState<cvapps.startrack.data.Holy?>(null, mine, now) { value = withContext(Dispatchers.Default) { Vrats.next(now, mine, 1).firstOrNull() } }
-    val h = Hub.vrat(now); val line = if (f != null) "Fasting, ${Fast.say(f.gone(maxOf(rememberClock(20_000), f.from)))} of ${f.hours} h" else if (h != null) "Today: ${h.name}" else next?.takeIf { mine.isNotEmpty() }?.let { "Next: ${it.name}, ${if (it.day - now == 1) "tomorrow" else it.day.date().format(DM)}" } ?: "A timer, and the dates of Ekadashi, Navratri and more"
+    val h = Hub.vrat(now); val line = if (f != null) "Fasting, ${Fast.say(f.gone(maxOf(rememberClock(20_000), f.from)))} of ${f.hours} h" else if (h != null) "Today: ${h.name}" else next?.takeIf { mine.isNotEmpty() }?.let { "Next: ${it.name}, ${if (it.day - now == 1) "tomorrow" else it.day.date().format(DM)}" } ?: if (noFast() != null) "The dates of Ekadashi, Navratri and more" else "A timer, and the dates of Ekadashi, Navratri and more"
     Row(Modifier.fillMaxWidth().tap("Fasting and vrat") { Nav.open(Page.Fast(f == null && mine.isNotEmpty())) }.padding(vertical = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Box(Modifier.size(42.dp).background(p.sunk, CircleShape), Alignment.Center) { Ico("moon", 21.dp, p.ink2) }; Column(Modifier.weight(1f)) { T("Fasting and vrat", 16, 600, lines = 1); T(line, 13, 400, p.ink2, lines = 1) }; Ico("next", 16.dp, p.ink3) }
 }

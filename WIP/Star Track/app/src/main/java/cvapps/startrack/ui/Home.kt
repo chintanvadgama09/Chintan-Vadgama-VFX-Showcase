@@ -40,6 +40,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import cvapps.startrack.cycle.HomeLine
+import cvapps.startrack.cycle.onHome
+import cvapps.startrack.cycle.scaleLine
 import cvapps.startrack.data.Bmi
 import cvapps.startrack.data.Entry
 import cvapps.startrack.data.Hub
@@ -77,6 +80,7 @@ fun Home() {
         // Something over its limit is worth a word right away; good news can wait at the end.
         if (tip?.icon == "warn") item("warn") { TipCard(tip, pad.reveal("warn", 1)) }
         if (d == Hub.now && Weekly.ready(d)) item("report") { WeekCard(pad.reveal("report", 1)) }
+        if (d == Hub.now && onHome()) item("her") { HomeLine(pad.reveal("her", 1)) }
         if (fasting) item("fast") { FastCard(d, pad.reveal("fast", 1)) }
         if (d == Hub.now) item("gym") { GymCard(pad.reveal("gym", 1)) }
         item("meals") { MealsCard(pad.spot("meals").reveal("meals", 2)) }
@@ -140,7 +144,7 @@ private fun WeightCard(m: Modifier) {
     Card(m.anchor(a), PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 16.dp), onClick = { Nav.open(Page.Weigh, a.rect) }) { Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { Ico("scale", 18.dp, p.ink2, w = 2.1f); T("Weight", 15, 600) }
             if (now == null) T("Weigh in to see your BMI and where it is going", 13, 400, p.ink2, Modifier.padding(top = 4.dp))
-            else { val b = Bmi.of(now, Hub.profile.cm); Amount(f1(rolling(now)), "kg", 24, m = Modifier.padding(top = 4.dp)); T("BMI ${"%.1f".format(b)}, ${Bmi.word(b).lowercase()}" + if (w.size < 2) "" else " \u00b7 " + if (abs(diff) < .05f) "steady" else "${if (diff > 0) "+" else "\u2212"}${f1(abs(diff))} kg " + (w.last().first - past!!.first).let { if (it in 5..9) "this week" else if (it == 1) "in a day" else "in $it days" }, 13, 450, p.ink2, lines = 1) } }
+            else { val b = Bmi.of(now, Hub.profile.cm); Amount(f1(rolling(now)), "kg", 24, m = Modifier.padding(top = 4.dp)); val own = scaleLine(now); T((own ?: "BMI ${"%.1f".format(b)}, ${Bmi.word(b).lowercase()}") + if (w.size < 2 || own != null) "" else " \u00b7 " + if (abs(diff) < .05f) "steady" else "${if (diff > 0) "+" else "\u2212"}${f1(abs(diff))} kg " + (w.last().first - past!!.first).let { if (it in 5..9) "this week" else if (it == 1) "in a day" else "in $it days" }, 13, 450, p.ink2, lines = 1) } }
         if (w.size > 1) Box(Modifier.width(96.dp)) { WeightLine(w.takeLast(14), 0f, h = 44.dp, bare = true) } else Ico(if (now == null) "plus" else "next", 18.dp, p.ink3) } }
 }
 
