@@ -1,0 +1,17 @@
+The 3D bodies (app/src/main/assets/man.bin and woman.bin)
+
+They are made by tools/body.py from the base mesh, the default skeleton with its weights, and
+shape files ("targets") of MakeHuman:
+
+    https://github.com/makehumancommunity/makehuman
+
+The people of MakeHuman gave these files to everybody under CC0 1.0 Universal, the public domain
+dedication of Creative Commons:
+
+    https://creativecommons.org/publicdomain/zero/1.0/
+
+CC0 asks for nothing, not even for a credit. This note is here to say where the bodies come from,
+and to say thank you.
+
+What was changed: the proportions of one man and one woman, their hair, clothes and shoes, the areas
+of 24 muscles, fewer bones, and a smaller format. None of MakeHuman's program code is in the app.

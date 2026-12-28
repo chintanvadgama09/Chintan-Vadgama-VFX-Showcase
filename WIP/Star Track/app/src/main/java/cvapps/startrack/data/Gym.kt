@@ -410,7 +410,7 @@ object Maker {
         e.part.big -> when (aim) { Aim.Strong -> if (e.loaded) 150 else 90; Aim.Muscle -> 90; Aim.Lean -> 45; else -> 60 }
         else -> when (aim) { Aim.Strong -> 90; Aim.Lean -> 40; else -> 60 } }
     /** Seconds one set takes. */
-    fun work(e: Ex, reps: Int) = (when { e.minutes -> reps * 60f; e.timed -> reps.toFloat(); e.id == "surya" -> reps * 40f; else -> reps * 3.5f } * if (e.sides) 2 else 1).roundToInt()
+    fun work(e: Ex, reps: Int) = (when { e.minutes -> reps * 60f; e.timed -> reps.toFloat(); e.id == "surya" -> reps * 12 * Flow.MOVE; else -> reps * 3.5f } * if (e.sides) 2 else 1).roundToInt()
     fun secs(i: Item, aim: Aim, slow: Int = 100): Int { val e = i.e; return i.sets * (work(e, i.reps) + rest(e, aim) * slow / 100) + 30 }
 
     /** An exercise picked by hand, with sets and reps that suit the plan. */

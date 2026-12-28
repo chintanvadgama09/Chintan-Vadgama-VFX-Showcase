@@ -13,6 +13,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -38,6 +40,7 @@ import cvapps.startrack.data.Ex
 import cvapps.startrack.data.Gear
 import cvapps.startrack.data.Hub
 import cvapps.startrack.data.Item
+import cvapps.startrack.data.Worked
 import cvapps.startrack.data.Maker
 import cvapps.startrack.data.Mode
 import cvapps.startrack.data.Move
@@ -80,7 +83,7 @@ private fun change(r: Routine, text: String) { val old = Train.plan; val kept = 
 fun startWorkout(s: Session) { if (Train.live == null) { if (s.items.isEmpty()) { Nav.open(Page.Day(s.id)); return }; Train.start(s) }; Nav.open(Page.Player()) }
 
 @Composable
-private fun Top(title: String, right: @Composable RowScope.() -> Unit = {}) { val close = LocalClose.current
+internal fun Top(title: String, right: @Composable RowScope.() -> Unit = {}) { val close = LocalClose.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { IcoBtn("back", "Back", onClick = close); T(title, 20, 700, m = Modifier.weight(1f), lines = 1); right() } }
 
 /** The picture on a session: the first move that is more than a warm-up. Most yoga classes begin alike, so there it is one from the middle. */
@@ -150,6 +153,7 @@ fun Workouts() { val p = pal; val live = Train.live; val mode = Shown.mode ?: li
         else { item("refit") { Refit(plan, pad) }; item("day") { DayCard(plan, d, pad) }; item("next") { NextCard(plan, pad) { d = it; scope.launch { st.animateScrollToItem(0) } } } }
         if (plan != null || Train.history().isNotEmpty()) item("progress") { ProgressCard(plan, pad) }
         item("more") { Card(pad, PaddingValues(horizontal = 18.dp, vertical = 4.dp)) { @Composable fun row(icon: String, t: String, v: String, on: Boolean, f: () -> Unit) = Row(Modifier.fillMaxWidth().tap(t, onClick = f).padding(vertical = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Ico(icon, 20.dp, p.ink2); T(t, 15, 600, m = Modifier.weight(1f)); T(v, 15, 600, if (on) p.accentText else p.ink2); Ico("next", 16.dp, p.ink3) }
+            row("search", "All exercises", "${Moves.all.size} in 3D", false) { Nav.open(Page.Library(mode)) }; Line()
             row("run", "Log a walk, a run or a match", "", false) { Hub.day = now; Nav.open(Page.Moves) }
             if (plan != null) { Line(); row("bell", "Remind me on training days", if (Hub.trainUp.on) clock(Hub.trainUp.at) else "Off", Hub.trainUp.on) { Nav.open(Page.Clock("Workout reminder", "gym")) } } } }
     } }
@@ -180,6 +184,7 @@ private fun DayCard(plan: Routine, d: Int, m: Modifier) { val p = pal; val now =
             val miss = if (d == now && live == null) Train.missed() else null
             if (miss != null) Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(R16).background(p.sunk).padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Ico("swap", 18.dp, p.ink2); T("${dayWord(miss).cap()} went by without a workout, so everything moved along by itself.", 13, 450, p.ink2, Modifier.weight(1f)) }
             if (d == now && live == null) shortNight()?.let { t -> Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(R16).background(p.sunk).padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Ico("bed", 18.dp, p.ink2); T(t, 13, 450, p.ink2, Modifier.weight(1f)) } }
+            BodyMap("What this trains", remember(x) { Worked.of(x) }, x.mode, Modifier.padding(top = 12.dp))
             Spacer(Modifier.height(8.dp)); val look = { k: Int -> Nav.open(Page.Exercise(x.items[k].ex)) }
             // Only today's can be ticked. Taking the only tick back leaves no half-started workout behind.
             if (x.guided) Contents(x) { Nav.open(Page.Exercise(it.ex)) }
@@ -220,6 +225,7 @@ private fun ProgressCard(plan: Routine?, m: Modifier = Modifier) { val p = pal; 
         if (h.isEmpty()) { T("Your minutes, weights and best lifts show up here after the first workout.", 14, 400, p.ink2, Modifier.padding(top = 6.dp)); return@Card }
         Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { val of = plan?.perWeek ?: 3; Ring(n / of.toFloat(), 56.dp, p.accent, thick = 5.dp) { T("$n", 18, 750) }
             Column { T(if (n >= of) "This week's plan is done" else "$n of $of this week", 16, 650); T("${f0(weeks.last())} ${if (weeks.last().roundToInt() == 1) "minute" else "minutes"} so far", 13, 400, p.ink2) } }
+        val load = remember(h, now) { Worked.week(now) }; if (!load.empty) { T("Muscles, last 7 days", 13, 600, p.ink2, Modifier.padding(top = 16.dp, bottom = 8.dp)); BodyMap("Your last 7 days", load, plan?.mode ?: h[0].second.done.firstNotNullOfOrNull { Moves.of(it.first)?.mode } ?: Mode.Gym, lot = Worked.LOT) }
         if (weeks.count { it > 0 } > 1) { T("Minutes a week", 13, 600, p.ink2, Modifier.padding(top = 16.dp, bottom = 8.dp)); Bars(weeks, weeks.indices.map { i -> if (i % 2 == 1) (monday - 7 * (7 - i)).date().format(DM) else "" }, 0f, p.accent, false, null) { } }
         if (best.isNotEmpty()) { T("Best sets", 13, 600, p.ink2, Modifier.padding(top = 14.dp)); best.forEach { (e, s, _) -> ExRow(e, "${s.reps} reps at ${Coach.kg(s.kg)} kg", onClick = { Nav.open(Page.Exercise(e.id)) }) { Ico("next", 16.dp, p.ink3) } } } } }
 
@@ -282,9 +288,14 @@ fun PickPage(a: Page.Pick) { val p = pal; val close = LocalClose.current; val bu
 @Composable
 fun ExerciseSheet(id: String) { val p = pal; val e = Moves.of(id) ?: return; val past = remember(Hub.moves) { Train.past(id) }; val have = Train.of(Mode.Gym)?.gear ?: emptySet(); val fit = remember { Train.fit(Train.of(e.mode)?.level ?: 1) }; val close = LocalClose.current
     Column(Modifier.verticalScroll(rememberScrollState())) { Sheet(e.name, listOf(if (e.mode == Mode.Gym) "" else e.aka, e.part.label, if (e.mode != Mode.Gym) "" else if (e.free) "no equipment" else e.uses(have).map { c -> Gear.entries.first { it.code == c }.label.lowercase() }.joinToString(" and "), listOf("easy", "medium", "hard")[e.level - 1]).filter { it.isNotEmpty() }.distinct().joinToString(" \u00b7 ")) {
-        if (e.motion.isNotEmpty()) Box(Modifier.fillMaxWidth().height(230.dp).clip(R24).background(p.sunk).padding(10.dp)) { Figure(e) }
-        T(e.how, 16, 450, m = Modifier.padding(top = 16.dp))
+        val mo = rememberMove(e); val scene = remember(id) { Scene() }; val into = remember { BringIntoViewRequester() }; val scope = rememberCoroutineScope()
+        if (mo != null) { Show(scene, e, mo, Modifier.bringIntoViewRequester(into).fillMaxWidth().height(showHeight(.45f, 270, 460))); Now(scene, e, mo, Modifier.padding(top = 12.dp)); Steps(scene, e, mo, Modifier.padding(top = 12.dp).bleed(20.dp)) }
+        else if (e.motion.isNotEmpty()) Box(Modifier.fillMaxWidth().height(230.dp).clip(R24).background(p.sunk).padding(10.dp)) { Figure(e) }
+        T(e.how, 16, 450, m = Modifier.padding(top = if (mo == null && e.motion.isEmpty()) 0.dp else 16.dp))
+        Videos(e, Modifier.padding(top = 16.dp))
+        if (mo != null) Works(mo, Modifier.padding(top = 18.dp)) { scene.show(it); scope.launch { into.bringIntoView() } }
         fit.against(e)?.let { w -> Row(Modifier.padding(top = 14.dp).fillMaxWidth().clip(R16).background(p.sunk).padding(14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Ico("warn", 20.dp, p.warnText, w = 2.1f); T(w, 14, 500, m = Modifier.weight(1f)) } }
+        Mistakes(e, Modifier.padding(top = 20.dp))
         if (e.mode != Mode.Gym) { val good = e.serves.mapNotNull { c -> Focus.entries.firstOrNull { it.code == c }?.label?.lowercase() }; if (good.isNotEmpty()) T("Good for " + good.joinToString(", ") + ".", 14, 400, p.ink2, Modifier.padding(top = 10.dp))
             if (Train.live == null) Btn("Do just this", Modifier.fillMaxWidth().padding(top = 16.dp), "play") { close(); startWorkout(Session("one", e.name, "", listOf(Maker.item(e, null, fit)), if (e.mode == Mode.Dance) fit.tempo else fit.flow)) } }
         if (past.isNotEmpty()) { val top = past.flatMap { it.second }.maxByOrNull { Coach.strength(it) }!!

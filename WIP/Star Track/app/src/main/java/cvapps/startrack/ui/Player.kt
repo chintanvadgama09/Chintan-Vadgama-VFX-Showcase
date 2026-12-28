@@ -88,19 +88,22 @@ private fun ColumnScope.Going(l: Live) { val p = pal; val buzz = rememberBuzz();
         buzz.confirm(); Train.edit(if (y.over) y.copy(restTo = 0, rest = 0) else y.copy(at = if (y.full(y.at)) y.next() else y.at, restTo = now + r * 1000L, rest = r)) }
     val resting = l.restTo > 1L; LaunchedEffect(l.restTo) { if (l.restTo > 1L) { Sound.say(Speak.REST, true); val w = l.restTo - ms(); if (w > 0) { count(w); buzz.ring() }; Train.live?.let { if (it.restTo == l.restTo) Train.edit(it.copy(restTo = if (it.over) 1L else 0L)) } } }
     LaunchedEffect(l.at, sets.size, resting) { if (!resting && !l.full(l.at)) Sound.say(Speak.set(i, sets.size, if (e.loaded) kg else 0f, reps), true) }
-    // The figure takes the room a taller phone has to spare.
-    val tall = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp - 640).coerceIn(170, 270).dp
+    val mo = rememberMove(e); val scene = remember { Scene() }
     val page = rememberScrollState(); val scope = rememberCoroutineScope()
     /** Ticks an exercise off, this one with the numbers on screen, or opens it again. */
     fun tick(k: Int) { Train.edit(if (l.full(k)) l.untick(k) else l.tick(k, if (k == l.at) SetDone(reps, if (e.loaded) kg else 0f) else Train.target(l.session.items[k], l.sets[k]), ms())); if (k == l.at) scope.launch { page.animateScrollTo(0) } }
     fun go(k: Int) { buzz.tick(); scope.launch { page.animateScrollTo(0) }; Train.edit(l.copy(at = k.mod(l.session.items.size), restTo = if (l.over) 1L else 0L)) }
     Column(Modifier.weight(1f).verticalScroll(page).padding(horizontal = 16.dp)) {
-        AnimatedContent(l.at, Modifier.fillMaxWidth(), transitionSpec = { val s = if (targetState >= initialState) 1 else -1; (slideInHorizontally(snappy()) { it / 3 * s } + fadeIn()) togetherWith (slideOutHorizontally(snappy()) { -it / 3 * s } + fadeOut()) }, label = "exercise") { at -> val x = l.session.items.getOrNull(at) ?: i
-            Column { Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(tall).clip(R24).background(p.card)) { Box(Modifier.fillMaxSize().padding(10.dp)) { Figure(x.e) }
-                    Row(Modifier.align(Alignment.TopEnd).padding(10.dp), Arrangement.spacedBy(8.dp)) { IcoBtn("info", "How to do it", size = 40.dp, fill = p.sunk, ink = p.ink2) { Nav.open(Page.Exercise(x.ex)) }
-                        IcoBtn("swap", "Swap for another", size = 40.dp, fill = p.sunk, ink = p.ink2) { Nav.open(Page.Pick("Instead of ${x.e.name}", x.e.part, l.session.items.map { it.ex }.toSet()) { n -> swap(at, n) }) } } }
-                Row(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T(x.e.name, 24, 750, lines = 2, lh = 1.15f); T("Set ${(l.sets[at].size + 1).coerceAtMost(max(x.sets, l.sets[at].size))} of ${x.sets} \u00b7 ${x.e.part.label.lowercase()}", 14, 450, p.ink2) }
-                    IcoBtn("back", "Exercise before", size = 42.dp) { go(l.at - 1) }; IcoBtn("next", "Next exercise", size = 42.dp) { go(l.at + 1) } } } }
+        // The figure stays where it is and goes over to the next exercise by itself; it takes the room a taller phone has to spare.
+        Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(showHeight(.35f, 190, 360)).clip(R24).background(p.card)) {
+            if (mo != null) { Model(scene, mo, "${e.name}, shown in 3D. Drag to turn it, tap to stop it.", foot = .1f) { buzz.tick(); scene.play(!scene.playing) }; Breath(scene, e, mo, Modifier.align(Alignment.BottomStart).padding(10.dp)) } else Box(Modifier.fillMaxSize().padding(10.dp)) { Figure(e) }
+            Row(Modifier.align(Alignment.TopEnd).padding(10.dp), Arrangement.spacedBy(8.dp)) { val ctx = LocalContext.current; IcoBtn("video", "Real videos of ${e.name} on YouTube", size = 40.dp, fill = p.sunk, ink = p.ink2) { watch(ctx, e) }; IcoBtn("info", "How to do it", size = 40.dp, fill = p.sunk, ink = p.ink2) { Nav.open(Page.Exercise(i.ex)) }
+                IcoBtn("swap", "Swap for another", size = 40.dp, fill = p.sunk, ink = p.ink2) { Nav.open(Page.Pick("Instead of ${e.name}", e.part, l.session.items.map { it.ex }.toSet()) { n -> swap(l.at, n) }) } }
+            if (mo != null && !scene.playing) IcoBtn("play", "Go on", Modifier.align(Alignment.BottomEnd).padding(10.dp), 40.dp, p.accent, p.accentInk, solid = true) { buzz.tick(); scene.play(true) } }
+        AnimatedContent(l.at, Modifier.fillMaxWidth(), transitionSpec = { val s = if (targetState >= initialState) 1 else -1; (slideInHorizontally(snappy()) { it / 3 * s } + fadeIn()) togetherWith (slideOutHorizontally(snappy()) { -it / 3 * s } + fadeOut()) }, label = "exercise") { at -> val x = l.session.items.getOrNull(at) ?: i; val now = rememberMove(x.e)
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T(x.e.name, 24, 750, lines = 2, lh = 1.15f); T("Set ${(l.sets[at].size + 1).coerceAtMost(max(x.sets, l.sets[at].size))} of ${x.sets}" + if (now == null) " \u00b7 ${x.e.part.label.lowercase()}" else "", 14, 450, p.ink2)
+                    if (now != null) Marks(now, Modifier.padding(top = 3.dp)) }
+                IcoBtn("back", "Exercise before", size = 42.dp) { go(l.at - 1) }; IcoBtn("next", "Next exercise", size = 42.dp) { go(l.at + 1) } } }
         remember(i.ex) { Train.fit(Train.of(Mode.Gym)?.level ?: 1).against(e) }?.let { w -> Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(R16).background(p.card).padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Ico("warn", 18.dp, p.warnText, w = 2.1f); T(w, 14, 500, m = Modifier.weight(1f)) } }
         Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(R16).background(p.accentSoft).padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Ico("bolt", 18.dp, p.accentText, w = 2.1f); T(coach.why, 14, 500, m = Modifier.weight(1f)) }
         if (sets.isNotEmpty()) Row(Modifier.padding(top = 10.dp).fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { sets.takeLast(4).forEach { s -> Box(Modifier.clip(CircleShape).background(p.card).padding(horizontal = 12.dp, vertical = 7.dp)) { T(if (s.kg > 0) "${s.reps} \u00d7 ${Coach.kg(s.kg)} kg" else "${s.reps}" + if (e.timed) " s" else if (e.minutes) " min" else "", 13, 650, lines = 1) } }; Spacer(Modifier.weight(1f))
@@ -109,7 +112,7 @@ private fun ColumnScope.Going(l: Live) { val p = pal; val buzz = rememberBuzz();
         Spacer(Modifier.height(12.dp))
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp).animateContentSize(snappy())) {
-        if (resting) Resting(l) else if (e.timed || e.minutes) Timed(i, reps, { reps = it }, { buzz.confirm(); tick(l.at) }) { log(it) }
+        if (resting) Resting(l) else if (e.timed || e.minutes) Timed(i, reps, scene, { reps = it }, { buzz.confirm(); tick(l.at) }) { log(it) }
         else { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { if (e.loaded) Big("kg", kg, Coach.step(e, kg), Modifier.weight(1f)) { kg = it.coerceIn(0f, 500f) }; Big(if (e.sides) "reps each side" else "reps", reps.toFloat(), 1f, Modifier.weight(1f)) { reps = it.roundToInt().coerceIn(0, 200) } }
             Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(10.dp)) { SoftBtn("Set done", Modifier.weight(.75f), tall = true) { if (reps > 0) log(reps) else buzz.reject() }; Btn("Exercise done", Modifier.weight(1f), "check", enabled = reps > 0) { buzz.confirm(); tick(l.at) } } }
     } }
@@ -145,8 +148,10 @@ private fun Resting(l: Live) { val p = pal; val i = l.item ?: return; val fresh 
 
 /** Something held or done for a time: a moment to get ready, the time itself, and the other side after it when there is one. */
 @Composable
-private fun Timed(i: Item, n: Int, set: (Int) -> Unit, done: () -> Unit, log: (Int) -> Unit) { val e = i.e; val p = pal; val buzz = rememberBuzz(); val unit = if (e.minutes) 60 else 1; var to by remember(i.ex) { mutableLongStateOf(0L) }; var side by remember(i.ex) { mutableIntStateOf(1) }; val whole = n * unit
+private fun Timed(i: Item, n: Int, scene: Scene, set: (Int) -> Unit, done: () -> Unit, log: (Int) -> Unit) { val e = i.e; val p = pal; val buzz = rememberBuzz(); val unit = if (e.minutes) 60 else 1; var to by remember(i.ex) { mutableLongStateOf(0L) }; var side by remember(i.ex) { mutableIntStateOf(1) }; val whole = n * unit
     LaunchedEffect(to) { if (to > 0) { val lead = to - ms() - whole * 1000L; if (lead > 0) { delay(lead); Sound.chime(Beat.Chime.Go) }; count(max(0, to - ms())); buzz.ring(); if (e.sides && side == 1) { side = 2; to = ms() + (whole + 5) * 1000L } else { to = 0; side = 1; log(n) } } }
+    // While the time runs, the figure holds what has to be held, on the side that is on.
+    LaunchedEffect(to > 0, side) { scene.stay(if (to > 0) side else 0) }; DisposableEffect(Unit) { onDispose { scene.stay(0) } }
     if (to == 0L) { Big(if (e.minutes) "minutes" else if (e.sides) "seconds each side" else "seconds", n.toFloat(), if (e.minutes) 1f else 5f, Modifier.fillMaxWidth()) { set(it.roundToInt().coerceIn(1, 600)) }
         Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(10.dp)) { SoftBtn("Done", Modifier.weight(.6f), "check", tall = true) { done() }; Btn("Start the timer", Modifier.weight(1f), "play", enabled = n > 0) { side = 1; to = ms() + (whole + 4) * 1000L } } }
     else Row(Modifier.fillMaxWidth().clip(R24).background(p.card).padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { val t by rememberClock(true, 250); val left = ceil((to - t) / 1000f).toInt()

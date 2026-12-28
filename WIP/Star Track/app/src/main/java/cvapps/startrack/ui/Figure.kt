@@ -48,9 +48,6 @@ private class Brush(val d: DrawScope, val near: Color, val far: Color, val prop:
 private fun DrawScope.figure(m: Motion, t: Float, near: Color, far: Color, prop: Color, room: Color, gear: String, swap: Boolean = false) { val s = min(size.width, size.height) / 106f
     withTransform({ translate((size.width - 100 * s) / 2, (size.height - 106 * s) / 2 + 7 * s); scale(s, s, Offset.Zero) }) { m.draw(Brush(this, near, far, prop, room), t, gear, swap) } }
 
-/** What the hands hold in the picture: the equipment you would use for it. */
-private fun Ex.held(): String = uses(Train.plan?.gear ?: emptySet()).filter { it in "DBKR" }
-
 /** The figure, moving. Only the drawing runs each frame. */
 @Composable
 fun Figure(e: Ex, m: Modifier = Modifier, moving: Boolean = true) { val p = pal; val mo = remember(e.id) { Motion.of(e.motion) }; val gear = remember(e.id, Train.plan) { e.held() }
@@ -65,4 +62,4 @@ fun FigureAt(mo: Motion, m: Modifier = Modifier, gear: String = "", swap: Boolea
 
 /** A still of the figure, for lists. */
 @Composable
-fun Thumb(e: Ex, size: Dp = 48.dp, m: Modifier = Modifier) = Box(m.size(size).clip(R12).background(pal.sunk), Alignment.Center) { if (e.motion.isEmpty()) Ico("dumbbell", size * .5f, pal.ink2) else Figure(e, moving = false) }
+fun Thumb(e: Ex, size: Dp = 56.dp, m: Modifier = Modifier) { val mo = rememberMove(e); Box(m.size(size).clip(R12).background(pal.sunk), Alignment.Center) { if (mo != null) Still(mo, size, size) else if (e.motion.isEmpty()) Ico("dumbbell", size * .5f, pal.ink2) else Figure(e, moving = false) } }

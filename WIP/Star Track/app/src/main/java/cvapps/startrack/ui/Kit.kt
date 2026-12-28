@@ -100,8 +100,8 @@ fun IcoBtn(icon: String, label: String, m: Modifier = Modifier, size: Dp = 44.dp
     Box(m.size(size).tap(label, deep = true, onClick = onClick).clip(CircleShape).background(fill).semantics { contentDescription = label }, Alignment.Center) { Ico(icon, size * .48f, ink, fill = solid) }
 
 @Composable
-fun Chip(label: String, on: Boolean, m: Modifier = Modifier, dot: Color? = null, onClick: () -> Unit) {
-    val p = pal; val bg by animateColorAsState(if (on) p.ink else p.card, tween(180), label = "chip"); val fg by animateColorAsState(if (on) p.bg else p.ink, tween(180), label = "chipInk")
+fun Chip(label: String, on: Boolean, m: Modifier = Modifier, dot: Color? = null, fill: Color = pal.card, onClick: () -> Unit) {
+    val p = pal; val bg by animateColorAsState(if (on) p.ink else fill, tween(180), label = "chip"); val fg by animateColorAsState(if (on) p.bg else p.ink, tween(180), label = "chipInk")
     Row(m.tap(label, onClick = onClick).clip(CircleShape).background(bg).height(40.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         if (dot != null) Spacer(Modifier.size(8.dp).background(dot, CircleShape)); T(label, 14, 550, fg, lines = 1) }
 }
@@ -174,6 +174,8 @@ fun Dial(value: Float, from: Float, to: Float, step: Float, big: Int, m: Modifie
 }
 /** Lets a short label be wider than its narrow slot. */
 private fun Modifier.wide() = layout { x, c -> val r = x.measure(c.copy(minWidth = 0, maxWidth = 200.dp.roundToPx())); layout(c.maxWidth, r.height) { r.place((c.maxWidth - r.width) / 2, 0) } }
+/** Reaches [by] over the padding on both sides, for a row that scrolls out of the page. */
+fun Modifier.bleed(by: Dp) = layout { x, c -> val o = by.roundToPx(); val w = c.maxWidth + 2 * o; val r = x.measure(c.copy(minWidth = w, maxWidth = w)); layout(c.maxWidth, r.height) { r.place(-o, 0) } }
 /** Clear of the keyboard and of the system bar at the bottom. */
 @Composable fun Modifier.imeNav() = windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
 

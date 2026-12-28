@@ -21,8 +21,9 @@ object Flow {
 
     private const val CHANGE = 6f; private const val AGAIN = 7f
     private fun ready(e: Ex, pace: Int) = if (e.part in Yoga.STILL) 9f else 10f * 100 / pace.coerceAtLeast(40)
-    /** Seconds for one move of a salutation: one breath in or out. */
-    private fun move(pace: Int) = 3.5f * 100 / pace.coerceAtLeast(40)
+    /** Seconds for one move of a salutation: one calm breath in or out, long enough to get there without hurrying. */
+    const val MOVE = 4.5f
+    private fun move(pace: Int) = MOVE * 100 / pace.coerceAtLeast(40)
     /** Seconds of one set of a dance step. */
     private fun turn(i: Item, r: Rhythm, pace: Int, learn: Boolean) = i.reps * 60f / (r.bpm * pace.coerceAtLeast(40) / 100f * if (learn) Dance.LEARN else 1f)
     private fun intro(s: Dance.Song) = if (s.teaches) 9f else 6f
@@ -69,10 +70,10 @@ object Flow {
             if (song.teaches) out += Step(Kind.Rest, song.items.last, 0, breather(s.slow), "Breather", "Walk around, drink something", song = k, cues = listOf(.4f to Speak.BREATHER)) }
         return out }
 
-    /** Where to go on in [steps] when the sets in [l] are done already: after the last one of them, and only then back to what was skipped. */
+    /** Where to go on in [steps] when the sets in [l] are done already: after the last one of them, and only then back to what was skipped. A pose with two sides starts over with the first. */
     fun resume(steps: List<Step>, l: Live): Int { fun did(x: Step) = l.sets.getOrNull(x.item)?.let { d -> d.size > x.set } == true
         val last = steps.indexOfLast { it.credit && did(it) }; var i = steps.withIndex().firstOrNull { (k, x) -> k > last && x.credit }?.index ?: steps.indexOfFirst { it.credit && !did(it) }; if (i < 0) return steps.size
-        val s = steps[i]; var k = i; while (k > 0 && steps[k - 1].let { it.kind != Kind.Rest && it.item == s.item && !it.credit && (it.set == s.set || it.kind == Kind.Ready) }) k--; return k }
+        val s = steps[i]; var k = i; while (k > 0 && steps[k - 1].let { (it.kind != Kind.Rest || it.side == 2) && it.item == s.item && !it.credit && (it.set == s.set || it.kind == Kind.Ready) }) k--; return k }
     /** Seconds from step [i] to the end. */
     fun left(steps: List<Step>, i: Int) = steps.drop(i).sumOf { it.secs.toDouble() }.toFloat()
     /** The set that a finished step stands for. */

@@ -95,7 +95,7 @@ fun QuizPage(mode: Mode) { val p = pal; val close = LocalClose.current; val buzz
     fun other(m: Mode) { a.keep(); close(); Nav.open(Page.Quiz(m)) }
 
     @Composable fun head(t: String, s: String? = null) { T(t, 28, 750, m = Modifier.padding(top = 10.dp), lh = 1.15f); if (s != null) T(s, 15, 400, p.ink2, Modifier.padding(top = 2.dp)); Spacer(Modifier.height(8.dp)) }
-    @Composable fun face(id: String) = Moves.of(id)?.let { Box(Modifier.fillMaxWidth().height(150.dp).clip(R24).background(p.card).padding(8.dp)) { Figure(it) } }
+    @Composable fun face(id: String) = Moves.of(id)?.let { Box(Modifier.fillMaxWidth().height(showHeight(.25f, 160, 240)).clip(R24).background(p.card)) { Demo(it) } }
     /** Questions with one short answer: the labels, and what each does. */
     @Composable fun few(labels: List<String>, subs: List<String>, now: Int, set: Told.(Int) -> Told) = labels.forEachIndexed { i, t -> Opt(t, subs[i], now == i) { told { set(i) } } }
 

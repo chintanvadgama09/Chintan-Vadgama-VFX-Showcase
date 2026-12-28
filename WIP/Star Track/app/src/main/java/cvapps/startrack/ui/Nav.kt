@@ -135,6 +135,10 @@ sealed interface Page { val full: Boolean get() = false
     class Skip(val day: Int) : Page
     class Exercise(val id: String) : Page
     class Pick(val title: String, val part: cvapps.startrack.data.Part?, val not: Set<String>, val mode: cvapps.startrack.data.Mode = cvapps.startrack.data.Mode.Gym, val then: (cvapps.startrack.data.Ex) -> Unit) : Page { override val full get() = true }
+    /** Every exercise there is, to look through by muscle. */
+    class Library(val mode: cvapps.startrack.data.Mode, val muscle: cvapps.startrack.body.Muscle? = null) : Page { override val full get() = true }
+    /** The muscles something trained, big and to turn around. */
+    class Muscles(val title: String, val load: cvapps.startrack.data.Worked, val mode: cvapps.startrack.data.Mode, val lot: Float? = null) : Page
     class NewComp(val with: String? = null) : Page { override val full get() = true }
     class Comp(val id: String) : Page { override val full get() = true }
 }
@@ -222,7 +226,7 @@ fun OverlayHost(o: Overlay, top: Boolean, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Spacer(Modifier.fillMaxSize().drawBehind { drawRect(p.scrim, alpha = o.p.value.coerceIn(0f, 1f)) }.pointerInput(o) { detectTapGestures { close() } })
         val statusTop = WindowInsets.statusBars
-        Layout({ CompositionLocalProvider(LocalClose provides close, content = content) }, Modifier.fillMaxSize()
+        Layout({ CompositionLocalProvider(LocalClose provides close, LocalOverlay provides o, content = content) }, Modifier.fillMaxSize()
             .graphicsLayer {
                 val q = o.p.value.coerceIn(0f, 1f)
                 val r0 = if (o.from != null) o.fromR.toPx() else 26.dp.toPx(); val r1 = if (o.full) 0f else 26.dp.toPx()
@@ -300,5 +304,9 @@ fun WipeHost() {
 
 /** Closes the sheet this content sits in. */
 val LocalClose = staticCompositionLocalOf<() -> Unit> { {} }
+private val LocalOverlay = staticCompositionLocalOf<Overlay?> { null }
+/** Whether the screen this is on is the one in front: its tab is open, and no page or sheet lies over it. */
+@Composable
+fun inFront(): Boolean { val o = LocalOverlay.current; return LocalActive.current.value && (Nav.stack.lastOrNull { !it.leaving } === o || Nav.stack.lastOrNull() === o) }
 
 tailrec fun Context.activity(): Activity? = this as? Activity ?: (this as? ContextWrapper)?.baseContext?.activity()

@@ -23,8 +23,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Both go up with every version. The name is in the settings, in the APK's file name, and is what the app compares with the releases on GitHub.
-        versionCode = 9
-        versionName = "2.0.0"
+        versionCode = 10
+        versionName = "2.1.0"
         androidResources.localeFilters += listOf("en")
     }
 

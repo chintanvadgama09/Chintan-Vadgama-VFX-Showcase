@@ -81,7 +81,7 @@ object Tour {
         Stop("meals", Tab.Home, "Log a meal in seconds", "Tap + to search 13,000 foods. \u201cSay or type\u201d logs a whole meal at once, like \u201c2 roti, dal and chaas\u201d. \u201cWhat to eat?\u201d finds something that still fits today.", "meals"),
         Stop("scan", Tab.Home, "Scan any pack", "Point the camera at the nutrition table or the barcode, and you get a rating out of 10. What the ingredients mean is one tap more."),
         Stop("tab.Diary", Tab.Diary, "Everything you ate", "Each meal of the day, and how much salt, sugar and fat came with it. The button at the top right shows your trends."),
-        Stop("tab.Train", Tab.Train, "Workouts made for you", "Gym, yoga or dance. Say what hurts and what you own, and the plan is built around it. Skip a day and the rest moves along."),
+        Stop("tab.Train", Tab.Train, "Workouts made for you", "Gym, yoga or dance, every move shown in 3D. Say what hurts and what you own, and the plan is built around it. Skip a day and the rest moves along."),
         Stop("tab.Goals", Tab.Goals, "Goals, fasting and friends", "Stars, quests and your weekly report, a fasting timer with vrat days, and friends to compete with."),
         Stop("me", Tab.Home, "Everything about you", "Your goal, diet, allergies and injuries, reminders, your watch and your backup. You can take this tour again from there."))
 
@@ -139,13 +139,13 @@ fun TourHost() { val on = Tour.on; val fade by animateFloatAsState(if (on) 1f el
 
 // ── versions ──────────────────────────────────────────────────────────────────────────────────────────
 private val NEWS = listOf(
-    Triple("shield", "Injuries that count", "Say how bad a knee, back or shoulder is, and every exercise is checked against it. Open Workouts to renew your plan."),
-    Triple("mic", "Say what you ate", "\u201c2 roti, dal and a glass of chaas\u201d logs all three. In English, Hindi or Gujarati."),
-    Triple("sparkle", "What to eat now", "Indian food that still fits your calories, protein and salt today."),
-    Triple("trends", "Weekly report", "What went well, best and worst food, and a picture to share."),
-    Triple("moon", "Fasting and vrat", "A timer, and vrat food on the days you keep."),
-    Triple("pulse", "Your watch", "Steps, sleep, heart rate and weight through Health Connect."),
-    Triple("check", "Fixed", "The same achievement at every start, and friend requests and messages that came late, twice or never."))
+    Triple("man", "Every exercise in 3D", "A 3D body shows all 348 exercises, poses and dance steps. One finger turns it, two fingers come closer."),
+    Triple("pulse", "See what works", "Red muscles do the job, orange ones help and blue ones are stretched. With when to breathe, and the common mistakes."),
+    Triple("search", "All exercises", "A new library in Workouts. Tap a muscle on the body to see what trains it."),
+    Triple("trends", "Your week on a body", "Which muscles you trained in the last 7 days, and which still wait."),
+    Triple("video", "Real people too", "One tap opens videos of exactly that move on YouTube."),
+    Triple("wind", "Calm yoga", "Sun salutations go at one easy breath a move. Nothing hurries any more."),
+    Triple("check", "Fixed", "A class that began with a two-sided pose left out the right side."))
 
 /** What came with this version. */
 @Composable

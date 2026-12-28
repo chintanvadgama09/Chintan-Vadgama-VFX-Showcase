@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +43,7 @@ import cvapps.startrack.data.Speak
 import cvapps.startrack.data.Style
 import cvapps.startrack.data.Train
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 private val HOME = setOf(Gear.Dumbbells); internal val FULL = setOf(Gear.Dumbbells, Gear.Barbell, Gear.Bench, Gear.Kettlebell, Gear.Bar, Gear.Dips, Gear.Cable, Gear.Machines, Gear.Treadmill, Gear.Bike, Gear.Cross)
 
@@ -115,15 +117,16 @@ fun SetupPage(mode: Mode) { val p = pal; val close = LocalClose.current; val buz
 /** Which mode the Workouts tab shows. Without a choice it is the one that is followed. */
 object Shown { var mode by mutableStateOf<Mode?>(null) }
 
-private fun shown(motion: String) = Moves.all.first { it.motion == motion }
 /** A mode that has no plan yet. */
 @Composable
 fun Intro(mode: Mode, m: Modifier) { val p = pal; val now = Train.plan?.mode
     val (title, text, points) = when (mode) {
         Mode.Gym -> Triple("A workout for each day", "Tick what you have at home or at the gym, even if that is nothing. Every training day gets exercises that suit it and your body, and the weights rise as you get stronger.", listOf("swap" to "Skip a day and everything after it moves along", "check" to "Tick exercises off, or go set by set with a rest timer", "dumbbell" to "Starting weights worked out for you"))
         Mode.Yoga -> Triple("Yoga that fits your body", "A class for each of your days, put together for your age, your weight, your health and how much time you have. Just follow along.", listOf("sound" to "A voice leads you in English, Hindi or Gujarati", "wind" to "Breathing exercises and a real rest at the end", "shield" to "Poses that do not suit you are left out"))
-        Mode.Dance -> Triple("Dance yourself fit", "Bollywood, Bhangra, Garba and Latin. Every song teaches its steps slowly first, then plays them with the beat, at a speed made for you.", listOf("music" to "A beat made on your phone, or your own music", "people" to "The figure dances in time, you copy it", "heart" to "Easy on the knees when you need it")) }
-    Card(m) { Row(Modifier.fillMaxWidth().height(150.dp)) { (when (mode) { Mode.Gym -> listOf("goblet", "pushup", "bridge"); Mode.Yoga -> listOf("ytriangle", "ytree", "ywar1"); Mode.Dance -> listOf("d.dhamaal", "d.garba", "d.thumka") }).forEach { Figure(remember(it) { shown(it) }, Modifier.weight(1f)) } }
+        Mode.Dance -> Triple("Dance yourself fit", "Bollywood, Bhangra, Garba and Latin. Every song teaches its steps slowly first, then plays them with the beat, at a speed made for you.", listOf("music" to "A beat made on your phone, or your own music", "people" to "A 3D figure dances in time, you copy it", "heart" to "Easy on the knees when you need it")) }
+    // One figure that goes through a few of them, a while each.
+    val some = remember(mode) { when (mode) { Mode.Gym -> listOf("squat", "pushup", "dbpress", "bridge", "pullup"); Mode.Yoga -> listOf("y.vira2", "y.tree", "y.trikona", "y.boat"); Mode.Dance -> listOf("d.garba", "d.dhamaal", "d.thumka", "d.salsa") }.mapNotNull(Moves::of) }; var at by remember(mode) { mutableIntStateOf(0) }; val front = inFront(); LaunchedEffect(mode, front) { while (front) { delay(9000); at = (at + 1) % some.size } }
+    Card(m) { Box(Modifier.fillMaxWidth().height(showHeight(.3f, 200, 300)).clip(R24).background(p.sunk)) { Demo(some[at], foot = .1f); Box(Modifier.align(Alignment.BottomStart).padding(10.dp).clip(CircleShape).background(p.card).padding(horizontal = 14.dp, vertical = 7.dp)) { T(some[at].name, 13, 600, p.ink2, lines = 1) } }
         T(title, 24, 750, m = Modifier.padding(top = 10.dp)); T(text, 15, 400, p.ink2, Modifier.padding(top = 6.dp))
         points.forEach { (i, t) -> Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Ico(i, 20.dp, p.accentText, w = 2.1f); T(t, 14, 550) } }
         Btn("Make my ${mode.label} plan", Modifier.fillMaxWidth().padding(top = 20.dp)) { Nav.open(Page.Quiz(mode)) }

@@ -6,7 +6,7 @@ Scan an Indian food packet, get a rating out of 10, and keep track of what you e
 
 ```powershell
 .\build.ps1          # signed release, copied to StarTrack-<version>.apk
-.\build.ps1 test     # unit tests: label reader, rating, search, sentences, meal ideas, import/export, sync, colours, levels, quests, streaks, steps, sleep, vrat days, fasting, weekly report, competitions, workouts, injuries, questions, yoga, dance, beats, versions
+.\build.ps1 test     # unit tests: label reader, rating, search, sentences, meal ideas, import/export, sync, colours, levels, quests, streaks, steps, sleep, vrat days, fasting, weekly report, competitions, workouts, injuries, questions, yoga, dance, the 3D figure, beats, versions
 .\build.ps1 debug
 ```
 
@@ -25,13 +25,14 @@ The app looks once a day for a newer one in the [Releases](https://github.com/ch
 | Folder | What |
 | --- | --- |
 | `scan/` | Text reader, label parser, voting between photos, rating |
-| `data/` | Foods, log database, import/export, all app state (`Hub`), sync (`Sync`, `Wire`), friends, the daily plan (`Plan`), levels, quests and badges (`Game`), competitions (`Race`, `Comps`), step counter (`Steps`), workouts: `Gym` (exercises, plan maker, skipping, progress), `Yoga`, `Dance`, `Fit` (what a body changes about a plan), `Flow` (cuts a class or a song into timed steps), `Load` (what every exercise asks of every joint), `Quiz` (the questions before a plan), `Beat` (makes every sound), `Speak` (what the voice says, in three languages); `Train` is what the app is doing with them. `Eaten` reads "2 roti, dal and chaas", `Suggest` finds what to eat now, `Moon` works out the vrat days, `Fast` is the fasting timer, `Health` reads Health Connect, `Report` writes the week up, `Update` looks for a newer version |
+| `data/` | Foods, log database, import/export, all app state (`Hub`), sync (`Sync`, `Wire`), friends, the daily plan (`Plan`), levels, quests and badges (`Game`), competitions (`Race`, `Comps`), step counter (`Steps`), workouts: `Gym` (exercises, plan maker, skipping, progress), `Yoga`, `Dance`, `Fit` (what a body changes about a plan), `Flow` (cuts a class or a song into timed steps), `Load` (what every exercise asks of every joint), `Quiz` (the questions before a plan), `Beat` (makes every sound), `Speak` (what the voice says, in three languages), `Learn` (what the figure's page says: names of the poses, breathing, common mistakes, what to look for on YouTube), `Lead` (which moment of a move belongs to which moment of a class), `Worked` (which muscles something trained); `Train` is what the app is doing with them. `Eaten` reads "2 roti, dal and chaas", `Suggest` finds what to eat now, `Moon` works out the vrat days, `Fast` is the fasting timer, `Health` reads Health Connect, `Report` writes the week up, `Update` looks for a newer version |
+| `body/` | The 3D figure: the two bodies, their bones, how every exercise goes, and the things around it. No Android in it |
 | `Widget.kt` | Home screen widget |
 | `Pulse.kt` | Two background jobs. About every hour, when signed in or counting steps: the step counter, the diary and competitions. Every quarter of an hour, only with friends on: requests, cheers and new friends, which become notifications. Android allows nothing faster without a paid push service |
 | `Remind.kt` | Reminders. Android may deliver one an hour late, so one that is due is left alone, and one that Android has lost (a restart, an app that was stopped) is planned again |
 | `firestore.rules` | Who may read what in the cloud. Holds CVExpense's rules too |
-| `ui/` | Screens, charts, motion. `Poses.kt` holds the poses of every exercise and works out the limbs, `Figure.kt` puts them on the screen. `Setup.kt` makes a plan, `Player.kt` runs a gym workout, `Guide.kt` a yoga or dance session, `Sound.kt` plays the beat and the voice. `Tour.kt` is the first look round and the version card |
-| `tools/` | Rebuilds `foods.tsv`, and the logo (`logo.py`). Tests the privacy rules (`test_rules.py`) |
+| `ui/` | Screens, charts, motion. `Studio.kt` draws the 3D figure on a thread of its own and `Painter.kt` has the light and the muscles; `Model.kt` is the figure as a part of a screen, `Show.kt` everything around it, `Library.kt` all exercises and the maps of muscles. `Poses.kt` and `Figure.kt` are the flat figures from before, for a phone that cannot do it. `Setup.kt` makes a plan, `Player.kt` runs a gym workout, `Guide.kt` a yoga or dance session, `Sound.kt` plays the beat and the voice. `Tour.kt` is the first look round and the version card |
+| `tools/` | Rebuilds `foods.tsv`, the logo (`logo.py`) and the two bodies (`body.py`). Tests the privacy rules (`test_rules.py`) |
 | `app/src/debug/` | Test screens. Never in a normal release |
 
 ## Food data
@@ -52,7 +53,13 @@ The rating (`scan/Rating.kt`) follows the 2023 Nutri-Score on a 0-10 scale. Fats
 
 There are three modes: **Gym, Yoga and Dance**. One is followed at a time and the plans of the others wait inside it (`Train.kept`), because three plans in one week is more than most bodies want. Dance is not called Zumba: that is a registered trademark.
 
-None of the plan code has Android in it, so `GymTest` and `ModesTest` can try thousands of plans. A gym exercise is one line in `LIST` in `Gym.kt`: id, name, muscle, equipment (`/` for "or"), level, motion, unit, how to do it. Poses and dance steps are lines in the `LIST` of `Yoga.kt` and `Dance.kt`. The motion of each is one line in `Poses.kt`. `ModesTest.aSheetOfFigures` writes every pose to `~/.startrack-build/figures/*.html`: look at it after changing one.
+None of the plan code has Android in it, so `GymTest` and `ModesTest` can try thousands of plans. A gym exercise is one line in `LIST` in `Gym.kt`: id, name, muscle, equipment (`/` for "or"), level, motion, unit, how to do it. Poses and dance steps are lines in the `LIST` of `Yoga.kt` and `Dance.kt`. How each is shown is one line too, see the figure below.
+
+**The figure.** A body in 3D shows every exercise. Nothing is recorded: the phone works it out, so it can be turned, slowed down and stopped anywhere, works offline and takes little room. Each exercise is one line in `GymMoves.kt`, `YogaMoves.kt` or `DanceMoves.kt`: its poses, how long each takes, what is in the hands and the room, and the muscles that work, help and are stretched. How to write one is at the top of `Move.kt` and `Pose.kt`. A pose says where hands and feet should be; `Pose.kt` finds out how the body gets there without bending a joint further than a person can, for the man and for the woman. In a class the figure does not run by itself: `Lead` says which moment to show, so it breathes and changes sides with the voice, and dances on the beat that is heard.
+
+`MoveTest` tries all of them on both bodies. It fails when an exercise has no move, when a joint bends the wrong way, and when anything in a class goes too fast or jumps. `Look`, next to it, draws moves on the PC without a phone, and `ModelActivity` in the test builds shows them on one: `adb shell am start -n cvapps.startrack/.ModelActivity --es id squat`, or `--es id "'y.*'"` for the pictures of many.
+
+The bodies are made by `python tools/body.py --fetch` from the free figures of MakeHuman.
 
 **Who a plan is for.** `Fit` takes age, sex, height, weight, daily life, goal, experience, health problems and wishes, and is the only place that turns them into limits: what is left out, rests, warm-up, holds, tempo, breathing, heart rate, starting weights. Each exercise says whom it is not for with letters (`Care.code`, then `j` jumps, `o` past sixty, `v` with a lot of weight, `y` under sixteen, `m` period days). A plan remembers the body it was made for (`Routine.fit`); when that changes the app offers a new one and never swaps it unasked. `Tune` adjusts a session to "too hard" and "too easy".
 
@@ -96,4 +103,4 @@ A person has one code on all their phones. After every start `Friends.findCode` 
 
 The table and the ingredients are two scans, because they are rarely in one frame. `LabelParser.parse` reads the table; `LabelParser.list` finds the ingredients with or without their heading, and is optional everywhere. `LabelTest` runs both on the saved words of real packs in `app/src/test/labels/`.
 
-Typeface: Figtree, SIL Open Font Licence (`licenses/`).
+Typeface: Figtree, SIL Open Font Licence. The 3D bodies: made from MakeHuman, CC0. Both are in `licenses/`.
