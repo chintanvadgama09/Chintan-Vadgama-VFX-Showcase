@@ -26,7 +26,7 @@
   };
 
   /* ---------------- preferences ---------------- */
-  const DEFAULT_PREFS = { name: '', mode: 'light', board: 'classic', sound: true, autoFlip: false, coords: true, hints: true, reduceFx: false, speed: 1, bot: 'olive', av: Faces.DEFAULT, set: 'classic', buzz: true, premove: true, aiSide: 'w', hl: 10, time: '',
+  const DEFAULT_PREFS = { name: '', mode: 'light', board: 'classic', sound: true, autoFlip: false, coords: true, hints: true, reduceFx: false, speed: 1, bot: 'olive', av: Faces.DEFAULT, set: 'classic', buzz: true, premove: true, evalBar: true, guard: true, aiSide: 'w', hl: 10, time: '',
     view: '2d', finish: 'toy', faces: true, gags: true, cine: true, banter: true, rx: ['👍', '😂', '🔥', '😮', '❤️', '🍅'] };
   let prefs = { ...DEFAULT_PREFS };
   try {
@@ -68,6 +68,8 @@
     mode: 'local',          // 'local' | 'ai' | 'online' | 'puzzle' | 'study'
     my: 'w',                // my colour when online
     ai: { color: 'b', bot: 'olive' },
+    threats: false,         // marking your pieces that are under attack
+    warned: null,           // a mistake you just made, while you decide whether to take it back
     thinking: false, searchId: 0, hinting: false,
     isHost: false,
     flipped: false,
@@ -122,7 +124,9 @@
     } else setTimeout(() => cb(ChessAI.think(input)), 30);
   }
   const aiBudget = () => (S.clock ? Math.max(60, S.clock.left[S.game.turn] / 25 + S.clock.inc / 2) : 1e9);
-  const engineInput = (lv) => ({ maxTime: aiBudget(), board: S.game.board.slice(), turn: S.game.turn, castle: { ...S.game.castle }, ep: S.game.ep, lv });
+  /** what the engine needs to know about a position. Earlier positions go along so that it does not repeat them by accident */
+  const engineInput = (lv, g = S.game) => ({ maxTime: aiBudget(), board: g.board.slice(), turn: g.turn, castle: { ...g.castle }, ep: g.ep, lv,
+    past: g.half ? g.stack.slice(-g.half).map((p) => ({ board: p.board, turn: p.turn, castle: p.castle, ep: p.ep })) : [], last: g.history.length > 1 ? g.history[g.history.length - 2].to : undefined });
 
   function maybeAI(delay) {
     if (S.mode !== 'ai' || S.over || S.game.turn !== S.ai.color) return;
@@ -131,17 +135,62 @@
     const id = ++S.searchId, t0 = Date.now();
     setTimeout(() => {
       if (id !== S.searchId) return;
-      runEngine(engineInput(Faces.bot(S.ai.bot).lv), (res) => {
+      const bot = Faces.bot(S.ai.bot), book = Bots.open(bot.id, S.game), pace = bot.pace[0] + Math.random() * (bot.pace[1] - bot.pace[0]) * (book ? 0.4 : 1);
+      const ready = (res) => {
         if (id !== S.searchId || S.mode !== 'ai' || S.over) return;
-        const wait = Math.max(0, Math.min(500, aiBudget()) - (Date.now() - t0));
+        const wait = Math.max(0, Math.min(pace, aiBudget()) - (Date.now() - t0 - (delay || 0)));
         setTimeout(() => {
           if (id !== S.searchId) return;
           S.thinking = false;
           const rec = res && S.game.move(res.from, res.to, res.promo);
           if (rec) { pressClock(rec.color); afterMove(rec, { remote: true }); } else updateUI();
         }, wait);
-      });
+      };
+      if (book) ready(book); else runEngine(engineInput(bot.lv), ready);
     }, delay || 0);
+  }
+
+  /* ---------------- the engine looking on: the bar beside the board, and a word before a big mistake ---------------- */
+  const seenEval = new Map(); // position -> its score, so that nothing is worked out twice
+  /** -> { score (for White), move } or null */
+  function scoreOf(g) {
+    const key = g.fen(), had = seenEval.get(key); if (had) return had;
+    const st = g.status(), p = st.over ? Promise.resolve({ score: st.winner ? (st.winner === 'w' ? ChessAI.MATE : -ChessAI.MATE) : 0, move: null })
+      : Coach.look(g, 1, 320).then((l) => { if (l.top.length) return { score: l.top[0].score * (g.turn === 'w' ? 1 : -1), move: l.top[0].uci }; seenEval.delete(key); return null; });
+    seenEval.set(key, p); if (seenEval.size > 300) seenEval.delete(seenEval.keys().next().value);
+    return p;
+  }
+  let barKey = '';
+  function updateBar() {
+    // never while playing somebody online: that would be cheating
+    const el = $('evalBar'), on = prefs.evalBar && S.mode !== 'puzzle' && (S.mode !== 'study' || S.reviewing) && (S.mode !== 'online' || !!S.over);
+    el.classList.toggle('hidden', !on); document.body.classList.toggle('has-bar', on);
+    if (!on) { barKey = ''; return; }
+    el.classList.toggle('flip', S.flipped);
+    const g = shown(), n = g.history.length, R = S.reviewing && S.review && S.review.R, key = g.fen() + (R ? 'r' : '');
+    if (key === barKey) return; barKey = key;
+    const put = (cp) => { const w = Review.isMate(cp) ? (cp > 0 ? 100 : 0) : Math.max(4, Math.min(96, Review.win(cp))); el.style.setProperty('--w', w + '%'); el.classList.toggle('black', cp < 0); el.lastChild.textContent = Review.cpText(Math.abs(cp)).replace(/^\+/, ''); };
+    if (R) put(R.ev[n]); else scoreOf(g).then((e) => { if (barKey !== key) return; if (e) put(e.score); else barKey = ''; });
+  }
+  let closeWarn = null;
+  function dropWarn() { S.warned = null; if (closeWarn) { const f = closeWarn; closeWarn = null; f(); } }
+  /** You have moved against the computer. If that was a big mistake, say so before it answers. */
+  async function guard(rec, delay) {
+    if (!prefs.guard) { maybeAI(delay); return; }
+    const g = S.game, id = ++S.searchId, t0 = Date.now(), before = posAt(g.history.length - 1);
+    S.thinking = true; updateUI();
+    const [was, now] = await Promise.all([scoreOf(before), scoreOf(posAt(g.history.length))]);
+    if (id !== S.searchId || S.game !== g || S.over || S.mode !== 'ai') return;
+    const left = Math.max(0, delay - (Date.now() - t0)), s = rec.color === 'w' ? 1 : -1, a = was ? was.score * s : 0, b = now ? now.score * s : 0;
+    if (!was || !now || was.move === rec.uci || a - b < 170 || b > 350 || Review.win(a) - Review.win(b) < 13) { maybeAI(left); return; }
+    setTimeout(() => {
+      if (id !== S.searchId || S.game !== g || S.over) return;
+      const lost = Coach._.loose(g.board, rec.color)[0], text = Review.isMate(b) ? 'That move lets them force checkmate.' : lost && lost.gain > 0.9 ? `That move can lose your ${Coach.NAME[g.board[lost.sq][1]]} on ${Chess.sqName(lost.sq)}.` : 'That move gives a lot away.';
+      const on = () => { if (S.warned !== w) return; dropWarn(); renderMarks(); maybeAI(150); }, w = { move: now.move };
+      S.thinking = false; S.warned = w; Sound.notify(); renderMarks(); updateUI(true);
+      closeWarn = toast(text, { timeout: 0, actions: [{ label: 'Take it back', cls: 'primary', fn: () => { if (S.warned === w) undo(); } }, { label: 'Play on', fn: on }] });
+      if (S.clock) setTimeout(on, 6000); // the computer's clock is running
+    }, left);
   }
 
   function hint() {
@@ -497,12 +546,28 @@
       if (V3.on) V3.hint(...(show ? [b.from, b.to] : []));
       if (n) mark = [S.game.history[n - 1].to, k];
     }
+    const T = threatMarks();
+    if (T) h += T.map((x) => { const [a, b] = at(x.sq); return `<rect class="threat" x="${a - 0.44}" y="${b - 0.44}" width=".88" height=".88" rx=".16"/>`; }).join('') + T.map((x) => arrow(x.by, x.sq, 'threat')).join('');
+    if (S.warned && !S.view) h += arrow(Chess.sqIdx(S.warned.move.slice(0, 2)), Chess.sqIdx(S.warned.move.slice(2, 4)), 'threat');
+    if (V3.on && (S.mode !== 'study' || S.reviewing)) V3.study(T ? T.flatMap((x) => [[x.sq, 'threat'], [x.by, 'threat']]) : S.warned && !S.view ? [S.warned.move.slice(0, 2), S.warned.move.slice(2, 4)].map((x) => [Chess.sqIdx(x), 'threat']) : []);
     const M = S.mode === 'study' && !S.reviewing ? AC.marks() : null;
     if (V3.on && S.mode === 'study' && !S.reviewing) V3.study(M ? [...M.sq, ...M.ar.flatMap(([a, b, c]) => [[a, c], [b, c]])] : []);
     else if (M) h += M.sq.map(([sq, cls]) => { const [x, y] = at(sq); return `<rect class="${cls}" x="${x - 0.44}" y="${y - 0.44}" width=".88" height=".88" rx=".16"/>`; }).join('') + M.ar.map(([a, b, cls]) => arrow(a, b, cls)).join('');
     if (!V3.on) { h += S.rings.map((sq) => `<circle cx="${at(sq)[0]}" cy="${at(sq)[1]}" r=".44"/>`).join('') + S.arrows.map(([a, b]) => arrow(a, b, 'mine')).join(''); }
     els.arrows.innerHTML = V3.on ? '' : h;
     if (S.mode !== 'puzzle' && (S.mode !== 'study' || S.reviewing)) badge(mark ? mark[0] : -1, mark && mark[1]);
+  }
+  const canThreat = () => S.mode !== 'puzzle' && S.mode !== 'study' && (S.mode !== 'online' || !!S.over);
+  /** your pieces that can be won right now, and by what: [{ sq, by }], or null when that is switched off */
+  function threatMarks() {
+    if (!S.threats || !canThreat()) return null;
+    const g = shown(), c = humanColor() || g.turn, b = g.board;
+    return Coach._.loose(b, c).map((x) => ({ sq: x.sq, by: Coach._.hitters(b, x.sq, other(c)).sort((p, q) => VALUE[b[p][1]] - VALUE[b[q][1]])[0] }));
+  }
+  function toggleThreats() {
+    if (!canThreat()) return;
+    S.threats = !S.threats; Sound.select(); renderMarks(); updateUI();
+    if (S.threats && !threatMarks().length) toast('None of your pieces can be won right now. This stays on until you tap it again.', { timeout: 3000 });
   }
   /** a round stamp on the corner of a square */
   function badge(sq, kind) {
@@ -565,6 +630,7 @@
       ], { duration: ms(600), easing: 'cubic-bezier(.65,0,.25,1)' });
     }
     updateCards();
+    updateBar();
   }
 
   /* ================= SELECTION & INPUT ================= */
@@ -817,7 +883,7 @@
       if (st.over) endGame(st);
       else if (S.mode === 'puzzle') { if (!opts.show) puzzleStep(rec, V3.estimate(rec)); }
       else if (S.mode === 'study') AC.moved(rec, V3.estimate(rec));
-      else if (S.mode === 'ai') maybeAI(Math.min(V3.estimate(rec), S.clock ? Math.max(300, S.clock.left[S.game.turn] / 40) : 1e9));
+      else if (S.mode === 'ai') (rec.color === S.ai.color ? maybeAI : (d) => guard(rec, d))(Math.min(V3.estimate(rec), S.clock ? Math.max(300, S.clock.left[S.game.turn] / 40) : 1e9));
       else if (S.mode === 'local' && prefs.autoFlip) V3.idle().then(() => setTimeout(() => { if (!S.over && (S.flipped ? 'b' : 'w') !== S.game.turn) flip(true); }, ms(250)));
       return;
     }
@@ -867,7 +933,7 @@
     if (st.over) { endGame(st, land + 250); return; }
     if (S.mode === 'puzzle') { if (!opts.show) puzzleStep(rec, land + 60); }
     else if (S.mode === 'study') AC.moved(rec, land + 60);
-    else if (S.mode === 'ai') maybeAI(land + 200);
+    else if (S.mode === 'ai') { if (rec.color === S.ai.color) maybeAI(land + 200); else guard(rec, land + 200); }
     else if (S.mode === 'local' && prefs.autoFlip) {
       const bottom = S.flipped ? 'b' : 'w';
       if (bottom !== S.game.turn) setTimeout(() => { if (!S.over && (S.flipped ? 'b' : 'w') !== S.game.turn) flip(true); }, ms(650));
@@ -903,6 +969,8 @@
   }
 
   /* ---------------- look back (only on this screen, the game is not touched) ---------------- */
+  /** the game as it was after n half moves */
+  function posAt(n) { const g = new Game(S.game.startFen), h = S.game.history; for (let i = 0; i < n; i++) g.moveUci(h[i].uci); return g; }
   function setView(n) {
     if (S.view && S.view.demo) { if (Math.abs(n - S.view.n) === 1) AC.step(n - S.view.n); else AC.endDemo(); return; }
     if (S.mode === 'study') badge(-1);
@@ -914,11 +982,7 @@
     setHoverPiece(null);
     S.pre = null; S.arrows = []; S.rings = [];
     if (n === h.length) S.view = null;
-    else {
-      const g = new Game(S.game.startFen);
-      for (let i = 0; i < n; i++) g.moveUci(h[i].uci);
-      S.view = { n, game: g };
-    }
+    else S.view = { n, game: posAt(n) };
     untopple();
     slideTo(n === from + 1 ? h[from] : null); // one step forward plays like the real move
     if (!S.view && S.over && S.over.winner) {
@@ -1018,6 +1082,7 @@
 
   function undo() {
     if (!canUndo()) return;
+    dropWarn();
     S.view = null;
     if (S.mode === 'ai') {
       S.searchId++; S.thinking = false;
@@ -1042,6 +1107,7 @@
 
   /* ================= GAME LIFECYCLE ================= */
   function newGame(opts = {}) {
+    dropWarn();
     S.searchId++; S.thinking = false;
     S.game = new Game(opts.fen);
     S.over = null; S.review = null; S.reviewing = false; S.replay = null; S.pre = null; S.arrows = []; S.rings = []; S.fresh = null;
@@ -1074,7 +1140,8 @@
     closeModal();
   }
 
-  function startAI(id, side) {
+  /** fen: start from this position instead (Play from here). Such a game does not count for your stats */
+  function startAI(id, side, fen) {
     leaveOnline();
     const again = S.mode === 'ai'; // a rematch keeps the conversation
     if (!again) clearChat();
@@ -1086,14 +1153,16 @@
     S.names = { w: 'White', b: 'Black' };
     S.names[me] = myName();
     S.names[S.ai.color] = bot.name;
-    newGame({ flipped: me === 'b' });
+    newGame({ flipped: me === 'b', fen });
+    S.counted = !!fen;
     closeModal();
-    toast(`You play ${COLOR_NAME[me]} against ${bot.name}`, { timeout: 2200 });
+    toast(`You play ${COLOR_NAME[me]} against ${bot.name} (${bot.rating})${fen ? '. This one is just for practice' : ''}`, { timeout: fen ? 3200 : 2200 });
     if (!again) setTimeout(() => banter('start', 1), 2600);
   }
 
   function endGame(res, delay = 0) {
     if (S.over) return;
+    dropWarn();
     settleClock();
     S.over = res;
     S.searchId++; S.thinking = false;
@@ -1166,7 +1235,7 @@
   let autoT = 0;
   function autoPlay(on) {
     clearInterval(autoT); autoT = 0;
-    if (on) { if (!S.view) setView(0); autoT = setInterval(() => { if (!S.view) autoPlay(false); else if (document.hidden) return; else stepView(1); }, Math.max(1100, ms(1300))); }
+    if (on) { if (S.promoting || !S.game.history.length) return; if (!S.view) setView(0); autoT = setInterval(() => { if (!S.view) autoPlay(false); else if (document.hidden) return; else stepView(1); }, Math.max(1100, ms(1300))); }
     document.querySelectorAll('[data-auto]').forEach((b) => { b.innerHTML = I(autoT ? 'pause' : 'play'); });
   }
   /** put an old game from your profile back on the board, finished, and review it */
@@ -1326,18 +1395,25 @@
     updateCards();
     updateStatus(flash);
     updateMoves();
+    updateBar();
     const m = S.mode, z = S.puzzle, pz = m === 'puzzle', st = m === 'study', solved = pz && ['done', 'shown', 'over'].includes(z.state);
     document.body.classList.toggle('puzzling', pz || st); document.body.classList.toggle('reviewing', S.reviewing); document.body.classList.toggle('studying', st && !S.reviewing);
     $('btnUndo').classList.toggle('hidden', m === 'online' || pz || st || !!S.replay || S.reviewing);
     $('btnReview').classList.toggle('hidden', pz || !S.over || S.reviewing || S.game.history.length < 6);
     $('btnUndo').disabled = !canUndo();
     const plies = S.game.history.length, at = S.view ? S.view.n : plies;
-    $('btnLook').classList.toggle('hidden', m !== 'online');
-    $('btnLook').disabled = $('btnPrev').disabled = !at;
-    $('btnNext').disabled = !S.view;
+    $('btnLook').classList.toggle('hidden', m !== 'online' && !(noList.matches && (m === 'ai' || m === 'local'))); // the only way back where there is no move list
+    $('btnLook').disabled = $('btnPrev').disabled = $('btnFirst').disabled = !at;
+    $('btnNext').disabled = $('btnLast').disabled = !S.view;
+    $('btnThreat').classList.toggle('hidden', !canThreat());
+    $('btnThreat').classList.toggle('on', S.threats);
     const back = S.view || S.reviewing;
     document.querySelectorAll('[data-live]').forEach((b) => { b.textContent = S.reviewing ? 'Done' : 'Back to game'; });
-    document.querySelectorAll('[data-auto]').forEach((b) => b.classList.toggle('hidden', !S.reviewing));
+    document.querySelectorAll('[data-auto]').forEach((b) => { b.disabled = !plies; });
+    $('reviewBar').querySelector('[data-auto]').classList.toggle('hidden', !S.reviewing);
+    const canTry = back && (m !== 'online' || !!S.over) && !(pz && !solved) && !st && !shown().status().over;
+    document.querySelectorAll('[data-try]').forEach((b) => b.classList.toggle('hidden', !canTry));
+    if (S.view) showMove(); // that button takes some room from the list
     $('btnLive').classList.toggle('hidden', !back);
     $('reviewBar').classList.toggle('hidden', !back);
     els.wrap.classList.toggle('viewing', !!S.view && !S.reviewing);
@@ -1383,7 +1459,7 @@
     const me = humanColor(), isAI = S.mode === 'ai' && color === S.ai.color, ch = faceOf(color), mood = moodOf(color), z = S.puzzle;
     if (!el.firstChild) el.innerHTML = '<div class="avatar"><span></span><i></i></div><div class="pinfo"><div class="pname"></div><div class="captured"></div></div><div class="turn"></div><div class="clock hidden"></div>';
     let meta = '';
-    if (S.mode === 'ai') meta = isAI ? ch.style : 'You';
+    if (S.mode === 'ai') meta = isAI ? `(${ch.rating})` : 'You';
     if (S.mode === 'online') meta = color === S.my ? 'You' : 'Opponent';
     if (S.mode === 'puzzle') meta = color === z.my ? 'You' : 'Keeper of the puzzles';
     if (S.mode === 'study' && me) meta = color === me ? 'You' : 'Your teacher';
@@ -1420,7 +1496,7 @@
     const r = S.mode === 'ai' && Me.data.bots[S.ai.bot];
     const sub = S.mode === 'ai' || study ? ch.tag : S.mode === 'puzzle' ? 'Guards the puzzles and hopes you miss one.' : S.mode === 'online' ? (S.connected ? 'Your opponent' : 'Away for now') : S.over ? 'Good game.' : 'It’s your turn.';
     part(el, '.cast-face', Faces.code(ch) + (ch.id || '') + mood, () => Faces.svg(ch, mood, 'full'));
-    part(el, '.cast-txt', name + sub + (r ? r.w + '-' + r.l : ''), `<b>${esc(name)}</b><span>${sub}</span>${r ? `<em>You ${r.w}, ${esc(S.names[c])} ${r.l}</em>` : ''}`);
+    part(el, '.cast-txt', name + sub + (r ? r.w + '-' + r.l : ''), `<b>${esc(name)}${S.mode === 'ai' ? ` <small>${ch.rating}</small>` : ''}</b><span>${sub}</span>${r ? `<em>You ${r.w}, ${esc(S.names[c])} ${r.l}</em>` : ''}`);
     const z = Me.data.pz, note = S.mode === 'puzzle' ? ['Solved so far', `${z.done.length} of ${Puzzles.ALL.length}`] : ['Opening', op ? op.name : S.game.history.length ? 'Off the map' : 'Make a move'];
     part(el, '.cast-note', note.join(), `<small>${note[0]}</small><b>${note[1]}</b>`);
   }
@@ -1476,7 +1552,8 @@
       else if (S.mode === 'ai' && S.thinking) { text = 'Thinking<span class="dots"></span>'; html = true; }
       else if (me) text = turn === me ? (check ? 'Check! Your move' : 'Your move') : (check ? 'Check!' : 'Their move');
       else text = (check ? 'Check! ' : '') + `${COLOR_NAME[turn]} to move`;
-      if (S.pre) sub = 'Next move planned. Tap the board to cancel it.';
+      if (S.warned) { text = 'Are you sure?'; check = false; sub = `The red ${V3.on ? 'squares show' : 'arrow shows'} the answer to that move.`; }
+      else if (S.pre) sub = 'Next move planned. Tap the board to cancel it.';
       else if (S.mode === 'ai') sub = `You play ${COLOR_NAME[me]}.${op()}`;
       else if (away) sub = (S.code ? (S.isHost ? `They can rejoin with code ${S.code}.` : 'Your game is saved.') : 'The direct link dropped.') + (S.clock ? ' Clocks are paused.' : '');
       else if (S.mode === 'online') sub = `You are ${COLOR_NAME[S.my]}.${op()}`;
@@ -1498,7 +1575,7 @@
     g.classList.toggle('hidden', !S.reviewing);
     if (S.reviewing) g.innerHTML = R ? Review.graph(R, at) : '<div class="g-wait"><div class="spinner"></div></div>';
     els.moveCount.textContent = h.length ? `${Math.ceil(h.length / 2)}` : '';
-    if (!h.length) { els.moves.innerHTML = `<div class="empty">${S.mode === 'puzzle' ? 'Your answer shows up here.' : 'No moves yet. White starts.'}</div>`; S.renderedMoves = 0; return; }
+    if (!h.length) { els.moves.innerHTML = `<div class="empty">${S.mode === 'puzzle' ? 'Your answer shows up here.' : `No moves yet. ${COLOR_NAME[S.game.turn]} starts.`}</div>`; S.renderedMoves = 0; return; }
     const off = / b /.test(S.game.startFen) ? 1 : 0; // a puzzle can start with Black
     let html = '';
     for (let i = 0; i < h.length + off; i += 2) {
@@ -1518,6 +1595,10 @@
     S.renderedMoves = h.length;
     if (!S.view) { els.moves.scrollTop = els.moves.scrollHeight; els.moves.scrollLeft = els.moves.scrollWidth; return; }
     els.moves.scrollTop = keep;
+    showMove();
+  }
+  /** scrolls the list to the move you are looking at */
+  function showMove() {
     const cur = els.moves.querySelector('.cur');
     if (!cur) { els.moves.scrollTop = els.moves.scrollLeft = 0; return; }
     if (els.side.classList.contains('strip')) { els.moves.scrollLeft = cur.offsetLeft - els.moves.clientWidth / 2; return; }
@@ -1585,7 +1666,7 @@
   }
   /** Back to an empty table, so the game you left no longer counts as being in progress. */
   function clearGame() {
-    clearChat();
+    clearChat(); dropWarn();
     S.searchId++; S.thinking = false;
     cancelPromotion();
     if (AC) AC.hush();
@@ -2253,6 +2334,8 @@
   /* Both work in every mode. A message is { from, text }: from is 'me' or 'opp' against the computer and online,
      and 'w' or 'b' in pass & play, where two people share one screen. */
   const compact = window.matchMedia('(max-width: 1000px), (max-height: 560px)'); // same as the phone part of style.css
+  const noList = window.matchMedia('(max-width: 1000px) and (orientation: portrait) and (max-height: 519px)'); // too low for the moves
+  noList.addEventListener('change', () => updateUI());
   const chat = { log: [], unread: 0, open: false, talk: null, typing: false, run: 0, got: [], sent: 0 };
   const QUICK = {
     ai: ['Hi!', 'Good luck!', 'Nice move!', 'Oops', 'Any tips?', 'Easy!', 'Tell me a joke', 'GG!'],
@@ -2378,7 +2461,7 @@
     if (chance < 0.8 && Date.now() - lastBanter < 12000) return;
     lastBanter = Date.now();
     const me = Faces.bot(S.ai.bot), own = { start: me.hi, win: me.win, lose: me.lose }[event]; // some lines are theirs alone
-    aiSay(own && (event === 'start' || Math.random() < 0.65) ? own[(Math.random() * own.length) | 0] : Banter.line(event), delay);
+    aiSay(own && (event === 'start' || Math.random() < 0.65) ? own[(Math.random() * own.length) | 0] : (Math.random() < 0.75 && Bots.say(me.id, event)) || Banter.line(event), delay);
   }
   function banterMove(rec) {
     lastMoveAt = Date.now(); nagged = false;
@@ -2489,9 +2572,13 @@
       const b = e.target.closest('button'); if (!b) return;
       if ('auto' in b.dataset) { autoPlay(!autoT); return; }
       autoPlay(false);
+      if ('try' in b.dataset) { tryFrom(); return; }
       if ('live' in b.dataset) { if (S.reviewing) endReview(); else setView(Infinity); } else stepView(+b.dataset.step);
     };
   });
+  $('btnLive').onclick = () => { autoPlay(false); if (S.reviewing) endReview(); else setView(Infinity); };
+  $('btnTry').onclick = tryFrom;
+  $('btnThreat').onclick = toggleThreats;
   $('graph').onclick = (e) => { const b = $('graph').getBoundingClientRect(), n = S.game.history.length; autoPlay(false); setView(Math.round(((e.clientX - b.left) / b.width) * n)); };
   els.moves.onclick = (e) => { const m = e.target.closest('.mv[data-n]'); if (m) setView(+m.dataset.n); };
   $('btnHint').onclick = hint;
@@ -2513,6 +2600,9 @@
     document.startViewTransition(go).ready.then(() => document.documentElement.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] }, { duration: 560, easing: 'cubic-bezier(.5,0,.2,1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
   }
   $('btnMode').onclick = () => { const b = $('btnMode').getBoundingClientRect(); setMode(prefs.mode === 'dark' ? 'light' : 'dark', b.left + b.width / 2, b.top + b.height / 2); };
+
+  /** play on against the computer from the position you are looking at */
+  function tryFrom() { const g = shown(), fen = g.fen(), side = humanColor() || g.turn; autoPlay(false); if (!g.status().over) UI.pickBot({ fen, side }); }
 
   /* ---- chat and reactions ---- */
   const setSpeaker = (c) => { chat.talk = c; Sound.select(); paintChat(); };
@@ -2571,7 +2661,8 @@
     if ((e.key === 'h' || e.key === 'H') && !$('btnHint').disabled && !$('btnHint').classList.contains('hidden')) hint();
     if (e.key === 'Home') { e.preventDefault(); setView(0); }
     if (e.key === 'End') { e.preventDefault(); setView(Infinity); }
-    if (e.key === ' ' && S.reviewing && !e.target.closest('button')) { e.preventDefault(); autoPlay(!autoT); }
+    if ((e.key === 't' || e.key === 'T') && !e.ctrlKey && !e.metaKey) toggleThreats();
+    if (e.key === ' ' && (S.reviewing || S.view) && !e.target.closest('button')) { e.preventDefault(); autoPlay(!autoT); }
     if (e.key.startsWith('Arrow')) autoPlay(false);
     if (e.key === 'ArrowLeft') { e.preventDefault(); stepView(-1); }
     if (e.key === 'ArrowRight') { e.preventDefault(); stepView(1); }
@@ -2589,7 +2680,7 @@
     if ((S.mode !== 'ai' && S.mode !== 'local') || S.replay) return;
     try {
       if (S.over) { localStorage.removeItem(SOLO_KEY); return; }
-      if (S.game.history.length) localStorage.setItem(SOLO_KEY, JSON.stringify({ mode: S.mode, bot: S.ai.bot, my: humanColor(), flipped: S.flipped, moves: S.game.history.map((h) => h.uci), tc: S.tc, clock: clockState(), counted: S.counted, at: Date.now() }));
+      if (S.game.history.length) localStorage.setItem(SOLO_KEY, JSON.stringify({ fen: S.game.startFen === Chess.START ? undefined : S.game.startFen, mode: S.mode, bot: S.ai.bot, my: humanColor(), flipped: S.flipped, moves: S.game.history.map((h) => h.uci), tc: S.tc, clock: clockState(), counted: S.counted, at: Date.now() }));
     } catch (e) { /* storage blocked */ }
   }
   function savedSolo() {
@@ -2600,7 +2691,8 @@
     S.mode = r.mode === 'ai' ? 'ai' : 'local'; S.tc = r.tc || ''; S.counted = !!r.counted;
     S.names = { w: 'White', b: 'Black' };
     if (S.mode === 'ai') { const my = r.my === 'b' ? 'b' : 'w', bot = Faces.bot(r.bot); S.ai = { color: other(my), bot: bot.id }; S.names[my] = myName(); S.names[other(my)] = bot.name; }
-    const g = new Game(); for (const u of r.moves) if (!g.moveUci(String(u))) break;
+    dropWarn();
+    const g = new Game(r.fen); for (const u of r.moves) if (!g.moveUci(String(u))) break;
     S.searchId++; S.thinking = false;
     S.review = null; S.reviewing = false; S.replay = null; S.puzzle = null; S.rush = null; S.pre = null; S.view = null; S.over = null; S.sel = -1; S.legal = []; S.renderedMoves = 0;
     S.game = g; S.clock = r.clock ? makeClock(r.clock.tc, r.clock.left) : null; S.flipped = !!r.flipped;
@@ -2627,7 +2719,7 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.game.history.length && !S.over) stayAwake(); });
 
   UI = Screens({ $, esc, I, S, prefs, savePrefs, applyPrefs, showModal, closeModal, head, toast, leaveThen, startAI, openLocalSetup, openHost, openJoin, openManual, savedRoom, resumeRoom, savedSolo, resumeSolo,
-    startPuzzle, startRush, sidesPicker, bindPicker, timePicker, bindTime, bindName, humanColor, faceOf, newGameButton, beginReview, copyText, loadGame, set3D, setMode, renderMarks, BOARDS, SETS, COLOR_NAME, myName, myFace,
+    startPuzzle, startRush, sidesPicker, bindPicker, timePicker, bindTime, bindName, updateBar, humanColor, faceOf, newGameButton, beginReview, copyText, loadGame, set3D, setMode, renderMarks, BOARDS, SETS, COLOR_NAME, myName, myFace,
     academy: () => AC, install: offerInstall, flipped: () => S.flipped, box: () => els.modalBox, modalSignal: () => modalAbort.signal,
     profileChanged() { const me = humanColor(); if (me) S.names[me] = myName(); updateUI(); } });
   AC = Academy({ $, esc, I, S, prefs, showModal, closeModal, head, toast, bindPicker, confirmBox, leaveThen, leaveOnline, clearGame, clearChat, openLobby, openChat, chatOpen: () => chat.open, myName, box: () => els.modalBox, av: UI.av, mini: UI.mini,

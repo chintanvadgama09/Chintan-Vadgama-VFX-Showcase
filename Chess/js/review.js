@@ -271,8 +271,7 @@ Nf3 d5 g3|King’s Indian attack`.split('\n').map((l) => l.split('|'));
     x.globalAlpha = 0.65; fit(sub, 36, W - 120, 600); x.fillText(sub, 60, 186); x.globalAlpha = 1;
     const B = 880, bx = (W - B) / 2, by = 226, s = B / 8;
     x.save(); x.beginPath(); x.roundRect(bx, by, B, B, 30); x.clip();
-    const paint = (code) => { const w = code[0] === 'w', q = w ? 'w' : 'b';
-      return Pieces.svg(code).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="220" height="220" ').replace('aria-hidden="true">', `><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="0.25">${[0, 0.42, 0.78, 1].map((o, i) => `<stop offset="${o}" stop-color="${v(`--${q}${i + 1}`)}"/>`).join('')}</linearGradient></defs><style>.body{fill:url(#g);stroke:${v(`--${q}s`)};stroke-width:3;stroke-linejoin:round}.d{fill:none;stroke:${v(`--${q}s`)};stroke-width:2.6;stroke-linecap:round}.e{fill:${v(`--${q}e`)}}.hl{fill:#fff;opacity:${w ? 1 : 0.3}}.hs{fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;opacity:${w ? 1 : 0.22}}.sh{fill:rgba(0,0,0,.18)}</style>`); };
+    const paint = (code) => Pieces.svg(code).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="220" height="220" ').replace('aria-hidden="true">', `><style>${Pieces.css(code[0], v)}</style>`);
     const art = {};
     for (const code of new Set(board.filter(Boolean))) art[code] = await picture(paint(code));
     for (let i = 0; i < 64; i++) {

@@ -7,7 +7,7 @@ It is all static files (HTML/CSS/JS), so it runs on GitHub Pages with no build s
 
 | Mode | How it works |
 |---|---|
-| **Play the computer** | Built-in chess engine (alpha-beta search, runs in a background Web Worker). Eight characters, from Pip (beginner) to Rex, each with its own strength, face and lines. Also powers the **Hint** button, the game review and the puzzles. |
+| **Play the computer** | Built-in chess engine (alpha-beta search, runs in a background Web Worker). Eight characters, from Pip (250) to Rex (2150), each with its own rating, openings, habits, weak spot and lines. Also powers the **Hint** button, the game review and the puzzles. |
 | **Pass & Play** | Two players on one device. Undo and optional auto-flip are available. |
 | **Host / Join (room code)** | The host gets a 5-letter code and a share link. The friend types the code or opens the link. Works on the same Wi-Fi or across different networks. Moves go **directly device-to-device** over WebRTC when the networks allow it. When they do not (mobile data, strict routers), the game switches to an **encrypted relay** through two free public MQTT brokers (EMQX and HiveMQ, no account needed). |
 | **Offline pairing** | No internet or broker. The host copies a code to the friend, and the friend sends a reply code back. Both devices must be on the same network. |
@@ -16,6 +16,7 @@ If a connection drops, both sides reconnect by themselves and the game carries o
 
 ## Characters, review and puzzles
 - **Characters** (`faces.js`): your opponent stands beside the board on wide screens, follows your mouse with its eyes and reacts to the game. Under **You** in the menu you build your own face from six pieces, nine colours and five things to wear. Friends online see it.
+- **How the computer players differ** (`BOTS` in `faces.js`, openings and lines in `bots.js`): each has a search depth, a chance to slip, things it likes (checks, castling, trades, bishops on long diagonals...) and something it tends to miss. The choice is made in `choose()` in `engine.js`. The ratings are estimates: the order and the size of the steps were measured by letting neighbours play each other, not against people.
 - **Game review** (`review.js`): after each game the engine checks every move and gives both sides an accuracy score, a graph of who was better, and marks from brilliant to blunder. Step through it with the arrows; a green arrow shows the better move. The same screen names the opening, makes a picture to share and copies the moves as PGN. The engine is a small one, so treat the marks as a good hint and not as the last word.
 - **Puzzles** (`puzzles.js`): 168 positions with one winning move, found by letting this engine play itself. A new one every day (the same for everybody), a path from easy to hard, and **Rush**: as many as you can in 3 minutes with 3 mistakes.
 - **Profile** (`me.js`): wins, streaks, 19 badges and your last 12 games, each of which you can review again. It is kept in this browser only.
@@ -30,7 +31,13 @@ There is a door in here that no menu mentions. It only hides things: the code is
 ## On the board
 - **Plan a move** while the other side is thinking. It is played as soon as it is your turn, if it is still possible. Tap the board to cancel it.
 - **Right-click and drag** to draw arrows, right-click a square to circle it (2D).
-- Keys: ← → step through the moves, Home / End jump, Space plays a review by itself, F flip, V 2D / 3D, C chat, H hint, Esc back.
+- **Back and Forward** buttons under the moves, with jump to the start, play by itself and jump to the end. Looking back never changes the game.
+- **Play from here** appears while you look back: carry on against any character from that position. Such a game is practice and does not count for your stats.
+- **Evaluation bar** beside the board (above it on phones): the light part is White's share. It can be turned off in Settings.
+- **Mistake warning** against the computer: if your move gives a lot away, the game says so before the computer answers, shows the answer and offers to take the move back. It can be turned off in Settings.
+- **Threats** marks your pieces that can be won right now and what attacks them.
+- During an online game the bar, the threats and Play from here are not available, so nobody gets help. They come back when the game is over.
+- Keys: ← → step through the moves, Home / End jump, Space plays them by itself, T threats, F flip, V 2D / 3D, C chat, H hint, Esc back.
 - A game against the computer or on one screen is saved. **Continue** in the menu brings it back after a refresh or after leaving.
 
 ## Install it
@@ -60,7 +67,7 @@ Both work in every mode: against the computer, pass & play, offline pairing and 
 
 ## Features
 - Full chess rules: castling, en passant, promotion picker, check, checkmate, stalemate, 50-move rule, threefold repetition, insufficient material. The move generator passes the standard perft test positions.
-- Original vector pieces with drag & drop or tap-to-move, and legal-move hints.
+- Original vector pieces (`pieces.js`): one outline around the whole piece, a flat colour and one soft shade. Drag & drop or tap-to-move, with legal-move hints.
 - Animations: moves are animated frame by frame with directional motion blur, stretch, afterimages and speed lines. Knights and castling rooks jump in an arc, and pieces squash when they land with a ripple on the square. Captured pieces get knocked off the board after a brief hit-stop. The king wiggles when in check, and the mating move plays in slow motion with a camera punch, a toppling king and confetti. Dragged pieces swing like they're being held from the top.
 - Timer for every mode: 1, 3, 5, 10 or 30 minutes each, plus 3 min +2s and 15 min +10s. Each side's first move is free. Online, the clocks pause while someone is disconnected.
 - Look back through the moves with the arrows, the ← → keys or by clicking a move. Only you see it, and the game is not changed.

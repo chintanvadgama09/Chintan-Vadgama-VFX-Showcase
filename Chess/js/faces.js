@@ -3,6 +3,35 @@
 (function () {
   'use strict';
   const INK = '#1C1A17';
+  // the bodies of the characters. They have thicker heads than the pieces on the board (pieces.js), so a face fits on them
+  const DOME = '<path d="M25 84 C25 77.5 29.5 73 36 73 H64 C70.5 73 75 77.5 75 84 Z"/>';
+  const SLAB = '<rect x="20" y="82" width="60" height="10.5" rx="4.5"/>';
+  const BASE = DOME + SLAB + '<rect x="38" y="70" width="24" height="6"/>';
+  const ROYAL_BODY = '<path d="M36 73 C39 62 41.5 55 40.5 48 H59.5 C58.5 55 61 62 64 73 Z"/><rect x="34" y="62" width="32" height="7.5" rx="3.75"/>';
+  const BAND = '<rect x="29" y="43" width="42" height="8.5" rx="4.25"/>';
+
+  const BODY = {
+    p: '<path d="M39 46 C41 56 37 66 31 75 H69 C63 66 59 56 61 46 Z"/>' +
+       '<path d="M28 84 C28 78 32 74 38 74 H62 C68 74 72 78 72 84 Z"/><rect x="23" y="82" width="54" height="10.5" rx="4.5"/>' +
+       '<rect x="35.5" y="39.5" width="29" height="8.5" rx="4.25"/>' +
+       '<circle cx="50" cy="26.5" r="14.5"/>',
+    r: '<path d="M35 73 L37.5 43 H62.5 L65 73 Z"/>' +
+       '<rect x="32" y="63" width="36" height="8" rx="3"/>' + BASE +
+       '<path d="M27.5 16 H38 V23.5 H45 V16 H55 V23.5 H62 V16 H72.5 V36 C72.5 40.5 70 43.5 65.5 43.5 H34.5 C30 43.5 27.5 40.5 27.5 36 Z"/>',
+    n: '<path d="M32 74 C30 64 33 56 41 50 L30 55.5 C23 58.5 17 53.5 19 47 L35 24 C39 18 45 14.5 52 13.5 L56 5 L62 13.5 C74 18.5 81 33 80 49 C79 60 76 67 73.5 74 Z"/>' + BASE,
+    b: '<path d="M38 73 C40 66 43 62 44 58 H56 C57 62 60 66 62 73 Z"/>' + BASE +
+       '<path d="M50 15 C37 23 32 35 36 44 C38.5 49.5 44 52 50 52 C56 52 61.5 49.5 64 44 C68 35 63 23 50 15 Z"/>' +
+       '<rect x="35" y="50.5" width="30" height="8.5" rx="4.25"/>' +
+       '<circle cx="50" cy="11" r="5.5"/>',
+    q: ROYAL_BODY + BASE +
+       '<path d="M29 46 L22 21 L35 33 L38 15 L46 31 L50 11 L54 31 L62 15 L65 33 L78 21 L71 46 Z"/>' +
+       '<circle cx="22" cy="19.5" r="4.6"/><circle cx="38" cy="13" r="4.6"/><circle cx="50" cy="9" r="4.6"/><circle cx="62" cy="13" r="4.6"/><circle cx="78" cy="19.5" r="4.6"/>' +
+       BAND,
+    k: ROYAL_BODY + BASE +
+       '<rect x="46" y="3" width="8" height="26" rx="2"/><rect x="39" y="9.5" width="22" height="8" rx="2"/>' +
+       '<path d="M30 46 C24 36 27 26.5 36.5 26.5 C43.5 26.5 47.5 31.5 50 35.5 C52.5 31.5 56.5 26.5 63.5 26.5 C73 26.5 76 36 70 46 Z"/>' +
+       BAND,
+  };
   // what part of the piece to show, where the face sits, and where the head ends (for hats)
   const FACE = {
     p: { box: '18 3 64 64', x: 50, y: 27, gap: 6, r: 4.3, mouth: 8, top: 12, w: 14 },
@@ -68,29 +97,39 @@
     const brow = (k) => { if (!M.brow) return ''; const x = f.x + k * f.gap, y = f.y - f.r - 2.6 + M.brow[1]; return `<path d="M${x - 3.6} ${y} H${x + 3.6}" stroke="${pen}" stroke-width="2.3" stroke-linecap="round" transform="rotate(${k < 0 ? M.brow[0] : -M.brow[0]} ${x} ${y})"/>`; };
     const cheeks = mood === 'happy' || mood === 'calm' ? [-1, 1].map((k) => `<ellipse cx="${mx + k * (f.gap + f.r * 0.9)}" cy="${my - 1.5}" rx="2.3" ry="1.4" fill="#FF6B6B" opacity=".4"/>`).join('') : '';
     return `<svg viewBox="${cls === 'full' ? '8 -3 84 102' : f.box}" class="face ${mood} ${cls}" aria-hidden="true"><defs><clipPath id="${id}"><rect x="62" y="-5" width="45" height="110"/></clipPath></defs>` +
-      `<g fill="${body}" stroke="${INK}" stroke-width="3" stroke-linejoin="round">${Pieces.shape(ch.t)}</g>` +
-      `<g clip-path="url(#${id})" fill="${mix(body, shade, 0.55)}" stroke="${INK}" stroke-width="3" stroke-linejoin="round">${Pieces.shape(ch.t)}</g>` + // the side away from the light
+      `<g fill="${INK}" stroke="${INK}" stroke-width="6" stroke-linejoin="round">${BODY[ch.t]}</g><g fill="${body}">${BODY[ch.t]}</g>` + // one outline around the whole body
+      `<g clip-path="url(#${id})" fill="${mix(body, shade, 0.55)}">${BODY[ch.t]}</g>` + // the side away from the light
       `<g class="look">${under ? wear : ''}${hidden ? '' : eye(-1) + eye(1)}${brow(-1)}${brow(1)}${cheeks}${MOUTH[M.m](mx, my, s, pen)}${under ? '' : wear}</g></svg>`;
   }
 
   /* ---------------- the eight computer opponents, weakest first ----------------
-     lv: how deep it looks, how long it may think, and how much it fudges the scores (noise) */
+     lv: how deep it looks, how long it may think, how much it fudges the scores (noise), and its character (see engine.js).
+     rating: an estimate. The steps between them were measured by letting them play hundreds of games against each other.
+     pace: how long it takes over a move, in ms. likes and weak: what the picker says, in words, about lv */
   const BOTS = [
-    { id: 'pip', name: 'Pip', t: 'p', c: 0, x: 'beanie', lv: { depth: 1, time: 300, noise: 430 }, tag: 'Still learning which way pawns go.', style: 'Beginner',
+    { id: 'pip', name: 'Pip', t: 'p', c: 0, x: 'beanie', lv: { depth: 1, time: 300, noise: 130, slip: 0.85, like: { p: 30, edge: 30, q: 10 } }, rating: 250, style: 'Beginner', pace: [500, 1500],
+      likes: 'Pushing pawns, any pawns', weak: 'Leaves pieces where you can take them', tag: 'Still learning which way pawns go.',
       hi: ['Hi! I’m Pip. Is the horse the one that jumps?', 'I practised all morning! Mostly snacks.'], win: ['I WON? Can we take a picture?'], lose: ['Aww. You’re really good! Again?'] },
-    { id: 'biscuit', name: 'Biscuit', t: 'n', c: 1, x: 'scarf', lv: { depth: 1, time: 400, noise: 230 }, tag: 'Jumps first, thinks later.', style: 'Easy',
+    { id: 'biscuit', name: 'Biscuit', t: 'n', c: 1, x: 'scarf', lv: { depth: 1, time: 300, noise: 60, slip: 0.38, blind: 'diagonal', like: { n: 45, check: 35 } }, rating: 500, style: 'Beginner', pace: [400, 1200],
+      likes: 'Knights and surprise checks', weak: 'Misses long diagonals', tag: 'Jumps first, thinks later.',
       hi: ['Neigh! I mean, good luck.', 'Let’s gallop. I have no plan at all.'], win: ['Yeehaw! Never saw it coming. Me neither.'], lose: ['I jumped into that one, didn’t I?'] },
-    { id: 'olive', name: 'Olive', t: 'b', c: 5, x: 'leaf', lv: { depth: 2, time: 600, noise: 125 }, tag: 'Only sees diagonals.', style: 'Casual',
+    { id: 'olive', name: 'Olive', t: 'b', c: 5, x: 'leaf', lv: { depth: 2, time: 500, noise: 32, slip: 0.08, blind: 'line', like: { b: 45 } }, rating: 750, style: 'Intermediate', pace: [600, 1700],
+      likes: 'Bishops on the longest diagonals', weak: 'Misses rooks and queens on open lines', tag: 'Only sees diagonals.',
       hi: ['Hello! Let’s meet on the light squares.', 'I’m a little sideways today.'], win: ['Diagonally delicious.'], lose: ['Straight lines. My one weakness.'] },
-    { id: 'boulder', name: 'Boulder', t: 'r', c: 6, x: 'cracks', lv: { depth: 2, time: 700, noise: 55 }, tag: 'Slow. Solid. Grumpy before noon.', style: 'Steady',
+    { id: 'boulder', name: 'Boulder', t: 'r', c: 6, x: 'cracks', lv: { depth: 2, time: 600, noise: 44, slip: 0.095, like: { castle: 60, shelter: 35, trade: -20, r: 12 } }, rating: 1000, style: 'Intermediate', pace: [1200, 2600],
+      likes: 'Castling early and keeping its walls up', weak: 'Slow to attack', tag: 'Slow. Solid. Grumpy before noon.',
       hi: ['Hmph. Sit.', 'I have been here since the board was a forest.'], win: ['The wall stands.'], lose: ['Hmph. Even mountains crumble.'] },
-    { id: 'dash', name: 'Dash', t: 'n', c: 3, x: 'goggles', lv: { depth: 3, time: 700, noise: 34 }, tag: 'Plays fast and never looks back.', style: 'Club',
+    { id: 'dash', name: 'Dash', t: 'n', c: 3, x: 'goggles', lv: { depth: 3, time: 600, noise: 25, slip: 0.05, like: { check: 40, attack: 9, push: 5, q: 12, trade: -10 } }, rating: 1250, style: 'Advanced', pace: [120, 350],
+      likes: 'Running straight at your king', weak: 'Rushes, and leaves things behind', tag: 'Plays fast and never looks back.',
       hi: ['Ready? Set? You’re already late!', 'Blink and you’ll miss my queen.'], win: ['New lap record!'], lose: ['Okay. That corner was sharper than I thought.'] },
-    { id: 'marlow', name: 'Marlow', t: 'b', c: 2, x: 'monocle', lv: { depth: 4, time: 1300, noise: 9 }, tag: 'Has read one book on tactics. Twice.', style: 'Sharp',
+    { id: 'marlow', name: 'Marlow', t: 'b', c: 2, x: 'monocle', lv: { depth: 4, time: 1000, noise: 21, slip: 0.02, like: { check: 20, attack: 6, trade: -18 } }, rating: 1550, style: 'Advanced', pace: [900, 2200],
+      likes: 'Gambits, traps and messy positions', weak: 'Gives pawns away to get them', tag: 'Has read one book on tactics. Twice.',
       hi: ['Ah, a challenger. Do mind the carpet.', 'Chapter one: never trust a quiet move.'], win: ['Precisely as foretold on page forty.'], lose: ['Remarkable. I must write this down.'] },
-    { id: 'vera', name: 'Vera', t: 'q', c: 4, x: 'lashes', lv: { depth: 6, time: 1700, noise: 0 }, tag: 'Very polite, right up to move ten.', style: 'Expert',
+    { id: 'vera', name: 'Vera', t: 'q', c: 4, x: 'lashes', lv: { depth: 5, time: 1500, noise: 8, slip: 0.007, like: { castle: 25, trade: 6, cash: 28, q: 6 } }, rating: 1850, style: 'Master', pace: [800, 1900],
+      likes: 'Swapping pieces once it is ahead', weak: 'Very few. Keep it complicated', tag: 'Very polite, right up to move ten.',
       hi: ['Darling, do get comfortable. This won’t take long.', 'Lovely position you have. Shame about it.'], win: ['Beautifully played, darling. Mostly by me.'], lose: ['Well! I do enjoy a worthy rival.'] },
-    { id: 'rex', name: 'Rex', t: 'k', c: 7, x: 'shades', lv: { depth: 64, time: 3000, noise: 0 }, tag: 'Thinks for up to three seconds. Never blinks.', style: 'Boss',
+    { id: 'rex', name: 'Rex', t: 'k', c: 7, x: 'shades', lv: { depth: 64, time: 3000, noise: 0 }, rating: 2150, style: 'Master', pace: [500, 1200],
+      likes: 'Looking further ahead than you', weak: 'None that anybody has found', tag: 'Thinks for up to three seconds. Never blinks.',
       hi: ['…', 'You may begin. I already have.'], win: ['Expected.'], lose: ['…Impossible. Again.'] },
   ];
   // lives behind the hidden door, see academy.js

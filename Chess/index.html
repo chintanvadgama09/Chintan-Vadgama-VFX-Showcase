@@ -14,20 +14,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=27">
-  <link rel="stylesheet" href="css/features.css?v=27">
-  <link rel="stylesheet" href="css/academy.css?v=27">
+  <link rel="stylesheet" href="css/style.css?v=28">
+  <link rel="stylesheet" href="css/features.css?v=28">
+  <link rel="stylesheet" href="css/academy.css?v=28">
 </head>
 <body>
-  <!-- piece shading + motion-blur filters (filled in by app.js) -->
+  <!-- motion-blur filters (filled in by app.js) -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs id="fxDefs">
-      <linearGradient id="pW" x1="0" y1="0" x2="1" y2="0.25">
-        <stop offset="0" style="stop-color:var(--w1)"/><stop offset="0.42" style="stop-color:var(--w2)"/><stop offset="0.78" style="stop-color:var(--w3)"/><stop offset="1" style="stop-color:var(--w4)"/>
-      </linearGradient>
-      <linearGradient id="pB" x1="0" y1="0" x2="1" y2="0.25">
-        <stop offset="0" style="stop-color:var(--b1)"/><stop offset="0.42" style="stop-color:var(--b2)"/><stop offset="0.78" style="stop-color:var(--b3)"/><stop offset="1" style="stop-color:var(--b4)"/>
-      </linearGradient>
     </defs>
   </svg>
   <header class="nav">
@@ -49,6 +43,7 @@
     <section class="stage">
       <div class="player" id="cardTop"></div>
       <div id="boardWrap" class="board-wrap">
+        <div id="evalBar" class="eval hidden" title="Who is better, according to the engine"><i></i><b></b></div>
         <div id="board" class="board">
           <div id="squares"></div>
           <div id="pieces"></div>
@@ -68,6 +63,7 @@
         <span id="reviewText"></span>
         <button class="rv" data-step="1" title="Next move"><i class="ico" data-i="next"></i></button>
         <button class="rv hidden" data-auto title="Play the moves by themselves"><i class="ico" data-i="play"></i></button>
+        <button class="rv" data-try title="Play a computer opponent from this position"><i class="ico" data-i="branch"></i><span>Play from here</span></button>
         <button class="rv-live" data-live>Back to game</button>
       </div>
       <div class="player" id="cardBottom"></div>
@@ -86,15 +82,18 @@
       <div class="card side" id="side">
         <div class="card-head">
           <div class="tabs" id="tabs"><button data-tab="moves" class="on">Moves<small id="moveCount"></small></button><button data-tab="chat">Chat<b class="badge hidden"></b></button></div>
-          <div class="mv-nav" id="mvNav">
-            <button class="rv-live hidden" id="btnLive" data-live>Back to game</button>
-            <button class="rv" id="btnPrev" data-step="-1" title="Look back one move (←)"><i class="ico" data-i="prev"></i></button>
-            <button class="rv" id="btnNext" data-step="1" title="Forward one move (→)"><i class="ico" data-i="next"></i></button>
-            <button class="rv hidden" data-auto title="Play the moves by themselves (Space)"><i class="ico" data-i="play"></i></button>
-          </div>
+          <button class="rv-live hidden" id="btnLive" data-live>Back to game</button>
         </div>
         <div id="graph" class="graph hidden" title="Who was better. Click to jump there."></div>
         <div id="moveList" class="move-list"></div>
+        <button id="btnTry" class="try hidden" data-try title="Play a computer opponent from the position on the board"><i class="ico" data-i="branch"></i><span>Play from here</span></button>
+        <div class="mv-nav" id="mvNav">
+          <button class="rv" id="btnFirst" data-step="-9999" title="To the start (Home)"><i class="ico" data-i="first"></i></button>
+          <button class="rv" id="btnPrev" data-step="-1" title="Back one move (←)"><i class="ico" data-i="prev"></i></button>
+          <button class="rv" data-auto title="Play the moves by themselves (Space)"><i class="ico" data-i="play"></i></button>
+          <button class="rv" id="btnNext" data-step="1" title="Forward one move (→)"><i class="ico" data-i="next"></i></button>
+          <button class="rv" id="btnLast" data-step="9999" title="To the latest move (End)"><i class="ico" data-i="last"></i></button>
+        </div>
         <section id="chat" class="chat" aria-label="Chat">
           <div class="chat-head"><b>Chat</b><span id="chatWith"></span><button class="m-close" id="chatClose" title="Close chat"><i class="ico" data-i="x"></i></button></div>
           <div id="chatLog" class="chat-log" aria-live="polite"></div>
@@ -123,6 +122,7 @@
           <button id="btnChat" class="tool small-only"><i class="ico" data-i="chat"></i><span>Chat</span><b class="badge hidden"></b></button>
           <button id="btnMore" class="tool small-only"><i class="ico" data-i="dots"></i><span>More</span></button>
           <div class="more" id="more">
+            <button id="btnThreat" class="tool" title="Mark your pieces that can be taken right now (T)"><i class="ico" data-i="target"></i><span>Threats</span></button>
             <button id="btnFlip" class="tool"><i class="ico" data-i="flip"></i><span>Flip</span></button>
             <button id="btnDraw" class="tool"><i class="ico" data-i="equal"></i><span>Draw</span></button>
             <button id="btnResign" class="tool"><i class="ico" data-i="flag"></i><span>Resign</span></button>
@@ -138,27 +138,28 @@
   <div id="toasts"></div>
   <div id="modal" class="modal-backdrop hidden"><div class="modal" id="modalBox"></div></div>
 
-  <script src="js/chess.js?v=27"></script>
-  <script src="js/engine.js?v=27"></script>
-  <script src="js/pieces.js?v=27"></script>
-  <script src="js/icons.js?v=27"></script>
-  <script src="js/faces.js?v=27"></script>
-  <script src="js/puzzles.js?v=27"></script>
-  <script src="js/me.js?v=27"></script>
-  <script src="js/review.js?v=27"></script>
-  <script src="js/fx.js?v=27"></script>
-  <script src="js/react2d.js?v=27"></script>
-  <script src="js/banter.js?v=27"></script>
-  <script src="js/relay.js?v=27"></script>
-  <script src="js/net.js?v=27"></script>
-  <script src="js/models3d.js?v=27"></script>
-  <script src="js/gags3d.js?v=27"></script>
-  <script src="js/view3d.js?v=27"></script>
-  <script src="js/openings.js?v=27"></script>
-  <script src="js/openings2.js?v=27"></script>
-  <script src="js/coach.js?v=27"></script>
-  <script src="js/academy.js?v=27"></script>
-  <script src="js/screens.js?v=27"></script>
-  <script src="js/app.js?v=27"></script>
+  <script src="js/chess.js?v=28"></script>
+  <script src="js/engine.js?v=28"></script>
+  <script src="js/pieces.js?v=28"></script>
+  <script src="js/icons.js?v=28"></script>
+  <script src="js/faces.js?v=28"></script>
+  <script src="js/bots.js?v=28"></script>
+  <script src="js/puzzles.js?v=28"></script>
+  <script src="js/me.js?v=28"></script>
+  <script src="js/review.js?v=28"></script>
+  <script src="js/fx.js?v=28"></script>
+  <script src="js/react2d.js?v=28"></script>
+  <script src="js/banter.js?v=28"></script>
+  <script src="js/relay.js?v=28"></script>
+  <script src="js/net.js?v=28"></script>
+  <script src="js/models3d.js?v=28"></script>
+  <script src="js/gags3d.js?v=28"></script>
+  <script src="js/view3d.js?v=28"></script>
+  <script src="js/openings.js?v=28"></script>
+  <script src="js/openings2.js?v=28"></script>
+  <script src="js/coach.js?v=28"></script>
+  <script src="js/academy.js?v=28"></script>
+  <script src="js/screens.js?v=28"></script>
+  <script src="js/app.js?v=28"></script>
 </body>
 </html>

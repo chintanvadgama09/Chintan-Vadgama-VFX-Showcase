@@ -40,7 +40,7 @@
         </div>
         ${go}
         <div class="h-grid">
-          <button class="h-tile h-ai" id="mAI"><span class="h-txt"><b>Play the computer</b><span>Eight characters, from ${bots[0].name} to ${bots[7].name}</span></span>
+          <button class="h-tile h-ai" id="mAI"><span class="h-txt"><b>Play the computer</b><span>Eight characters, from ${bots[0].name} (${bots[0].rating}) to ${bots[7].name} (${bots[7].rating})</span></span>
             <span class="line-up">${[7, 3, 1, 6, 4, 0].map((k, i) => `<span style="--i:${i}">${Faces.svg(bots[k], Me.beaten(bots[k].id) ? 'sad' : 'calm')}</span>`).join('')}</span></button>
           <div class="h-tile h-friend"><span class="h-txt"><b>Play a friend</b><span>On the same Wi-Fi or anywhere</span></span>
             <button class="btn dark" id="mHost">${I('wifi')}Create a room</button>
@@ -70,28 +70,33 @@
     }
 
     /* ================= CHOOSE AN OPPONENT ================= */
-    function pickBot() {
-      let id = Faces.bot(prefs.bot).id, side = prefs.aiSide;
-      const show = (mood) => { const b = Faces.bot(id), n = bots.indexOf(b) + 1, r = Me.data.bots[id];
-        return `<div class="p-face">${Faces.svg(b, mood)}</div><div class="p-txt"><small>${b.style}</small><b>${b.name}</b><span>${b.tag}</span>
-          <span class="p-bars" title="Strength ${n} of 8">${bots.map((_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>${r ? `<em>You ${r.w}, ${b.name} ${r.l}${r.d ? `, draws ${r.d}` : ''}</em>` : '<em>You haven’t played yet</em>'}</div>`; };
+    /** from = { fen, side }: play on from a position instead of starting a new game */
+    function pickBot(from) {
+      if (!from || !from.fen) from = null;
+      let id = Faces.bot(prefs.bot).id, side = from ? from.side : prefs.aiSide;
+      const show = (mood) => { const b = Faces.bot(id), r = Me.data.bots[id];
+        return `<div class="p-face">${Faces.svg(b, mood)}</div><div class="p-txt"><small>${b.style}</small><b>${b.name}</b><span>${b.tag}</span>${r ? `<em>You ${r.w}, ${b.name} ${r.l}${r.d ? `, draws ${r.d}` : ''}</em>` : '<em>You haven’t played yet</em>'}</div><div class="p-rate" title="An estimate, measured by letting the eight play each other"><b>${b.rating}</b><small>rating</small></div>`; };
+      const traits = () => { const b = Faces.bot(id); return `<div><small>Likes</small>${b.likes}</div><div><small>Weak spot</small>${b.weak}</div>`; };
+      const groups = [...new Set(bots.map((b) => b.style))];
+      const face = (b) => `<button data-v="${b.id}" class="${b.id === id ? 'on' : ''}" title="${b.name}, ${b.rating}" style="--c:${Faces.pastel(b)}">${Faces.svg(b, 'calm')}<small>${b.name}</small><em>${b.rating}</em>${Me.beaten(b.id) ? `<i class="crown" title="Beaten">${Pieces.glyph('q')}</i>` : ''}</button>`;
       modal(`
-        ${head('Pick an opponent', '')}
+        ${from ? head('Play from here', 'You start from the position on the board. It is for practice and does not count for your stats.') : head('Pick an opponent', '')}
         <div class="stack">
           <div class="pick" id="botShow"></div>
-          <div class="bots" id="botPick">${bots.map((b) => `<button data-v="${b.id}" class="${b.id === id ? 'on' : ''}" title="${b.name}" style="--c:${Faces.pastel(b)}">${Faces.svg(b, 'calm')}<small>${b.name}</small>${Me.beaten(b.id) ? `<i class="crown" title="Beaten">${Pieces.glyph('q')}</i>` : ''}</button>`).join('')}</div>
+          <div class="traits" id="botTraits"></div>
+          <div class="bots" id="botPick">${groups.map((g) => `<div class="b-group"><span>${g}</span>${bots.filter((b) => b.style === g).map(face).join('')}</div>`).join('')}</div>
           <div class="label">You play</div>
           ${A.sidesPicker('aiSide', side)}
-          ${A.timePicker('aiTime')}
+          ${from ? '' : A.timePicker('aiTime')}
         </div>
         <div class="m-foot"><button class="btn" id="aiBack">${I('back')}Back</button><button class="btn accent" id="aiGo"></button></div>`, () => {
-        const paint = (mood) => { const el = $('botShow'); el.innerHTML = show(mood); el.style.background = Faces.pastel(Faces.bot(id)); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); $('aiGo').innerHTML = `Play ${Faces.bot(id).name}${I('arrow')}`; };
+        const paint = (mood) => { const el = $('botShow'); el.innerHTML = show(mood); el.style.background = Faces.pastel(Faces.bot(id)); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); $('botTraits').innerHTML = traits(); $('aiGo').innerHTML = `Play ${Faces.bot(id).name}${I('arrow')}`; };
         paint('happy');
         A.bindPicker('botPick', (v) => { id = v; paint('happy'); });
         A.bindPicker('aiSide', (v) => { side = v; });
-        A.bindTime('aiTime');
-        $('aiBack').onclick = home;
-        $('aiGo').onclick = () => { prefs.bot = id; prefs.aiSide = side; A.savePrefs(); A.startAI(id, side); };
+        if (!from) A.bindTime('aiTime');
+        $('aiBack').onclick = from ? A.closeModal : home;
+        $('aiGo').onclick = () => { prefs.bot = id; if (!from) prefs.aiSide = side; A.savePrefs(); if (from) A.leaveThen(() => A.startAI(id, side, from.fen)); else A.startAI(id, side); };
       }, { cls: 'wide' });
     }
 
@@ -189,7 +194,7 @@
           ${panel('stTab', 'game', tab, `
             <div class="label">Animation speed</div>
             ${pickOf('spd', [[0.6, 'Snappy'], [1, 'Normal'], [1.6, 'Cinematic']], prefs.speed)}
-            <div>${tog('tSound', 'Sound effects', prefs.sound)}${navigator.vibrate ? tog('tBuzz', 'Vibration', prefs.buzz) : ''}${tog('tHints', 'Show legal moves', prefs.hints)}${tog('tPre', 'Plan your next move while waiting', prefs.premove)}${tog('tCoords', 'Board coordinates', prefs.coords)}${tog('tFlip', 'Auto-flip board in pass &amp; play', prefs.autoFlip)}${tog('tTalk', 'Computer chats back', prefs.banter)}${tog('tFx', 'Reduce effects', prefs.reduceFx)}</div>`)}
+            <div>${tog('tSound', 'Sound effects', prefs.sound)}${navigator.vibrate ? tog('tBuzz', 'Vibration', prefs.buzz) : ''}${tog('tHints', 'Show legal moves', prefs.hints)}${tog('tEval', 'Evaluation bar beside the board', prefs.evalBar)}${tog('tGuard', 'Warn me when I make a big mistake', prefs.guard)}${tog('tPre', 'Plan your next move while waiting', prefs.premove)}${tog('tCoords', 'Board coordinates', prefs.coords)}${tog('tFlip', 'Auto-flip board in pass &amp; play', prefs.autoFlip)}${tog('tTalk', 'Computer chats back', prefs.banter)}${tog('tFx', 'Reduce effects', prefs.reduceFx)}</div>`)}
           ${panel('stTab', 'three', tab, `
             <div class="label">Pieces (3D)</div>
             ${pickOf('fin', [['toy', 'Toy'], ['wood', 'Wood'], ['metal', 'Metal'], ['jelly', 'Jelly']], prefs.finish)}
@@ -205,6 +210,7 @@
         const bind = (id, fn) => { if ($(id)) $(id).onchange = (e) => { fn(e.target.checked); done(); A.renderMarks(); }; };
         $('tDark').onchange = (e) => { const r = e.target.getBoundingClientRect(); A.setMode(e.target.checked ? 'dark' : 'light', r.left + r.width / 2, r.top + r.height / 2); };
         bind('tSound', (v) => { prefs.sound = v; }); bind('tBuzz', (v) => { prefs.buzz = v; }); bind('tHints', (v) => { prefs.hints = v; }); bind('tPre', (v) => { prefs.premove = v; });
+        bind('tEval', (v) => { prefs.evalBar = v; A.updateBar(); }); bind('tGuard', (v) => { prefs.guard = v; });
         bind('tCoords', (v) => { prefs.coords = v; }); bind('tFlip', (v) => { prefs.autoFlip = v; }); bind('tTalk', (v) => { prefs.banter = v; }); bind('tFx', (v) => { prefs.reduceFx = v; });
         $('tView').onchange = (e) => A.set3D(e.target.checked);
         bind('tFaces', (v) => { prefs.faces = v; }); bind('tGags', (v) => { prefs.gags = v; }); bind('tCine', (v) => { prefs.cine = v; });
@@ -219,7 +225,7 @@
       const title = !w ? 'It’s a draw' : !me ? `${COLOR_NAME[w]} wins` : won ? 'You win!' : `${esc(S.names[w])} wins`;
       const kicker = !w ? 'Game drawn' : res.reason === 'checkmate' ? 'Checkmate' : `By ${esc(res.reason)}`;
       const score = S.mode === 'ai' ? Me.data.bots[S.ai.bot] : null;
-      const enough = !!S.review;
+      const enough = !!S.review, up = S.mode === 'ai' && won && w && bots[bots.findIndex((b) => b.id === S.ai.bot) + 1]; // beaten: on to the next one
       modal(`
         <div class="result-hero ${cls}"><div class="r-face small">${Faces.svg(A.faceOf(l), w ? 'sad' : 'calm')}</div><div class="r-face">${Faces.svg(A.faceOf(w || 'w'), w ? 'happy' : 'calm')}</div>
           <div class="kicker">${kicker}</div><h2>${title}</h2><p>${w ? `In ${plural(n, 'move')}` : `By ${esc(res.reason)}, after ${plural(n, 'move')}`}.${score && score.w + score.l > 1 ? ` You ${score.w}, ${esc(S.names[S.ai.color])} ${score.l}.` : ''}</p></div>
@@ -227,10 +233,12 @@
         <div id="endMedals">${medals(badges)}</div>
         <div class="stack">
           <button class="cta accent" id="goAgain">${I('refresh')}<span>${S.mode === 'online' ? 'Rematch, colours swapped' : 'Play again'}</span></button>
+          ${up ? `<button class="btn next-bot" id="goUp" style="background:${Faces.pastel(up)}">${Faces.svg(up, 'smug')}<span>Next: ${up.name} (${up.rating})</span>${I('arrow')}</button>` : ''}
           <div class="row">${enough ? `<button class="btn" id="goReview" disabled>${I('eye')}Review</button>` : `<button class="btn" id="goLook">${I('eye')}Board</button>`}<button class="btn" id="goShare">${I('share')}Share</button><button class="btn" id="goMenu">${I('grid')}Menu</button></div>
         </div>`, () => {
         $('goAgain').onclick = () => { A.closeModal(); A.newGameButton(true); };
         $('goMenu').onclick = home;
+        if ($('goUp')) $('goUp').onclick = () => { prefs.bot = up.id; A.savePrefs(); A.startAI(up.id, prefs.aiSide); };
         $('goShare').onclick = () => share(() => gameOver(S.over, []));
         if ($('goLook')) $('goLook').onclick = A.closeModal;
         if ($('goReview')) $('goReview').onclick = A.beginReview;
