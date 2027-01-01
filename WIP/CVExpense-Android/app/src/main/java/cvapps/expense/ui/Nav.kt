@@ -117,7 +117,7 @@ sealed interface Page {
     class EditWho(val id: String) : Page
     class Due(val id: String) : Page
     data object Split : Page
-    class Limit(val title: String, val sub: String, val value: Double, val hints: List<Pair<String, Double>>, val onSave: (Double) -> Unit) : Page
+    class Limit(val title: String, val sub: String, val value: Double, val hints: List<Pair<String, Double>>, val off: String = "", val onSave: (Double) -> Unit) : Page
     // trips
     class TripView(val id: String) : Page
     /** Something somebody paid for on a trip. */
@@ -132,6 +132,9 @@ sealed interface Page {
     data object PastPays : Page
     /** Looking back on a month, or with [year] on the whole year [month] is in. */
     class Recap(val month: Int, val year: Boolean = false) : Page
+    /** Everything left so far, month by month. */
+    data object Balance : Page
+    data object Goal : Page
     data object Search : Page
     data object Settings : Page
     data object Currency : Page
@@ -142,7 +145,7 @@ sealed interface Page {
 /** Something open on top of the tabs. It grows out of [from] and goes back there when closed. */
 @Stable
 class Overlay(val page: Page, val from: Rect?, val fromR: Dp, val fill: Color?, val icon: String?) {
-    val full = page === Page.Settings || page is Page.Who || page is Page.TripView || page === Page.AutoPay || page is Page.Recap
+    val full = page === Page.Settings || page is Page.Who || page is Page.TripView || page === Page.AutoPay || page === Page.Balance || page is Page.Recap
     val p = Animatable(0f)
     var dy by mutableFloatStateOf(0f)
     var leaving by mutableStateOf(false)

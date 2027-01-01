@@ -438,7 +438,7 @@ fun LimitSheet(pg: Page.Limit) {
         if (pg.hints.isNotEmpty()) { ChipRow { for ((l, v) in pg.hints) Chip("$l · ${money(v, sn.cur, dec = 0)}", ty.value == v) { ty.expr = trimNum(v); ty.fresh = true; buzz.tick() } }; Spacer(Modifier.height(10.dp)) }
         Box(Modifier.padding(horizontal = 16.dp)) { Keypad(ty) }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
-            if (pg.value > 0) Btn(t("x.no_limit"), h = 52.dp) { pg.onSave(0.0); buzz.confirm(); close() }
+            if (pg.value > 0) Btn(pg.off.ifEmpty { t("x.no_limit") }, h = 52.dp) { pg.onSave(0.0); buzz.confirm(); close() }
             Btn(t("x.set"), look = Look.Solid, modifier = Modifier.weight(1f), h = 52.dp) { if (ty.value > 0) { pg.onSave(ty.value); buzz.confirm(); close() } else { ty.no(); buzz.reject() } }
         }
         BottomGap()

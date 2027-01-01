@@ -83,6 +83,8 @@ object Hub {
     var scale by mutableFloatStateOf(1.1f); private set
     var compact by mutableStateOf(false); private set
     var haptics by mutableStateOf(true); private set
+    /** Home and the widget show the total balance first, with this month below it. */
+    var total by mutableStateOf(false); private set
     var range by mutableStateOf("30D"); private set
     /** Ask for the phone's fingerprint or PIN when the app opens. */
     var lock by mutableStateOf(false); private set
@@ -102,6 +104,7 @@ object Hub {
         scale = prefs.getFloat("fs", 1.1f)
         compact = prefs.getBoolean("compact", false)
         haptics = prefs.getBoolean("haptics", true)
+        total = prefs.getBoolean("total", false)
         range = prefs.getString("range", "30D")!!
         lock = prefs.getBoolean("lock", false); locked = lock
         bellHour = Bell.hour(app)
@@ -137,7 +140,7 @@ object Hub {
         store = s; user = u
         s.start { raw -> build(s, raw) }
     }
-    private fun end() { store?.stop(); store = null; ready.value = null; lastRaw = null; offeredImport = false; ranRules.clear() }
+    private fun end() { store?.stop(); store = null; ready.value = null; lastRaw = null; offeredImport = false; ranRules.clear(); kept.clear() }
 
     /** Runs on the store's background thread: sort, total and rate everything before the UI sees it. */
     private fun build(s: Store, raw: Raw) {
@@ -155,10 +158,20 @@ object Hub {
             snap = sn; ready.value = sn
             if (phase != Phase.App) { phase = Phase.App; Pays.catchUp() }
             if (s.cloud && !offeredImport) offerImport()
-            runRules(sn)
+            runRules(sn); keepBudgets(sn)
         }
-        if (store === s) runCatching { Bell.sync(ctx, sn); Widget.sync(ctx, sn, accent.toArgb(), lock) }
+        if (store === s) runCatching { Bell.sync(ctx, sn); Widget.sync(ctx, sn, accent.toArgb(), lock, total) }
     }
+
+    /** Writes down the budget of every finished month, once. Waits while offline: another phone may know better. */
+    private val kept = HashSet<String>()
+    private fun keepBudgets(sn: Snap) {
+        if (sn.status != "synced" && sn.status != "local") return
+        val new = unkept(sn.a, sn.s).filter { kept.add(it.key) }
+        if (new.isNotEmpty()) save("budgets" to sn.s.budgets + new)
+    }
+    fun setMonthBudget(m: Int, v: Double) = save("budgets" to snap?.s?.budgets.orEmpty() + (monthKey(m) to v))
+    fun setGoal(name: String, amount: Double) = save("goal" to mapOf("name" to name.trim().take(40), "amount" to amount))
 
     // ── entries that add themselves every month ───────────────
     private val ranRules = HashSet<String>()
@@ -196,7 +209,8 @@ object Hub {
     /** Coming back within a minute (picking a contact, sharing a reminder) does not ask again. */
     fun back() { visible = true; if (lock && leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > 60_000) locked = true }
     fun unlock() { locked = false }
-    fun chooseLock(v: Boolean) { lock = v; prefs.edit { putBoolean("lock", v) }; snap?.let { Widget.sync(ctx, it, accent.toArgb(), v) } }
+    fun chooseLock(v: Boolean) { lock = v; prefs.edit { putBoolean("lock", v) }; snap?.let { Widget.sync(ctx, it, accent.toArgb(), v, total) } }
+    fun chooseTotal(v: Boolean) { total = v; prefs.edit { putBoolean("total", v) }; snap?.let { Widget.sync(ctx, it, accent.toArgb(), lock, v) } }
     fun chooseBell(h: Int) { bellHour = h; Bell.setHour(ctx, h) }
 
     // ── account ───────────────────────────────────────────────
@@ -426,7 +440,12 @@ object Hub {
     fun join(code: String, done: (String) -> Unit) = link { val id = it.join(code); done(id) }
 
     // ── settings ──────────────────────────────────────────────
-    fun save(vararg patch: Pair<String, Any?>) { store?.save(mapOf(*patch)) }
+    fun save(vararg patch: Pair<String, Any?>) {
+        val p = mapOf(*patch); val sn = snap
+        // a new budget is for this month on; finished months keep the one they had
+        val old = if (sn != null && "monthlyBudget" in p) unkept(sn.a, sn.s) else emptyMap()
+        store?.save(if (old.isEmpty()) p else p + ("budgets" to sn!!.s.budgets + old))
+    }
     fun setBudget(cat: String, v: Double) { save("catBudgets" to (snap?.s?.catBudgets.orEmpty() + (cat to v))) }
     fun setCustomCats(list: List<Cat>) { save("customCats" to list.map { it.toMap() }) }
 
@@ -471,6 +490,8 @@ object Hub {
             val rules = old.rules.filter { r -> s.rules.none { it.id == r.id } }; if (rules.isNotEmpty()) put("recurring", (s.rules + rules).map { it.toMap() })
             val limits = old.catBudgets.filter { (k, v) -> v > 0 && (s.catBudgets[k] ?: 0.0) <= 0 }; if (limits.isNotEmpty()) put("catBudgets", s.catBudgets + limits)
             val known = old.payees.filter { (k, _) -> k !in s.payees }; if (known.isNotEmpty()) put("payees", (s.payees + known).mapValues { it.value.toMap() })
+            val months = old.budgets.filter { (k, _) -> k !in s.budgets }; if (months.isNotEmpty()) put("budgets", s.budgets + months)
+            if (s.goal == null && old.goal != null) put("goal", mapOf("name" to old.goal.name, "amount" to old.goal.amount))
             if (s.monthlyBudget <= 0 && old.monthlyBudget > 0) put("monthlyBudget", old.monthlyBudget)
             if (s.maxLimit <= 0 && old.maxLimit > 0) put("maxLimit", old.maxLimit)
             if (sn.txns.isEmpty() && sn.lend.people.isEmpty() && from["currency"] != null) put("currency", old.currency)

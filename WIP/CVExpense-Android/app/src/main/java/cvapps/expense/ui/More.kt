@@ -86,7 +86,7 @@ import kotlin.math.abs
 
 // ── settings ──────────────────────────────────────────────────
 @Composable
-private fun SetRow(title: String, sub: String? = null, stacked: Boolean = false, ctl: @Composable () -> Unit) {
+fun SetRow(title: String, sub: String? = null, stacked: Boolean = false, ctl: @Composable () -> Unit) {
     if (stacked) Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) { Tx(title, Ty.body); if (sub != null) Tx(sub, Ty.xs, pal.dim); Spacer(Modifier.height(10.dp)); ctl() }
     else Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f).padding(end = 12.dp)) { Tx(title, Ty.body); if (sub != null) Tx(sub, Ty.xs, pal.dim) }; ctl() }
 }
@@ -217,6 +217,7 @@ fun SettingsPage() {
                     val host = act ?: return@Toggle
                     if (!on) Lock.ask(host) { Hub.chooseLock(false) } else if (!Lock.possible(host)) Hub.toast = ToastMsg(t("lock.none"), error = true) else Lock.ask(host) { Hub.chooseLock(true); buzz.confirm() }
                 } }
+                TotalSwitch()
                 SetRow(t("x.haptics"), t("x.haptics_s")) { Toggle(Hub.haptics, t("x.haptics")) { Hub.chooseHaptics(it); if (it) buzz.confirm() } }
                 SetRow(t("s.spacing")) { Seg(listOf(false to t("s.airy"), true to t("s.compact")), Hub.compact) { Hub.chooseCompact(it) } }
             }
@@ -424,6 +425,7 @@ fun SearchSheet() {
             Cmd(t("ln.add"), "lend") { Nav.open(Page.Entry(null, lend = true)) }, Cmd(t("ln.split"), "split") { Nav.open(Page.Split) }, Cmd(t("tr.new"), "people") { Nav.open(Page.EditTrip(null)) },
         ) + Tab.entries.map { tab -> Cmd(tab.label, tab.icon) { if (Nav.tab != tab) Nav.go(tab) } } + listOf(
             Cmd(t("in.budget"), "budgets") { Nav.openPart(1) },
+            Cmd(t("bal.total"), "trend") { Nav.open(Page.Balance) },
             Cmd(t("nav.settings"), "settings") { Nav.open(Page.Settings) },
             Cmd(t("pal.theme"), if (dark) "sun" else "moon") { Wipe.run(view, null) { Hub.chooseTheme(if (dark) "light" else "dark") } },
         )

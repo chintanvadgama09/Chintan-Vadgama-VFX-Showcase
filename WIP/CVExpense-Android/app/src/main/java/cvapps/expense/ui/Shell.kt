@@ -163,6 +163,8 @@ private fun OverlayBody(page: Page) = when (page) {
     Page.AutoPay -> AutoPayPage()
     Page.PastPays -> PastPaysSheet()
     is Page.Recap -> RecapPage(page)
+    Page.Balance -> BalancePage()
+    Page.Goal -> GoalSheet()
     Page.Search -> SearchSheet()
     Page.Settings -> SettingsPage()
     Page.Currency -> CurrencySheet()

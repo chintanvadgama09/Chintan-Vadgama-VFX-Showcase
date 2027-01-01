@@ -28,8 +28,8 @@ class Widget : AppWidgetProvider() {
     companion object {
         private fun prefs(c: Context) = c.getSharedPreferences("widget", Context.MODE_PRIVATE)
 
-        fun sync(c: Context, sn: Snap, accent: Int, hidden: Boolean) {
-            val line = listOf(sn.a.m, sn.a.monthOut, sn.a.budget, sn.cur, accent, hidden, Lang.code).joinToString("|")
+        fun sync(c: Context, sn: Snap, accent: Int, hidden: Boolean, total: Boolean) {
+            val line = listOf(sn.a.m, sn.a.monthOut, sn.a.budget, sn.cur, accent, hidden, Lang.code, total, sn.a.carry).joinToString("|")
             if (prefs(c).getString("line", null) == line) return
             prefs(c).edit { putString("line", line) }
             push(c)
@@ -48,8 +48,11 @@ class Widget : AppWidgetProvider() {
             val fresh = f != null && f[0].toInt() == monthOf(today()) // a new month starts again at zero, even before the app is opened
             val out = if (fresh) f!![1].toDouble() else 0.0; val budget = f?.get(2)?.toDouble() ?: 0.0; val cur = f?.get(3) ?: "INR"
             val hidden = f?.get(5) == "true"; val left = budget - out
-            v.setTextViewText(R.id.w_title, t(if (budget <= 0) "d.k_spent" else if (left < 0) "app.bud_over" else "h.left_m"))
-            v.setTextViewText(R.id.w_value, if (hidden) "• • • •" else money(if (budget > 0) abs(left) else out, cur, dec = 0))
+            val total = f?.getOrNull(7) == "true" && budget > 0
+            // the month that just ended hands on what it had left
+            val carry = (f?.getOrNull(8)?.toDoubleOrNull() ?: 0.0) + if (f != null && !fresh && f[1].toDouble() > 0) budget - f[1].toDouble() else 0.0
+            v.setTextViewText(R.id.w_title, t(if (total) "bal.total" else if (budget <= 0) "d.k_spent" else if (left < 0) "app.bud_over" else "h.left_m"))
+            v.setTextViewText(R.id.w_value, if (hidden) "• • • •" else money(if (total) carry + left else if (budget > 0) abs(left) else out, cur, dec = 0))
             v.setViewVisibility(R.id.w_bar, if (budget > 0) android.view.View.VISIBLE else android.view.View.GONE)
             v.setImageViewBitmap(R.id.w_bar, bar(if (budget > 0 && !hidden) (out / budget).toFloat() else 0f, if (left < 0) 0xFFFF5D5D.toInt() else accent))
             v.setInt(R.id.w_add_bg, "setColorFilter", accent)

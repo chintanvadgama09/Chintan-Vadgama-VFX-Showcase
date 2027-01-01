@@ -13,11 +13,23 @@ class Rating(val score: Double, val level: Int, val proj: Double, val b: Double,
     val label get() = t("r.l$level")
     val text get() = "%.1f".format(Locale.US, score)
 }
+/** How a finished month ended. A budget of 0 means it is left out of the total. */
+class MonthLeft(val m: Int, val budget: Double, val out: Double) {
+    val counted get() = budget > 0
+    val left get() = if (counted) budget - out else 0.0
+}
 class Agg(
     val t: Int, val m: Int, val dayN: Int, val dim: Int, val daysLeft: Int,
     val monthOut: Double, val monthIn: Double, val prevOutToDate: Double, val prevInToDate: Double, val todayOut: Double,
     val budget: Double, val allowance: Double, val cats: List<CatSum>, val biggest: Txn?, val rating: Rating?, val weekOut: Double,
+    /** Every earlier month with entries in it, newest first. */
+    val past: List<MonthLeft>,
 ) {
+    /** What is left of this month's budget; below zero when it is used up. */
+    val left get() = budget - monthOut
+    /** What earlier months left over, minus what they overspent. */
+    val carry = past.sumOf { it.left }
+    val total get() = if (budget > 0 || past.any { it.counted }) carry + left else 0.0
     val pm get() = m - 1
     val net get() = monthIn - monthOut
 }
@@ -27,9 +39,10 @@ fun compute(txns: List<Txn>, s: Settings): Agg {
     var monthOut = 0.0; var monthIn = 0.0; var prevOut = 0.0; var prevIn = 0.0; var todayOut = 0.0; var last30 = 0.0; var before = 0.0
     var weekOut = 0.0; val monday = t - (dow(t) + 6) % 7
     val cat = HashMap<String, Double>(); val catN = HashMap<String, Int>()
-    var biggest: Txn? = null
+    var biggest: Txn? = null; val earlier = HashMap<Int, Double>()
     for (x in txns) {
         val a = x.amount
+        if (x.mi < m) earlier[x.mi] = (earlier[x.mi] ?: 0.0) + if (x.income) 0.0 else a
         if (x.mi == m) {
             if (!x.income) {
                 monthOut += a; cat[x.category] = (cat[x.category] ?: 0.0) + a; catN[x.category] = (catN[x.category] ?: 0) + 1
@@ -46,7 +59,18 @@ fun compute(txns: List<Txn>, s: Settings): Agg {
     val allowance = if (budget > 0) max(0.0, (budget - before) / daysLeft) else last30 / 30
     val cats = cat.map { (id, v) -> CatSum(id, v, catN[id] ?: 0) }.sortedByDescending { it.v }
     return Agg(t, m, dayN, dim, daysLeft, monthOut, monthIn, prevOut, prevIn, todayOut, budget, allowance, cats, biggest,
-        rating(txns, s, t, monthOut, daysLeft), weekOut)
+        rating(txns, s, t, monthOut, daysLeft), weekOut, earlier.map { (k, v) -> MonthLeft(k, s.budgets[monthKey(k)] ?: budget, v) }.sortedByDescending { it.m })
+}
+
+/** Budgets of earlier months that are not written down yet, so a new budget never changes what those months left over. */
+fun unkept(a: Agg, s: Settings): Map<String, Double> = if (a.budget <= 0) emptyMap() else a.past.filter { monthKey(it.m) !in s.budgets }.associate { monthKey(it.m) to a.budget }
+
+/** Months until [goal] is saved, going by what the last six months left over. Null when nothing is being saved. */
+fun monthsToGo(goal: Double, a: Agg): Int? {
+    if (a.carry >= goal) return 0
+    val last = a.past.filter { it.counted }.take(6); if (last.isEmpty()) return null
+    val each = last.sumOf { it.left } / last.size
+    return if (each <= 0) null else Math.ceil((goal - a.carry) / each).coerceAtMost(999.0).toInt()
 }
 
 /** Things you log again and again (same note, category and amount), offered as one-tap entries. */

@@ -5,13 +5,13 @@ Runs on Android 8.0 and newer. Package name: `cvapps.expense`.
 
 ## Install on a phone
 
-There are two copies of version 1.2. They are the same app and either one installs over the other, or over an older
+There are two copies of version 1.3. They are the same app and either one installs over the other, or over an older
 version. Your entries and sign-in stay.
 
 | File | Adds UPI payments by itself | Installing |
 | --- | --- | --- |
-| `CVExpense-v1.2-full.apk` | Yes | From the PC with a cable, see below |
-| `CVExpense-v1.2-standard.apk` | No, everything else is there | Open it on the phone |
+| `CVExpense-v1.3-full.apk` | Yes | From the PC with a cable, see below |
+| `CVExpense-v1.3-standard.apk` | No, everything else is there | Open it on the phone |
 
 **Why two?** In India, Google Play Protect blocks apps installed from a file if they ask to read SMS or notifications,
 whatever they do with it. The full copy needs exactly that. The standard copy doesn't ask, so it installs normally.
@@ -24,7 +24,7 @@ whatever they do with it. The full copy needs exactly that. The standard copy do
 3. In this folder:
 
    ```powershell
-   & "C:\Android\Sdk\platform-tools\adb.exe" install -r CVExpense-v1.2-full.apk
+   & "C:\Android\Sdk\platform-tools\adb.exe" install -r CVExpense-v1.3-full.apk
    ```
 
 If Play Protect stops this too, use the standard copy.
@@ -62,6 +62,10 @@ whole file. Friends need this app or the website, and their own Google sign-in.
 
 - **Automatic payments** (full copy): UPI payments appear by themselves with a category and Undo, and can go straight to a trip.
 - **Home**: what is left this month, today, this week, your trip, lending, and one-tap **Add again** chips.
+- **Total balance**: what is left this month plus what every earlier month left over (or went over). Spending still comes
+  off this month's budget. Tap it on Home to see it month by month; tap a month to correct its budget or leave it out.
+  **Show total balance first** (there and in Settings, off by default) makes it the big number on Home and the widget.
+- **Savings goal**: on the Total balance page. What finished months left over counts towards it.
 - **Trips**: a page per trip with people, who paid, who shares it and the fewest payments that settle everything. Only your
   own share counts as your spending. Invite friends with a link or a code.
 - **Your year / your month**: a short story at the end of each month and year.
@@ -139,4 +143,4 @@ For a new release, raise `versionCode` and `versionName` in `app/build.gradle.kt
 | `Bell.kt`, `Lock.kt`, `Widget.kt` | Reminders, app lock, home-screen widget |
 | `ui/Theme.kt`, `ui/Motion.kt` | Colours, type, easing, haptics |
 | `ui/Nav.kt`, `ui/Shell.kt` | Sheets, back gesture, theme wipe, tab bar, toasts |
-| `ui/Home.kt`, `Ledger.kt`, `Lending.kt`, `Insights.kt`, `Budgets.kt`, `Entry.kt`, `More.kt`, `Trips.kt`, `PayUi.kt`, `Recap.kt` | The screens |
+| `ui/Home.kt`, `Balance.kt`, `Ledger.kt`, `Lending.kt`, `Insights.kt`, `Budgets.kt`, `Entry.kt`, `More.kt`, `Trips.kt`, `PayUi.kt`, `Recap.kt` | The screens |

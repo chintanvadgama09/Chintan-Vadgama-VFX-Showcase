@@ -81,16 +81,26 @@ private fun Hello(sn: Snap) {
 // ── the one number that matters ───────────────────────────────
 @Composable
 private fun Left(sn: Snap) {
-    val p = pal; val a = sn.a; val c = sn.cur; val b = a.budget; val left = b - a.monthOut
-    Card(Modifier.tap { Nav.openPart(1) }) {
+    val p = pal; val a = sn.a; val c = sn.cur; val b = a.budget; val left = a.left
+    // whichever comes first, the other one sits below it, and each opens its own page
+    val first = Hub.total && b > 0; val at = rememberAnchor(); val second = b > 0 && (first || a.past.isNotEmpty())
+    val toMonth = { Nav.openPart(1) }; val toTotal = { Nav.open(Page.Balance, at.rect, CardR) }
+    Card(Modifier.anchor(at).tap(onClick = if (first) toTotal else toMonth)) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Tx(t(if (b <= 0) "d.k_spent" else if (left < 0) "app.bud_over" else "h.left_m"), Ty.body, p.muted, maxLines = 1); Icon("arrow", p.dim, 17.dp)
+            Tx(t(if (first) "bal.total" else if (b <= 0) "d.k_spent" else if (left < 0) "app.bud_over" else "h.left_m"), Ty.body, p.muted, maxLines = 1); Icon("arrow", p.dim, 17.dp)
         }
-        val v = if (b > 0) abs(left) else a.monthOut
-        Figure(num(v, c, compact = v >= 1e7, dec = 0), c, Ty.figXl, if (b > 0 && left < 0) p.danger else p.text, modifier = Modifier.padding(top = 2.dp, bottom = 14.dp))
+        val v = if (first) a.total else if (b > 0) abs(left) else a.monthOut
+        Figure(num(v, c, compact = abs(v) >= 1e7, dec = 0), c, Ty.figXl, if (b > 0 && (if (first) a.total else left) < 0) p.danger else p.text, modifier = Modifier.padding(top = 2.dp, bottom = if (second) 2.dp else 14.dp))
+        if (second) {
+            val w = if (first) left else a.total
+            Row(Modifier.tap(onClick = if (first) toMonth else toTotal).padding(top = 4.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Tx(t(if (!first) "bal.total" else if (left < 0) "app.bud_over" else "h.left_m"), Ty.sm, p.muted, maxLines = 1); Spacer(Modifier.width(7.dp))
+                Odo(money(if (first) abs(w) else w, c, compact = abs(w) >= 1e7, dec = 0), Ty.btn, if (w < 0) p.danger else p.text); Icon("chevR", p.dim, 15.dp)
+            }
+        }
         if (b > 0) {
             Meter((a.monthOut / b).toFloat(), true, a.dayN, a.dim)
-            Tx(if (left <= 0) t("h.over") else t("h.safe", "v" to money(a.allowance, c, dec = 0)), Ty.body, p.muted, Modifier.padding(top = 12.dp))
+            Tx(if (left <= 0) (if (a.carry > 0 && a.total > 0) t("bal.covered", "v" to money(a.total, c, dec = 0)) else t("h.over")) else t("h.safe", "v" to money(a.allowance, c, dec = 0)), Ty.body, p.muted, Modifier.padding(top = 12.dp))
         } else {
             val anchor = rememberAnchor()
             Btn(t("d.set_budget"), "plus", modifier = Modifier.anchor(anchor).fillMaxWidth()) { Nav.open(budgetPage(sn), anchor.rect, 13.dp, p.card2) }

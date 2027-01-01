@@ -71,7 +71,9 @@ class Story(sn: Snap, val month: Int, val year: Boolean) {
     private val first = outs.minOfOrNull { it.day } ?: sn.a.t
     private val days = maxOf(first, firstDay(from))..minOf(sn.a.t, firstDay(to) + daysIn(to) - 1)
     val quiet: Int = outs.mapTo(HashSet()) { it.day }.let { on -> days.count { it !in on } }
-    val budget = if (year) 0.0 else sn.a.budget
+    val budget = if (year) 0.0 else sn.a.past.firstOrNull { it.m == month }?.budget ?: sn.a.budget
+    /** The month is over, so what it had left is part of the total balance. */
+    val over = !year && month < sn.a.m
     val title = if (year) "${month / 12}" else monthOnly(month)
     val enough get() = n >= 8 && cats.isNotEmpty()
 }
@@ -196,5 +198,6 @@ private fun ColumnScope.Ending(s: Story, cur: String, onShare: () -> Unit) {
     Spacer(Modifier.size(104.dp).drawBehind { val r = size.width / 2; drawCircle(p.accent, r * stagger(e.value, 0, 2)); val z = r * 1.05f; iconDrawn(if (good) "check" else "spark", p.accentInk, z, Offset(r - z / 2, r - z / 2), 2.2f, ((e.value - .35f) / .65f).coerceIn(0f, 1f)) })
     Line(1) { Tx(t("rc.e_quiet", "n" to s.quiet), Ty.h1, modifier = Modifier.padding(top = 28.dp)) }
     if (good || s.budget > 0) Line(2) { Tx(t(if (s.budget > 0) (if (left >= 0) "rc.e_under" else "rc.e_over") else "rc.e_kept", "v" to money(abs(left), cur, dec = 0)), Ty.h3, p.muted, Modifier.padding(top = 8.dp)) }
+    if (s.over && s.budget > 0 && left > 0) Line(2) { Tx(t("rc.e_carry"), Ty.sm, p.dim, Modifier.padding(top = 3.dp)) }
     Line(3) { Btn(t("rc.share"), "share", Look.Solid, Modifier.padding(top = 30.dp).fillMaxWidth(), 54.dp, onShare) }
 }

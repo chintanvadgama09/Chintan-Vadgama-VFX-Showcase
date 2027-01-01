@@ -102,6 +102,8 @@ fun today(): Int = LocalDate.now().toEpochDay().toInt()
 fun dateOf(day: Int): LocalDate = LocalDate.ofEpochDay(day.toLong())
 fun str(day: Int): String = dateOf(day).toString()
 fun monthOf(day: Int): Int = dateOf(day).let { it.year * 12 + it.monthValue - 1 }
+/** "2027-01", the way a month is stored. */
+fun monthKey(mi: Int): String = "${mi / 12}-${(mi % 12 + 1).toString().padStart(2, '0')}"
 fun daysIn(mi: Int): Int = LocalDate.of(mi / 12, mi % 12 + 1, 1).lengthOfMonth()
 fun firstDay(mi: Int): Int = LocalDate.of(mi / 12, mi % 12 + 1, 1).toEpochDay().toInt()
 /** Sunday = 0, like JavaScript. 1 Jan 1970 was a Thursday. */

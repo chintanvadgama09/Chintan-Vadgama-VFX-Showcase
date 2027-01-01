@@ -109,6 +109,8 @@ class Settings(
     val catBudgets: Map<String, Double>, val customCats: List<Cat>, val lang: String?, val accent: String?, val rules: List<Rule>,
     /** What you decided about a payee once: how to call it, where it belongs, or that it should be left out. */
     val payees: Map<String, Payee>,
+    /** The budget each earlier month had, by "2026-12". 0: that month is left out of the total balance. */
+    val budgets: Map<String, Double>, val goal: Goal?,
     /** Untouched copy of what is stored, so a backup keeps fields this app doesn't know. */
     val raw: Map<String, Any?>,
 ) {
@@ -129,7 +131,9 @@ class Settings(
                 customCats = (m["customCats"] as? List<*>).orEmpty().mapNotNull { e -> catFrom(e as? Map<*, *>) },
                 lang = m["lang"] as? String, accent = m["accent"] as? String,
                 rules = (m["recurring"] as? List<*>).orEmpty().mapNotNull { Rule.from(it as? Map<*, *>) },
-                payees = (m["payees"] as? Map<*, *>).orEmpty().entries.mapNotNull { (k, v) -> (v as? Map<*, *>)?.let { k.toString() to Payee(it["cat"] as? String ?: "", it["name"] as? String ?: "", it["skip"] == true) } }.toMap(), raw = m,
+                payees = (m["payees"] as? Map<*, *>).orEmpty().entries.mapNotNull { (k, v) -> (v as? Map<*, *>)?.let { k.toString() to Payee(it["cat"] as? String ?: "", it["name"] as? String ?: "", it["skip"] == true) } }.toMap(),
+                budgets = (m["budgets"] as? Map<*, *>).orEmpty().entries.associate { it.key.toString() to n(it.value) },
+                goal = (m["goal"] as? Map<*, *>)?.let { Goal(it["name"] as? String ?: "", n(it["amount"])) }?.takeIf { it.amount > 0 }, raw = m,
             )
         }
         fun catFrom(c: Map<*, *>?): Cat? {
@@ -140,6 +144,9 @@ class Settings(
 }
 
 class Payee(val cat: String, val name: String, val skip: Boolean = false) { fun toMap(): Map<String, Any> = mapOf("cat" to cat, "name" to name, "skip" to skip) }
+
+/** Something to save for. */
+class Goal(val name: String, val amount: Double)
 
 class User(val uid: String, val name: String?, val email: String?, val photo: String?)
 
