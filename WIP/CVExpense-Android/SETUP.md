@@ -5,13 +5,13 @@ Runs on Android 8.0 and newer. Package name: `cvapps.expense`.
 
 ## Install on a phone
 
-There are two copies of version 1.3. They are the same app and either one installs over the other, or over an older
+There are two copies of version 1.4. They are the same app and either one installs over the other, or over an older
 version. Your entries and sign-in stay.
 
 | File | Adds UPI payments by itself | Installing |
 | --- | --- | --- |
-| `CVExpense-v1.3-full.apk` | Yes | From the PC with a cable, see below |
-| `CVExpense-v1.3-standard.apk` | No, everything else is there | Open it on the phone |
+| `CVExpense-v1.4-full.apk` | Yes | From the PC with a cable, see below |
+| `CVExpense-v1.4-standard.apk` | No, everything else is there | Open it on the phone |
 
 **Why two?** In India, Google Play Protect blocks apps installed from a file if they ask to read SMS or notifications,
 whatever they do with it. The full copy needs exactly that. The standard copy doesn't ask, so it installs normally.
@@ -24,8 +24,10 @@ whatever they do with it. The full copy needs exactly that. The standard copy do
 3. In this folder:
 
    ```powershell
-   & "C:\Android\Sdk\platform-tools\adb.exe" install -r CVExpense-v1.3-full.apk
+   & "$env:USERPROFILE\AndroidTools\sdk\platform-tools\adb.exe" install -r CVExpense-v1.4-full.apk
    ```
+
+   If your Android SDK is somewhere else, change the path to its `adb.exe`.
 
 If Play Protect stops this too, use the standard copy.
 
@@ -47,9 +49,9 @@ apps tell you: bank SMS, payment notifications, and bank emails that show up as 
 - HDFC (from 1 January 2027) and ICICI (from 7 January 2027) stop sending SMS for UPI payments up to ₹500. Keep email
   alerts on at the bank, and keep Gmail or Outlook notifications on, so the app still hears about small payments.
 
-## Sharing trips with friends (once)
+## Sharing trips with friends (again for version 1.4)
 
-Trips work on your own phone right away. To let friends add their own expenses, Firebase needs the new rules:
+Trips work on your own phone right away. Sharing them needs the rules that came with version 1.4, even if you published older ones:
 
 1. Open [`../CVExpense/firestore.rules`](../CVExpense/firestore.rules) and copy all of it.
 2. Open the [Rules page](https://console.firebase.google.com/project/cv-expense-ef7de/firestore/rules), select everything
@@ -57,6 +59,23 @@ Trips work on your own phone right away. To let friends add their own expenses, 
 
 The file holds the rules for CVExpense **and** Star Track, because Firebase keeps one set per project. Always paste the
 whole file. Friends need this app or the website, and their own Google sign-in.
+
+Do it in this order: publish the rules, push the website, then install the new app. Someone still on 1.3 or older sees
+shared trips but can't change them until they update.
+
+### Who may do what
+
+| | Everybody in the trip | Admins | Whoever started it |
+| --- | --- | --- | --- |
+| Add expenses, mark as paid, change or delete their own | Yes | Yes | Yes |
+| Change or delete what others added | | Yes | Yes |
+| Name, picture, people, trip budget, finish and reopen | | Yes | Yes |
+| New code, pause joining, **Ask me first**, let people in | | Yes | Yes |
+| Remove someone who joined | | Yes, except other admins | Yes |
+| Make admins, hand the trip over, delete it for everybody | | | Yes |
+
+Firebase checks these limits itself, so an altered app can't get around them. In a finished trip only payments can still
+be added.
 
 ## What's in it
 
@@ -67,7 +86,12 @@ whole file. Friends need this app or the website, and their own Google sign-in.
   **Show total balance first** (there and in Settings, off by default) makes it the big number on Home and the widget.
 - **Savings goal**: on the Total balance page. What finished months left over counts towards it.
 - **Trips**: a page per trip with people, who paid, who shares it and the fewest payments that settle everything. Only your
-  own share counts as your spending. Invite friends with a link or a code.
+  own share counts as your spending. Invite friends with a link, a code or a QR code. Each trip also has admins, a budget
+  for the whole group and a list of who did what.
+- **Pay by UPI**: when you settle up with someone who added a UPI ID, your UPI app opens with the name and amount filled
+  in. Some apps refuse that for payments between people; **Copy ID** is next to it. Mark it as paid yourself afterwards.
+- **Trip alerts**: a notification when friends add, change or settle something. The app looks about every half hour, later
+  when the phone saves battery. Switch it off in Settings.
 - **Your year / your month**: a short story at the end of each month and year.
 - Type **chai 20** as the note and the amount and category fill in.
 - **Entries**: every entry, with search and filters.
@@ -140,7 +164,7 @@ For a new release, raise `versionCode` and `versionName` in `app/build.gradle.kt
 | `Hub.kt` | App state, preferences, add / edit / delete / undo, import and export |
 | `data/` | Data model, maths, lending (`Lend.kt`), trips (`Trip.kt`), formatting, translations, local and cloud storage |
 | `pay/` | Automatic payments: reading messages (`Reader.kt`), shop and category (`Guess.kt`), what was already seen (`Log.kt`) |
-| `Bell.kt`, `Lock.kt`, `Widget.kt` | Reminders, app lock, home-screen widget |
+| `Bell.kt`, `Alerts.kt`, `Lock.kt`, `Widget.kt` | Reminders, trip alerts, app lock, home-screen widget |
 | `ui/Theme.kt`, `ui/Motion.kt` | Colours, type, easing, haptics |
 | `ui/Nav.kt`, `ui/Shell.kt` | Sheets, back gesture, theme wipe, tab bar, toasts |
-| `ui/Home.kt`, `Balance.kt`, `Ledger.kt`, `Lending.kt`, `Insights.kt`, `Budgets.kt`, `Entry.kt`, `More.kt`, `Trips.kt`, `PayUi.kt`, `Recap.kt` | The screens |
+| `ui/Home.kt`, `Balance.kt`, `Ledger.kt`, `Lending.kt`, `Insights.kt`, `Budgets.kt`, `Entry.kt`, `More.kt`, `Trips.kt`, `TripPeople.kt`, `PayUi.kt`, `Recap.kt` | The screens |

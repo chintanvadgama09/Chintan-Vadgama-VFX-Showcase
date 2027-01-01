@@ -27,45 +27,126 @@ service cloud.firestore {
     }
 
     // ── CVExpense: trips shared with friends ──
-    // A trip is one document. Only the people in it can see or change it.
+    // A trip is one document. Only the people in it can see it.
+    // Every change names itself: a new line in `log`, and `last` says which line. So nobody can change anything without
+    // it showing in the activity list, and the rules know which expense or person the change is about.
+    // (Firebase allows 1000 steps per request, so what is unchanged is skipped early and values are handed on, not looked up again.)
     match /trips/{tid} {
       function me() {
         return request.auth.uid;
       }
-      function validTrip() {
-        let d = request.resource.data;
+      // Whoever started the trip, and the admins they chose.
+      function runs(d) {
+        return me() == d.owner || me() in d.get('admins', []);
+      }
+      function validTrip(d) {
         return d.kind == 'trip'
           && d.name is string && d.name.size() >= 1 && d.name.size() <= 60
           && d.cur is string && d.cur.size() == 3
           && d.code is string && d.code.size() <= 12
           && d.people is map && d.people.size() <= 60
           && d.items is map && d.items.size() <= 3000
-          && d.uids is list && d.uids.size() >= 1 && d.uids.size() <= 60 && d.owner in d.uids;
+          && d.uids is list && d.uids.size() >= 1 && d.uids.size() <= 60 && d.owner in d.uids
+          && d.done is bool;
       }
-      // You can take yourself out. Only whoever started the trip can take others out or change the invitation. Nobody can add somebody else.
-      function byMember() {
-        let was = resource.data;
-        let now = request.resource.data;
-        return me() in was.uids
-          && (now.uids == was.uids
-            || (me() != was.owner && now.uids == was.uids.removeAll([me()]))
-            || (me() == was.owner && was.uids.hasAll(now.uids)))
-          && (me() == was.owner || now.code == was.code);
+      function validExtras(d) {
+        return d.uids.hasAll(d.get('admins', []))
+          && d.get('asks', {}).size() <= 40 && d.get('log', {}).size() <= 160
+          && d.get('ask', false) is bool && d.get('paused', false) is bool
+          && d.get('budget', 0) >= 0 && d.get('budget', 0) < 1000000000000;
       }
-      // Joining: you add yourself, change nothing else, and show the code that belongs to this trip.
-      function byGuest() {
-        let was = resource.data;
-        let now = request.resource.data;
-        return !(me() in was.uids)
-          && now.diff(was).affectedKeys().hasOnly(['uids', 'via'])
-          && now.uids == was.uids.concat([me()])
-          && get(/databases/$(database)/documents/trip_codes/$(now.via)).data.trip == tid;
+
+      // The new line in the activity list: written by you, about one thing. Old lines never change; only a full list loses its oldest.
+      function newLine(d, m, had) {
+        return d.addedKeys().size() == 1 && d.changedKeys().size() == 0
+          && (d.removedKeys().size() == 0 || (had >= 60 && d.removedKeys().size() <= 40))
+          && m.keys().hasOnly(['u', 'a', 'at', 'k', 'id', 'n', 'v']) && m.u == me()
+          && m.a is string && m.a.size() <= 40 && m.at is int && m.at < request.time.toMillis() + 86400000
+          && m.k is string && m.k.size() <= 12 && m.id is string && m.id.size() <= 128
+          && m.get('n', '').size() <= 80 && m.get('v', 0) is number;
+      }
+      function marked(was, now) {
+        let d = now.log.diff(was.get('log', {}));
+        return now.last in d.addedKeys() && newLine(d, now.log[now.last], was.get('log', {}).size());
+      }
+
+      // One expense or payment at a time. Your own, or any if you are an admin. A finished trip only takes payments.
+      function goodItem(c) {
+        return c.amount is number && c.amount > 0 && c.amount < 1000000000000 && c.kind in ['spend', 'pay'] && c.by is string;
+      }
+      function itemOk(was, a, b, boss) {
+        return (b == null || goodItem(b))
+          && (a == null || b == null || (a.kind == b.kind && a.get('u', '') == b.get('u', '')))
+          && (!was.done || (a == null ? b : a).kind == 'pay')
+          && (boss || (a == null ? b.get('u', '') : a.get('u', was.people.get(a.by, {}).get('uid', ''))) == me());
+      }
+      function itemsOk(was, now, id, boss) {
+        return now.items == was.items
+          || (now.items.diff(was.items).affectedKeys().hasOnly([id]) && itemOk(was, was.items.get(id, null), now.items.get(id, null), boss));
+      }
+
+      // One person at a time. You can say which one you are and change your own name and UPI ID. An admin can change the rest,
+      // but never where somebody else's money goes. [x] and [y]: whose account this person was and is.
+      function personOk(a, b, x, y, now, boss) {
+        return (b == null || (b.name is string && b.name.size() <= 40 && b.get('upi', '') is string && b.get('upi', '').size() <= 100))
+          && (x == me() ? b != null && y in ['', me()]
+            : x == '' ? (y == me() && (a == null || a.name == b.name)) || (boss && y == '')
+            : boss && ((y == x && a.get('upi', '') == b.get('upi', '')) || (y == '' && !(x in now.uids))));
+      }
+      function peopleOk(was, now, id, boss) {
+        return now.people == was.people
+          || (now.people.diff(was.people).affectedKeys().hasOnly([id])
+            && personOk(was.people.get(id, null), now.people.get(id, null), was.people.get(id, {}).get('uid', ''), now.people.get(id, {}).get('uid', ''), now, boss));
+      }
+
+      // Who is in it. You can take yourself out. An admin lets in somebody who asked, or takes somebody out (not the owner, and another admin only if you are the owner).
+      function takenOut(was, now, x) {
+        return x != was.owner && (me() == was.owner || !(x in was.get('admins', []))) && now.uids == was.uids.removeAll([x]);
+      }
+      function uidsOk(was, now, id, boss) {
+        return now.uids == was.uids
+          || (me() != was.owner && now.uids == was.uids.removeAll([me()]))
+          || (boss && id in was.get('asks', {}) && !(id in now.asks) && !(id in was.uids) && now.uids == was.uids.concat([id]))
+          || (boss && takenOut(was, now, id in was.people ? was.people[id].get('uid', '') : id));
+      }
+      // Requests can only be taken off the list here.
+      function asksOk(was, now) {
+        return now.get('asks', {}) == was.get('asks', {}) || (now.asks.diff(was.asks).addedKeys().size() == 0 && now.asks.diff(was.asks).changedKeys().size() == 0);
+      }
+      // Only the owner chooses admins or hands the trip over; an admin can step down.
+      function rolesOk(was, now) {
+        return me() == was.owner ? now.owner in was.uids
+          : now.owner == was.owner && (now.get('admins', []) == was.get('admins', []) || now.admins == was.admins.removeAll([me()]));
+      }
+      function byMember(was, now, id, boss) {
+        return now.diff(was).affectedKeys().hasOnly(boss
+            ? ['log', 'last', 'items', 'people', 'uids', 'admins', 'owner', 'asks', 'ask', 'paused', 'code', 'name', 'look', 'done', 'budget']
+            : ['log', 'last', 'items', 'people', 'uids'])
+          && itemsOk(was, now, id, boss) && peopleOk(was, now, id, boss) && uidsOk(was, now, id, boss)
+          && (!boss || (asksOk(was, now) && rolesOk(was, now)));
+      }
+
+      // Joining: you show the code that belongs to this trip and add yourself, or ask to be let in if the admin wants that. Nothing else.
+      function request1(r) {
+        return r.keys().hasOnly(['name', 'at']) && r.name is string && r.name.size() <= 40 && r.at is int;
+      }
+      function byGuest(was, now) {
+        let keys = now.diff(was).affectedKeys();
+        let asks = now.get('asks', {}).diff(was.get('asks', {})).affectedKeys();
+        return keys.hasOnly(['asks', 'log', 'last']) && me() in was.get('asks', {}) && asks.hasOnly([me()]) && !(me() in now.asks) // changed your mind
+          || (!was.get('paused', false) && get(/databases/$(database)/documents/trip_codes/$(now.via)).data.trip == tid
+            && (was.get('ask', false)
+              ? keys.hasOnly(['asks', 'via', 'log', 'last']) && asks.hasOnly([me()]) && request1(now.asks[me()])
+              : keys.hasOnly(['uids', 'via', 'log', 'last']) && now.uids == was.uids.concat([me()])));
+      }
+      function changeOk(was, now) {
+        return validTrip(now) && validExtras(now) && now.createdAt == was.createdAt && now.cur == was.cur && marked(was, now)
+          && (me() in was.uids ? byMember(was, now, now.log[now.last].id, runs(was)) : byGuest(was, now));
       }
       allow read: if request.auth != null && me() in resource.data.uids;
-      allow create: if request.auth != null && validTrip() && request.resource.data.owner == me() && request.resource.data.uids == [me()];
-      allow update: if request.auth != null && validTrip()
-        && request.resource.data.owner == resource.data.owner && request.resource.data.createdAt == resource.data.createdAt
-        && (byMember() || byGuest());
+      allow create: if request.auth != null && validTrip(request.resource.data) && validExtras(request.resource.data)
+        && request.resource.data.owner == me() && request.resource.data.uids == [me()];
+      allow update: if request.auth != null && changeOk(resource.data, request.resource.data);
       allow delete: if request.auth != null && me() == resource.data.owner;
     }
     // An invitation code leads to a trip. You can look one up if you know it, but nobody can list them.
@@ -73,17 +154,19 @@ service cloud.firestore {
       function tripOf(id) {
         return /databases/$(database)/documents/trips/$(id);
       }
+      function mayInvite(d) {
+        return request.auth.uid == d.owner || request.auth.uid in d.get('admins', []);
+      }
       allow get: if request.auth != null;
       allow create: if request.auth != null
         && code.matches('^[2-9A-HJKMNP-Z]{10}$')
         && request.resource.data.keys().hasOnly(['trip', 'name', 'by'])
         && request.resource.data.name is string && request.resource.data.name.size() <= 60
         && request.resource.data.by is string && request.resource.data.by.size() <= 40
-        && getAfter(tripOf(request.resource.data.trip)).data.owner == request.auth.uid
-        && getAfter(tripOf(request.resource.data.trip)).data.code == code;
-      allow delete: if request.auth != null && get(tripOf(resource.data.trip)).data.owner == request.auth.uid;
+        && getAfter(tripOf(request.resource.data.trip)).data.code == code
+        && mayInvite(getAfter(tripOf(request.resource.data.trip)).data);
+      allow delete: if request.auth != null && mayInvite(get(tripOf(resource.data.trip)).data);
     }
-
     // ── Star Track: the diary. Nobody but its owner, ever. ──
     match /startrack/{uid}/d/{doc} {
       allow read, delete: if isOwner(uid);

@@ -82,6 +82,7 @@ class MainActivity : ComponentActivity() {
         val u = i?.data
         if (i?.action == Intent.ACTION_VIEW && u?.scheme == "cvexpense") { Hub.pendingShortcut = Trip.readCode(u.lastPathSegment.orEmpty())?.let { "join:$it" }; return }
         if (i?.action == "cvapps.expense.PAY") { Hub.pendingShortcut = "pay:" + i.getStringExtra("txn").orEmpty(); return }
+        if (i?.action == "cvapps.expense.TRIP") { Hub.pendingShortcut = i.getStringExtra("trip")?.let { "trip:$it" }; return }
         Hub.pendingShortcut = when (i?.action) { "cvapps.expense.ADD_EXPENSE" -> "expense"; "cvapps.expense.ADD_INCOME" -> "income"; "cvapps.expense.ADD_LEND" -> "lend"
             "cvapps.expense.LEDGER" -> "ledger"; "cvapps.expense.LENDING" -> "lending"; else -> return }
     }

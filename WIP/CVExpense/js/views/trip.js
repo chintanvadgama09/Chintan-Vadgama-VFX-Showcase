@@ -3,7 +3,7 @@ import { app } from "../ctx.js";
 import { esc, refs, odometer } from "../ui.js";
 import { icon } from "../icons.js";
 import { catById, cash, relDay } from "../data.js";
-import { tripOf, nameOf, mateName, tripDays, crew, faces, scene, flow, paise, claim, closeTrip, openSpend, openSettle, openTripEdit, openInvite } from "../trip.js";
+import { tripOf, nameOf, mateName, tripDays, crew, faces, scene, flow, paise, claim, closeTrip, openSpend, openSettle, openTripEdit, openInvite, boss, answer } from "../trip.js";
 import { face } from "../lend.js";
 import { t } from "../i18n.js";
 
@@ -52,8 +52,9 @@ export function mount(el, params) {
     x.name.textContent = T.name; x.meta.textContent = [crew(T), tripDays(T)].filter(Boolean).join(" · "); x.faces.innerHTML = faces(T);
     el.querySelectorAll('[data-act="edit"],[data-act="invite"]').forEach((n) => (n.hidden = T.unclaimed));
     el.querySelector('[data-act="add"]').hidden = T.unclaimed || T.done;
-    x.claim.innerHTML = T.unclaimed ? `<article class="card claim"><h2>${t("tr.claim_t")}</h2><p class="none">${t("tr.claim_b")}</p><div class="chips">${T.people.filter((p) => !p.uid).map((p) => `<button type="button" class="chip" data-claim="${esc(p.id)}">${icon("kid")}${esc(p.name)}</button>`).join("")}<button type="button" class="chip" data-claim="">${icon("plus")}${t("tr.claim_new")}</button></div></article>`
-      : T.done ? `<article class="card tr-done">${icon("check", "ok")}<p>${t("tr.is_done")}</p><button type="button" class="btn" data-act="reopen">${t("tr.reopen")}</button></article>` : "";
+    const asks = boss(T) ? T.asks.map((a) => `<article class="card tr-done">${face(a.name)}<p>${esc(a.name)}<br><small class="none">${t("tr.ask_s")}</small></p><button type="button" class="btn solid" data-yes="${esc(a.uid)}">${t("tr.let_in")}</button><button type="button" class="icon-btn" data-no="${esc(a.uid)}" aria-label="${esc(t("tr.decline", { n: a.name }))}">${icon("x")}</button></article>`).join("") : "";
+    x.claim.innerHTML = asks + (T.unclaimed ? `<article class="card claim"><h2>${t("tr.claim_t")}</h2><p class="none">${t("tr.claim_b")}</p><div class="chips">${T.people.filter((p) => !p.uid).map((p) => `<button type="button" class="chip" data-claim="${esc(p.id)}">${icon("kid")}${esc(p.name)}</button>`).join("")}<button type="button" class="chip" data-claim="">${icon("plus")}${t("tr.claim_new")}</button></div></article>`
+      : T.done ? `<article class="card tr-done">${icon("check", "ok")}<p>${t("tr.is_done")}</p>${boss(T) ? `<button type="button" class="btn" data-act="reopen">${t("tr.reopen")}</button>` : ""}</article>` : "");
     x.say.textContent = !T.items.length ? t("tr.none") : b === 0 ? t(T.moves.length ? "tr.you_even" : "tr.even") : t(b > 0 ? "ln.get" : "ln.owe");
     odometer(o.fig, cash(Math.abs(b), T.cur)); o.fig.classList.toggle("ok", b > 0); o.fig.classList.toggle("bad", b < 0);
     x.bar.style.transform = `scaleX(${T.total ? T.mine / T.total : 0})`;
@@ -64,13 +65,15 @@ export function mount(el, params) {
     x.eachc.hidden = T.people.length < 2 || !T.items.length; if (open) x.each.innerHTML = each(T);
     const days = Map.groupBy ? [...Map.groupBy(T.items, (c) => c.date)] : [...T.items.reduce((m, c) => m.set(c.date, [...(m.get(c.date) || []), c]), new Map())];
     x.list.innerHTML = days.map(([d, l]) => { const s = l.reduce((a, c) => a + (c.pay ? 0 : c.amount), 0); return `<section class="tr-day"><h2>${relDay(d)}<small>${s ? cash(s, T.cur) : ""}</small></h2><ul class="card flush people">${l.map((c) => row(T, c)).join("")}</ul></section>`; }).join("")
-      || (T.unclaimed ? "" : `<article class="card empty"><p>${t("tr.first")}</p></article>`);
+      || (T.unclaimed || T.done ? "" : `<article class="card empty"><p>${t("tr.first")}</p></article>`);
     known = new Set(T.items.map((c) => c.id)); built = true;
   }
   const ref = { o: {}, x: {} };
   el.addEventListener("click", (e) => {
     const T = tripOf(id); if (!T) return;
     const c = e.target.closest("[data-cost]"), m = e.target.closest("[data-move]"), who = e.target.closest("[data-claim]"), act = e.target.closest("[data-act]")?.dataset.act;
+    const yes = e.target.closest("[data-yes]"), no = e.target.closest("[data-no]");
+    if (yes || no) return answer(T, yes ? yes.dataset.yes : no.dataset.no, !!yes);
     if (who) return claim(T, who.dataset.claim);
     if (T.unclaimed) return;
     if (c) openSpend(id, c.dataset.cost);

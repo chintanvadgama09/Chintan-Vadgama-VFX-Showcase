@@ -213,6 +213,10 @@ fun SettingsPage() {
                 AnimatedVisibility(Hub.bellHour >= 0, enter = expandVertically(spring(.88f, 380f)) + fadeIn(), exit = shrinkVertically(spring(1f, 500f)) + fadeOut(tween(100))) {
                     Seg(listOf(19, 20, 21, 22).map { it to "${it - 12} PM" }, Hub.bellHour, Modifier.padding(top = 4.dp, bottom = 10.dp).fillMaxWidth(), true) { Hub.chooseBell(it) }
                 }
+                if (sn.cloud) {
+                    val tell = rememberNotifyAsk { ok -> if (ok) Hub.chooseAlerts(true) }; val on = remember(Hub.resumes, Hub.alerts, Hub.toast) { Hub.alerts && cvapps.expense.Bell.allowed(Hub.ctx) }
+                    SetRow(t("bell.trip"), t("bell.trip_s")) { Toggle(on, t("bell.trip")) { if (it) tell() else Hub.chooseAlerts(false) } }
+                }
                 SetRow(t("lock.t"), t("lock.s")) { Toggle(Hub.lock, t("lock.t")) { on ->
                     val host = act ?: return@Toggle
                     if (!on) Lock.ask(host) { Hub.chooseLock(false) } else if (!Lock.possible(host)) Hub.toast = ToastMsg(t("lock.none"), error = true) else Lock.ask(host) { Hub.chooseLock(true); buzz.confirm() }

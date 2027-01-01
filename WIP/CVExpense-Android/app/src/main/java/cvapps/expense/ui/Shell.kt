@@ -117,6 +117,7 @@ fun Shell() {
         val s = Hub.pendingShortcut ?: return@LaunchedEffect
         when {
             s.startsWith("join:") -> { delay(200); Nav.open(Page.Join(s.substring(5))) }
+            s.startsWith("trip:") -> { delay(120); Nav.stack.clear(); Nav.open(Page.TripView(s.substring(5))) }
             s.startsWith("pay:") -> Hub.snap?.let { sn -> val x = sn.own.firstOrNull { it.id == s.substring(4) }; delay(120); if (x != null) Nav.open(Page.Entry(x)) else Nav.openDay(sn.a.t) }
             s == "ledger" -> Nav.openMonth(Nav.ledger.month)
             s == "lending" -> { Nav.stack.clear(); if (Nav.tab != Tab.Lending) Nav.go(Tab.Lending) }
@@ -160,6 +161,8 @@ private fun OverlayBody(page: Page) = when (page) {
     is Page.EditTrip -> EditTripSheet(page)
     is Page.Invite -> InviteSheet(page.id)
     is Page.Join -> JoinSheet(page)
+    is Page.Member -> MemberSheet(page)
+    is Page.Log -> LogPage(page.id)
     Page.AutoPay -> AutoPayPage()
     Page.PastPays -> PastPaysSheet()
     is Page.Recap -> RecapPage(page)

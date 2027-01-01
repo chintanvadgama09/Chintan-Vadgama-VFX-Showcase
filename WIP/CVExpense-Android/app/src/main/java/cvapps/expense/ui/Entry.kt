@@ -379,13 +379,13 @@ fun EntrySheet(pg: Page.Entry) {
 
 /** Delete as an icon; the first tap widens it into a question, the second does it. */
 @Composable
-fun ArmedIcon(ask: String = t("tx.confirm"), onClick: () -> Unit) {
+fun ArmedIcon(ask: String = t("tx.confirm"), icon: String = "trash", name: String = t("c.delete"), onClick: () -> Unit) {
     var armed by remember { mutableStateOf(false) }
     val buzz = rememberBuzz(); val p = pal
     LaunchedEffect(armed) { if (armed) { delay(3000); armed = false } }
-    Row(Modifier.semantics { contentDescription = t("c.delete") }.tap(deep = true) { if (armed) { buzz.confirm(); onClick() } else { armed = true; buzz.armed() } }
+    Row(Modifier.semantics { contentDescription = name }.tap(deep = true) { if (armed) { buzz.confirm(); onClick() } else { armed = true; buzz.armed() } }
         .drawBehind { rr(if (armed) p.danger else p.danger.copy(alpha = .14f), 14.dp.toPx()) }.height(52.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(52.dp), Alignment.Center) { Icon("trash", if (armed) Color.White else p.danger, 19.dp) }
+        Box(Modifier.size(52.dp), Alignment.Center) { Icon(icon, if (armed) Color.White else p.danger, 19.dp) }
         AnimatedVisibility(armed, enter = androidx.compose.animation.expandHorizontally(spring(.8f, 500f)) + fadeIn(), exit = androidx.compose.animation.shrinkHorizontally(spring(1f, 600f)) + fadeOut()) { Tx(ask, Ty.smM, Color.White, Modifier.padding(end = 16.dp), maxLines = 1) }
     }
 }
@@ -433,7 +433,7 @@ fun LimitSheet(pg: Page.Limit) {
         SheetHead(pg.title)
         Tx(pg.sub, Ty.sm, p.dim, Modifier.padding(horizontal = 18.dp))
         Spacer(Modifier.height(14.dp))
-        AmountLine(ty, sn.cur, p.text, true)
+        AmountLine(ty, pg.cur ?: sn.cur, p.text, true)
         Spacer(Modifier.height(12.dp))
         if (pg.hints.isNotEmpty()) { ChipRow { for ((l, v) in pg.hints) Chip("$l · ${money(v, sn.cur, dec = 0)}", ty.value == v) { ty.expr = trimNum(v); ty.fresh = true; buzz.tick() } }; Spacer(Modifier.height(10.dp)) }
         Box(Modifier.padding(horizontal = 16.dp)) { Keypad(ty) }

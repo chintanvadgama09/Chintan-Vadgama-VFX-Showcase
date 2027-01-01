@@ -185,6 +185,7 @@ private fun Trip.crew() = t(if (people.size == 1) "tr.n_ppl1" else "tr.n_ppl", "
 private fun standing(x: Trip): Pair<String, Color> {
     val p = pal; val b = x.myBalance
     return when {
+        x.boss && x.asks.isNotEmpty() -> t("tr.ask_n", "n" to (x.asks[0].name.ifEmpty { "?" } + if (x.asks.size > 1) " +${x.asks.size - 1}" else "")) to p.accent
         x.unclaimed -> t("tr.claim_hint") to p.accent
         x.items.isEmpty() -> t("tr.none") to p.dim
         b > 0 -> "${t("ln.get")} ${cash(b, x.cur)}" to p.ok
@@ -211,6 +212,7 @@ fun TripStrip(sn: Snap) {
             Tx(t("tr.trips"), Ty.h3); val j = rememberAnchor()
             Row(Modifier.anchor(j).tap { Nav.open(Page.Join(), j.rect, 16.dp) }.bg(p.card2, 16.dp).height(32.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { Icon("link", p.muted, 14.dp); Spacer(Modifier.width(7.dp)); Tx(t("tr.join"), Ty.smM, p.muted, maxLines = 1) }
         }
+        for (w in sn.s.waits) key(w.trip) { if (sn.trip(w.trip) == null) WaitRow(w) }
         if (sn.trips.isEmpty()) { TripEmpty(); return@Column }
         Row(Modifier.fillMaxWidth().horizontalScroll(st), Arrangement.spacedBy(dims.gap)) {
             sn.trips.forEachIndexed { i, x -> key(x.id) { TripCard(x) { (st.value / 600f - i * .4f) } } }
@@ -290,11 +292,15 @@ fun TripPage(id: String) {
     LaunchedEffect(now == null) { if (now == null) { if (held[0] == null) delay(10_000); close() } }
     val x = now ?: held[0] ?: run { Box(Modifier.fillMaxSize(), Alignment.Center) { Mark(60.dp, busy = true) }; return }
     held[0] = x
+    val ctx = LocalContext.current; val bell = rememberNotifyAsk()
+    LaunchedEffect(x.log.firstOrNull()?.id) { cvapps.expense.Alerts.opened(ctx, id) }
+    LaunchedEffect(x.shared && !x.unclaimed) { if (x.shared && !x.unclaimed && Hub.alerts && Hub.recall("tripbell", "").isEmpty()) { Hub.remember("tripbell", "1"); delay(1200); bell() } } // asked once, with the first shared trip
     val st = rememberLazyListState(); val e = rememberEnter(ms = 1400, wait = 160); val run = rememberRun(id, 14000)
     val byDay = remember(x) { x.items.groupBy { it.day }.toList() }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         LazyColumn(Modifier.weight(1f).widthIn(max = MaxW).fillMaxWidth(), st, PaddingValues(bottom = 18.dp)) {
             item("top") { Hero(x, close, { e.value }, { run.value }) { if (st.firstVisibleItemIndex == 0) st.firstVisibleItemScrollOffset.toFloat() else 0f } }
+            if (x.boss && x.asks.isNotEmpty()) item("asks") { Requests(x) }
             if (x.unclaimed) item("claim") { Claim(x) }
             item("stand") {
                 Column(Modifier.rise(2).fillMaxWidth().padding(horizontal = 12.dp).card(p).padding(dims.pad)) {
@@ -303,6 +309,10 @@ fun TripPage(id: String) {
                     Figure(num(abs(b), x.cur, dec = if (paise(b) % 100 == 0L) 0 else 2), x.cur, Ty.figXl, if (b > 0) p.ok else if (b < 0) p.danger else p.text, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
                     Track(if (x.total > 0) (x.mine / x.total).toFloat() else 0f, p.accent, h = 6.dp, wait = 250)
                     FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.SpaceBetween) { Tx("${t("tr.mine")} ${cash(x.mine, x.cur)}", Ty.sm, maxLines = 1); Tx("${t("tr.total")} ${cash(x.total, x.cur)}", Ty.sm, p.muted, maxLines = 1) }
+                    if (x.budget > 0) { val over = x.total > x.budget
+                        Spacer(Modifier.height(13.dp)); Track((x.total / x.budget).toFloat(), if (over) p.danger else p.ok, h = 6.dp, wait = 350)
+                        FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.SpaceBetween) { Tx("${t("tr.budget")} ${cash(x.budget, x.cur)}", Ty.sm, maxLines = 1); Tx(t(if (over) "tr.b_over" else "tr.b_left", "v" to cash(abs(x.budget - x.total), x.cur)), Ty.sm, if (over) p.danger else p.muted, maxLines = 1) }
+                    }
                     if (x.cur != sn.cur) Tx(t("tr.other_cur", "a" to x.cur, "b" to sn.cur), Ty.xs, p.dim, Modifier.padding(top = 9.dp))
                 }
             }
@@ -310,11 +320,16 @@ fun TripPage(id: String) {
                 Column(Modifier.rise(3).fillMaxWidth().padding(horizontal = 12.dp).padding(top = dims.gap).card(p).padding(vertical = 6.dp)) {
                     Tx(t("tr.moves"), Ty.body, p.muted, Modifier.padding(start = dims.pad, end = dims.pad, top = 9.dp, bottom = 4.dp))
                     x.moves.forEachIndexed { i, m -> key(m.from + m.to) { MoveRow(x, m, i) } }
+                    val me = x.mate(x.me)
+                    if (x.shared && x.cur == "INR" && me != null && me.upi.isEmpty() && x.moves.any { it.to == x.me }) { val a = rememberAnchor()
+                        Row(Modifier.anchor(a).tap { Nav.open(Page.Member(x.id, x.me), a.rect, 12.dp) }.fillMaxWidth().padding(horizontal = dims.pad, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) { Icon("plus", p.accent, 16.dp); Tx(t("tr.upi_add"), Ty.sm, p.accent, Modifier.padding(start = 9.dp)) }
+                    }
                 }
             }
             if (x.people.size > 1 && x.items.isNotEmpty()) item("ppl") { Box(Modifier.rise(4)) { Everybody(x) } }
+            if (x.shared && x.log.isNotEmpty()) item("log") { Box(Modifier.rise(4)) { LastAct(x) } }
             if (x.done) item("done") {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = dims.gap).card(p).padding(dims.pad), verticalAlignment = Alignment.CenterVertically) { Icon("check", p.ok, 18.dp, weight = 2.2f); Spacer(Modifier.width(10.dp)); Tx(t("tr.is_done"), Ty.body, p.muted, Modifier.weight(1f)); Btn(t("tr.reopen")) { Hub.closeTrip(x, false) } }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = dims.gap).card(p).padding(dims.pad), verticalAlignment = Alignment.CenterVertically) { Icon("check", p.ok, 18.dp, weight = 2.2f); Spacer(Modifier.width(10.dp)); Tx(t("tr.is_done"), Ty.body, p.muted, Modifier.weight(1f)); if (x.boss) Btn(t("tr.reopen")) { Hub.closeTrip(x, false) } }
             }
             for ((d, list) in byDay) {
                 item("d$d") { Row(Modifier.animateItem().fillMaxWidth().padding(horizontal = 12.dp).padding(top = dims.gap).slab(p, true, false).padding(start = dims.pad, end = dims.pad, top = 13.dp, bottom = 5.dp), Arrangement.SpaceBetween) {
@@ -322,7 +337,7 @@ fun TripPage(id: String) {
                 } }
                 items(list, { it.id }) { c -> CostRow(x, c, sn, c === list.last(), Modifier.animateItem(fadeInSpec = tween(260), placementSpec = spring(.82f, 380f), fadeOutSpec = tween(130)).padding(horizontal = 12.dp)) }
             }
-            if (x.items.isEmpty() && !x.unclaimed) item("none") { Tx(t("tr.first"), Ty.body, p.dim, Modifier.rise(4).fillMaxWidth().padding(horizontal = 36.dp, vertical = 26.dp), align = TextAlign.Center) }
+            if (x.items.isEmpty() && !x.unclaimed && !x.done) item("none") { Tx(t("tr.first"), Ty.body, p.dim, Modifier.rise(4).fillMaxWidth().padding(horizontal = 36.dp, vertical = 26.dp), align = TextAlign.Center) }
         }
         if (!x.unclaimed && !x.done) Row(Modifier.widthIn(max = MaxW).fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)) {
             val a = rememberAnchor(); Btn(t("tr.add"), "plus", Look.Solid, Modifier.anchor(a).fillMaxWidth(), 54.dp) { Nav.open(Page.Spend(x.id), a.rect, 13.dp, Hub.accent) }
@@ -424,6 +439,7 @@ private fun CostRow(x: Trip, c: Cost, sn: Snap, last: Boolean, m: Modifier) {
 fun SpendSheet(pg: Page.Spend) {
     val sn = rememberSnap(); val p = pal; val close = LocalClose.current; val buzz = rememberBuzz(); val fm = LocalFocusManager.current
     val held = remember { arrayOfNulls<Trip>(1) }; val x = sn.trip(pg.trip) ?: held[0] ?: return; held[0] = x; val c = pg.cost
+    if (c != null && remember { !x.canChange(x.item(c.id) ?: c) }) { SeeCost(x, x.item(c.id) ?: c, sn); return }
     val ty = remember { Typed(c?.amount ?: 0.0) }; val td = sn.a.t
     var note by remember { mutableStateOf(c?.note ?: "") }; var cat by remember { mutableStateOf(c?.category ?: "food") }; var chose by remember { mutableStateOf(c != null) }
     var day by remember { mutableIntStateOf(c?.day ?: td) }; var by by remember { mutableStateOf(c?.by ?: x.me) }
@@ -491,6 +507,8 @@ fun SpendSheet(pg: Page.Spend) {
 fun SettleSheet(pg: Page.Settle) {
     val sn = rememberSnap(); val p = pal; val close = LocalClose.current; val buzz = rememberBuzz()
     val held = remember { arrayOfNulls<Trip>(1) }; val x = sn.trip(pg.trip) ?: held[0] ?: return; held[0] = x
+    if (pg.cost != null && remember { !x.canChange(pg.cost) }) { SeeCost(x, pg.cost, sn); return }
+    val ctx = LocalContext.current; val to = x.mate(pg.to)?.takeIf { pg.cost == null && pg.from == x.me && x.cur == "INR" && it.upi.isNotEmpty() }
     val ty = remember { Typed(pg.amount) }; val col = if (pg.to == x.me) p.ok else p.text
     Column(Modifier.fillMaxWidth()) {
         SheetTitle(t("tr.settle_t"))
@@ -502,9 +520,13 @@ fun SettleSheet(pg: Page.Settle) {
             }
         }
         AmountBox(ty, x.cur, col, true) { }
-        Tx(t("tr.settle_b"), Ty.xs, p.dim, Modifier.rise(2).fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 6.dp), align = TextAlign.Center)
+        Tx(t(if (to != null) "tr.upi_how" else "tr.settle_b"), Ty.xs, p.dim, Modifier.rise(2).fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 6.dp), align = TextAlign.Center)
         }
         PadArea(0, ty, 0) { }
+        if (to != null) Row(Modifier.rise(6).fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
+            Btn(t("tr.upi_pay"), "phone", modifier = Modifier.weight(1f), h = 52.dp) { if (ty.value > 0) ctx.payUpi(to, ty.value, x.name) else { ty.no(); buzz.reject() } }
+            Btn(t("tr.upi_copy"), h = 52.dp) { ctx.copyText(to.upi); buzz.confirm() }
+        }
         Row(Modifier.rise(6).fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
             if (pg.cost != null) ArmedIcon { Hub.removeCost(x, pg.cost); close() }
             Btn(t(if (pg.cost != null) "tx.save_ch" else "tr.mark_paid"), "check", Look.Solid, Modifier.weight(1f), 52.dp) {
@@ -525,15 +547,16 @@ fun EditTripSheet(pg: Page.EditTrip) {
     val held = remember { arrayOfNulls<Trip>(1) }; val x = pg.id?.let { sn.trip(it) } ?: held[0]; held[0] = x; if (pg.id != null && x == null) return
     var name by remember { mutableStateOf(x?.name ?: "") }; var look by remember { mutableIntStateOf(x?.look ?: 0) }; var typed by remember { mutableStateOf("") }
     val crew = remember { mutableStateListOf<String>() }; var miss by remember { mutableIntStateOf(0) }; val shake = rememberShake(miss); var who by remember { mutableIntStateOf(0) }
-    var rename by remember { mutableStateOf<String?>(null) }; var fresh by remember { mutableStateOf("") }; val first = remember { FocusRequester() }
+    val boss = x == null || x.boss; val first = remember { FocusRequester() }
     if (x == null) LaunchedEffect(Unit) { delay(260); first.requestFocus() }
     fun has(n: String) = crew.any { it.equals(n.trim(), true) } || x?.people?.any { it.name.equals(n.trim(), true) } == true
     fun add(n: String) { val v = n.trim(); if (v.isEmpty() || has(v)) return; if (x != null) Hub.addMate(x, v) else crew += v }
     Column(Modifier.fillMaxWidth()) {
-        SheetTitle(t(if (x == null) "tr.new" else "tr.edit"))
+        SheetTitle(if (x == null) t("tr.new") else if (boss) t("tr.edit") else x.name)
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 6.dp), Arrangement.spacedBy(12.dp)) {
-            Field(name, { name = it }, t("tr.name_ph"), Modifier.rise(0).padding(horizontal = 16.dp).fillMaxWidth().graphicsLayer { translationX = shake.value.dp.toPx() }.semantics { contentDescription = t("tr.name_ph") }, max = 60, focus = first)
-            Row(Modifier.rise(1).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(9.dp)) {
+            if (!boss) Tx(t("tr.only_admin_s"), Ty.sm, p.muted, Modifier.rise(0).padding(horizontal = 18.dp))
+            if (boss) Field(name, { name = it }, t("tr.name_ph"), Modifier.rise(0).padding(horizontal = 16.dp).fillMaxWidth().graphicsLayer { translationX = shake.value.dp.toPx() }.semantics { contentDescription = t("tr.name_ph") }, max = 60, focus = first)
+            if (boss) Row(Modifier.rise(1).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(9.dp)) {
                 for (i in 0 until SCENES) key(i) {
                     val on by animateFloatAsState(if (look == i) 1f else 0f, spring(.6f, 480f), label = "look"); val e = rememberEnter(ms = 1000, wait = 160 + i * 60); val run = remember { Animatable(1f) }
                     LaunchedEffect(look == i) { if (look == i) { run.snapTo(0f); run.animateTo(1f, tween(6000)) } }
@@ -542,29 +565,26 @@ fun EditTripSheet(pg: Page.EditTrip) {
                 }
             }
             Tx(t(if (x == null) "tr.who_t" else "tr.people"), Ty.sm, p.muted, Modifier.rise(2).padding(start = 18.dp, top = 2.dp))
-            Box(Modifier.rise(2)) { WhoField(typed, who, { if (!it) { add(typed); typed = "" } }, { v -> val q = v.split(','); q.dropLast(1).forEach { add(it) }; typed = if (q.size > 1) q.last().trimStart() else v }) { n, _ -> add(n); buzz.tick() } }
+            if (boss) Box(Modifier.rise(2)) { WhoField(typed, who, { if (!it) { add(typed); typed = "" } }, { v -> val q = v.split(','); q.dropLast(1).forEach { add(it) }; typed = if (q.size > 1) q.last().trimStart() else v }) { n, _ -> add(n); buzz.tick() } }
             if (x == null) FlowRow(Modifier.rise(3).fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
                 Chip(t("tr.you"), true) { }
                 for (n in crew.toList()) key(n) { Chip(n, true) { crew.remove(n); buzz.tick() } }
                 val q = typed.trim().lowercase(); val known = (sn.trips.flatMap { r -> r.people.filter { it.id != r.me }.map { it.name } } + sn.lend.people.map { it.name }).distinctBy { it.lowercase() }
                 for (n in known.filter { !has(it) && (q.isEmpty() || it.lowercase().contains(q)) }.take(8)) key("+$n") { Chip(n, false) { add(n); typed = ""; buzz.tick() } }
-            } else Column(Modifier.rise(3).padding(horizontal = 16.dp).fillMaxWidth().bg(p.card2, 14.dp).padding(vertical = 5.dp)) {
-                for (m in x.people) key(m.id) {
-                    val boss = x.shared && x.owner == Hub.uid; val drop = m.id != x.me && (if (m.uid.isNotEmpty()) boss else !x.involved(m.id))
-                    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Face(m.name, 30.dp); Spacer(Modifier.width(11.dp))
-                        if (rename == m.id) Field(fresh, { fresh = it }, m.name, Modifier.weight(1f).semantics { contentDescription = t("ln.name_ph") }, max = 40, fill = p.card) { if (fresh.isNotBlank()) Hub.renameMate(x, m, fresh); rename = null }
-                        else Column(Modifier.weight(1f).tap { rename = m.id; fresh = m.name }) { Tx(x.nameOf(m.id) + if (m.id == x.me && !isMe(m.name)) " · ${m.name}" else "", Ty.sm, maxLines = 1); if (m.uid.isNotEmpty() && m.id != x.me) Tx(t("tr.joined"), Ty.tab, p.ok, maxLines = 1) }
-                        if (rename == m.id) IconBtn("check", t("x.done"), tint = p.ok) { if (fresh.isNotBlank()) Hub.renameMate(x, m, fresh); rename = null; fm.clearFocus() }
-                        else if (drop) IconBtn("x", t("s.remove", "n" to m.name), iconSize = 17.dp) { Hub.removeMate(x, m); buzz.tick() } else Spacer(Modifier.height(40.dp))
-                    }
+            } else Box(Modifier.rise(3)) { PeopleList(x) }
+            if (x != null && boss) { val a = rememberAnchor(); val set = { Nav.open(Page.Limit(t("tr.budget"), t("tr.budget_s"), x.budget, emptyList(), t("goal.remove"), x.cur) { Hub.setTripBudget(x, it) }, a.rect, 13.dp, p.card2) }
+                Row(Modifier.rise(3).padding(horizontal = 18.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) { Tx(t("tr.budget"), Ty.body); Tx(t("tr.budget_s"), Ty.xs, p.dim) }
+                    Btn(if (x.budget > 0) cash(x.budget, x.cur) else t("x.set"), modifier = Modifier.anchor(a), onClick = set)
                 }
             }
         }
-        if (x != null && !x.unclaimed) Btn(t(if (x.done) "tr.reopen" else "tr.finish"), if (x.done) "repeat" else "check", modifier = Modifier.padding(horizontal = 16.dp).padding(top = 6.dp).fillMaxWidth(), h = 48.dp) { Hub.closeTrip(x, !x.done); buzz.confirm(); close() }
+        if (x != null && boss && !x.unclaimed) Btn(t(if (x.done) "tr.reopen" else "tr.finish"), if (x.done) "repeat" else "check", modifier = Modifier.padding(horizontal = 16.dp).padding(top = 6.dp).fillMaxWidth(), h = 48.dp) { Hub.closeTrip(x, !x.done); buzz.confirm(); close() }
         Row(Modifier.rise(4).fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
-            if (x != null) ArmedIcon(if (x.shared && x.owner != Hub.uid) t("tr.leave_q") else t("tx.confirm")) { close(); Hub.removeTrip(x) }
-            Btn(t(if (x == null) "tr.create" else "tx.save_ch"), look = Look.Solid, modifier = Modifier.weight(1f), h = 52.dp) {
+            if (x != null) if (boss && !x.mineToEnd) ArmedIcon(t("tr.leave_q"), "logout", t("tr.leave")) { close(); Hub.removeTrip(x) }
+                else if (boss) ArmedIcon(t(if (x.shared) "tr.end_q" else "tx.confirm")) { close(); Hub.removeTrip(x) }
+                else ArmedBtn(t("tr.leave"), t("tr.leave_q"), "logout", Modifier.weight(1f), 52.dp) { close(); Hub.removeTrip(x) }
+            if (boss) Btn(t(if (x == null) "tr.create" else "tx.save_ch"), look = Look.Solid, modifier = Modifier.weight(1f), h = 52.dp) {
                 add(typed); typed = ""
                 if (name.isBlank()) { miss++; buzz.reject(); return@Btn }
                 buzz.confirm(); close()
@@ -584,20 +604,27 @@ fun InviteSheet(id: String) {
     val held = remember { arrayOfNulls<Trip>(1) }; val x = sn.trip(id) ?: held[0] ?: return; held[0] = x
     Column(Modifier.fillMaxWidth()) {
         SheetTitle(t("tr.invite_t"))
-        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 6.dp, bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Ring(x)
-            Tx(t(if (!sn.cloud) "tr.need_acc" else if (x.shared) "tr.invite_on" else "tr.invite_b"), Ty.body, p.muted, Modifier.rise(2).padding(top = 14.dp, bottom = 16.dp), align = TextAlign.Center)
-            if (x.shared) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth().padding(horizontal = 18.dp).padding(top = 6.dp, bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            val open = x.shared && !x.paused
+            if (open) QrCode("$SITE?trip=${x.code}", 196.dp, Modifier.rise(1)) else Ring(x)
+            Tx(t(if (!sn.cloud) "tr.need_acc" else if (x.shared && x.paused) "tr.paused_b" else if (x.shared) "tr.invite_qr" else "tr.invite_b"), Ty.body, p.muted, Modifier.rise(2).padding(top = 14.dp, bottom = 16.dp), align = TextAlign.Center)
+            if (open) {
                 val e = rememberEnter(x.code, 1100)
                 Row(Modifier.rise(3).semantics { contentDescription = Trip.showCode(x.code) }.tap(t("tr.copy")) { ctx.copyText(Trip.showCode(x.code)); buzz.confirm() }.bg(p.card2, 14.dp).padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                     Trip.showCode(x.code).forEachIndexed { i, ch -> Tx("$ch", Ty.h2, if (ch == '-') p.dim else p.text, Modifier.padding(horizontal = 1.5.dp).graphicsLayer { val q = stagger(e.value, i, 11); alpha = q.coerceIn(0f, 1f); translationY = (1f - q) * 18.dp.toPx() }, maxLines = 1) }
                 }
-                Tx(t("tr.code_b"), Ty.xs, p.dim, Modifier.padding(top = 9.dp), align = TextAlign.Center)
+                Tx(t(if (x.ask) "tr.code_ask" else "tr.code_b"), Ty.xs, p.dim, Modifier.padding(top = 9.dp), align = TextAlign.Center)
+            }
+            if (x.shared && x.boss) Column(Modifier.rise(4).padding(top = 12.dp).fillMaxWidth()) {
+                SetRow(t("tr.ask"), t("tr.ask_b")) { Toggle(x.ask, t("tr.ask")) { buzz.tick(); Hub.askFirst(x, it) } }
+                SetRow(t("tr.pause"), t("tr.pause_b")) { Toggle(x.paused, t("tr.pause")) { buzz.tick(); Hub.pauseJoining(x, it) } }
+                SetRow(t("tr.renew"), t("tr.renew_b")) { ArmedBtn(t("tr.renew_go"), t("tx.confirm"), null, h = 40.dp) { Hub.renewCode(x) } }
             }
         }
         val link = "$SITE?trip=${x.code}"
         Row(Modifier.rise(4).fillMaxWidth().padding(horizontal = 16.dp)) {
             if (!sn.cloud) Btn(t("s.sign_in"), "login", Look.Solid, Modifier.fillMaxWidth(), 52.dp) { close(); Nav.open(Page.Settings) }
+            else if (x.shared && x.paused) { }
             else if (x.shared) Btn(t("tr.send"), "share", Look.Solid, Modifier.fillMaxWidth(), 52.dp) { ctx.shareText(t("tr.msg", "n" to x.name, "l" to link, "c" to Trip.showCode(x.code))) }
             else Btn(t(if (Hub.linking) "tr.making" else "tr.make"), if (Hub.linking) null else "link", Look.Solid, Modifier.fillMaxWidth(), 52.dp) { Hub.invite(x) { buzz.confirm() } }
         }
@@ -622,7 +649,7 @@ fun JoinSheet(pg: Page.Join) {
     var code by remember { mutableStateOf(if (pg.code.isNotEmpty()) Trip.showCode(pg.code) else "") }; var miss by remember { mutableIntStateOf(0) }; val shake = rememberShake(miss); val e = rememberEnter(ms = 1300, wait = 100); val run = rememberRun(Unit)
     fun go() {
         val c = Trip.readCode(code); if (c == null) { miss++; buzz.reject(); return }
-        fm.clearFocus(); Hub.join(c) { id -> buzz.confirm(); Hub.remember("join", ""); close(); Nav.open(Page.TripView(id)) }
+        fm.clearFocus(); Hub.join(c) { id -> buzz.confirm(); Hub.remember("join", ""); close(); if (id != null) Nav.open(Page.TripView(id)) else Hub.toast = ToastMsg(t("tr.asked"), ms = 8000) }
     }
     LaunchedEffect(Unit) { if (pg.code.isNotEmpty() && !sn.cloud) Hub.remember("join", pg.code) } // comes back after signing in
     Column(Modifier.fillMaxWidth()) {

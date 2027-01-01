@@ -1,13 +1,15 @@
 // Trips: people, what each of them paid, and who has to pay whom at the end.
 // One record per trip, expenses in a map so several people can add at once:
-// { id, kind: "trip", name, look, cur, done, createdAt, me | (owner, code, uids), people: { pid: { name, at, uid? } },
+// { id, kind: "trip", name, look, cur, done, createdAt, budget?, me | (owner, code, uids, admins?, ask?, paused?, asks?, log?, last?), people: { pid: { name, at, uid?, upi? } },
 //   items: { eid: { kind: "spend", amount, note, date, by, createdAt, category, split: { pid: amount }, mode } | { kind: "pay", …, by, to } } }
 // Your own trips live with your settings; from the first invitation on a trip lives where everybody in it can see it.
+// A change to a shared trip always carries a line for its activity list (`log`, and `last` says which line is new): the rules
+// use it to see who changes what. `u` on an expense is the account that added it. Roles, budget and UPI IDs are set in the app.
 // The Android app (data/Trip.kt) reads and writes the same records, so both must do the sums in the same way.
 import { app } from "./ctx.js";
 import { $, $$, h, esc, openSheet, seg, toast, haptic, armed, isPhone } from "./ui.js";
 import { icon } from "./icons.js";
-import { CURRENCIES, catList, cash, today, addDays, fmtDay } from "./data.js";
+import { CURRENCIES, catList, catById, cash, today, addDays, fmtDay } from "./data.js";
 import { amtHtml, padHtml, amountPad } from "./pad.js";
 import { guessCat, splitNote } from "./guess.js";
 import { face, send, confetti } from "./lend.js";
@@ -27,14 +29,15 @@ function cleanCost(id, e) {
     const off = paise(amount) - Object.values(split).reduce((s, v) => s + paise(v), 0);
     if (off) { const mine = paise(split[by] || 0) + off; if (mine < 0) return null; if (mine) split[by] = mine / 100; else delete split[by]; }
   }
-  return { id, pay, amount, note: String(e.note || "").slice(0, 80), category: String(e.category || "other"), date: e.date, by, to: pay ? to : "", split, even: e.mode !== "exact", at: +e.createdAt || 0 };
+  return { id, pay, amount, note: String(e.note || "").slice(0, 80), category: String(e.category || "other"), date: e.date, by, to: pay ? to : "", split, even: e.mode !== "exact", at: +e.createdAt || 0, own: String(e.u || "") };
 }
-const rawCost = (c) => ({ kind: c.pay ? "pay" : "spend", amount: c.amount, note: c.note, date: c.date, by: c.by, createdAt: c.at, ...(c.pay ? { to: c.to } : { category: c.category, split: c.split, mode: c.even ? "even" : "exact" }) });
-const rawMate = (m) => ({ name: m.name, at: m.at, ...(m.uid ? { uid: m.uid } : {}) });
+const rawCost = (c) => ({ kind: c.pay ? "pay" : "spend", amount: c.amount, note: c.note, date: c.date, by: c.by, createdAt: c.at, ...(c.pay ? { to: c.to } : { category: c.category, split: c.split, mode: c.even ? "even" : "exact" }), ...(c.own ? { u: c.own } : {}) });
+const rawMate = (m) => ({ name: m.name, at: m.at, ...(m.uid ? { uid: m.uid } : {}), ...(m.upi ? { upi: m.upi } : {}) });
 /** The stored form. `own`: a copy of its own (this device, a backup), otherwise as it lies in the shared place. */
 export const rawTrip = (T, own = !T.shared) => ({
   id: T.id, kind: "trip", name: T.name, look: T.look, cur: T.cur, done: T.done, createdAt: T.createdAt,
   people: Object.fromEntries(T.people.map((m) => [m.id, rawMate(m)])), items: Object.fromEntries(T.items.map((c) => [c.id, rawCost(c)])),
+  ...(T.budget > 0 ? { budget: T.budget } : {}),
   ...(own ? { me: T.me } : { owner: T.owner, code: T.code, uids: T.uids }),
 });
 export const raw = { cost: rawCost, mate: rawMate };
@@ -43,13 +46,23 @@ export const raw = { cost: rawCost, mate: rawMate };
 export function cleanTrip(r, uid = null) {
   const id = String(r?.id || ""), name = String(r?.name || "").trim().slice(0, 60);
   if (!id || !name) return null;
-  const people = Object.entries(obj(r.people)).filter(([, p]) => p && typeof p === "object").map(([k, p]) => ({ id: k, name: String(p.name || "").trim().slice(0, 40), uid: String(p.uid || ""), at: +p.at || 0 }));
+  const people = Object.entries(obj(r.people)).filter(([, p]) => p && typeof p === "object").map(([k, p]) => ({ id: k, name: String(p.name || "").trim().slice(0, 40), uid: String(p.uid || ""), at: +p.at || 0, upi: String(p.upi || "") }));
   const me = uid ? people.find((p) => p.uid === uid)?.id || "" : String(r.me || "");
   people.sort((a, b) => (a.id !== me) - (b.id !== me) || a.at - b.at);
   const items = Object.entries(obj(r.items)).map(([k, e]) => cleanCost(k, e)).filter(Boolean).sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at);
-  const T = { id, name, look: Math.min(5, Math.max(0, r.look | 0)), cur: /^[A-Z]{3}$/.test(r.cur || "") ? r.cur : "INR", shared: !!uid, owner: String(r.owner || ""), code: String(r.code || ""), uids: Array.isArray(r.uids) ? r.uids : [], people, items, me, done: r.done === true, createdAt: +r.createdAt || 0 };
+  const T = { id, name, look: Math.min(5, Math.max(0, r.look | 0)), cur: /^[A-Z]{3}$/.test(r.cur || "") ? r.cur : "INR", shared: !!uid, owner: String(r.owner || ""), code: String(r.code || ""), uids: Array.isArray(r.uids) ? r.uids : [], people, items, me, done: r.done === true, createdAt: +r.createdAt || 0,
+    acc: uid || "", admins: Array.isArray(r.admins) ? r.admins : [], ask: r.ask === true, paused: r.paused === true, budget: Math.max(0, +r.budget || 0),
+    asks: Object.entries(obj(r.asks)).map(([k, a]) => ({ uid: k, name: String(a?.name || "?").slice(0, 40), at: +a?.at || 0 })).sort((a, b) => a.at - b.at),
+    log: Object.entries(obj(r.log)).map(([k, l]) => ({ id: k, at: +l?.at || 0 })).sort((a, b) => b.at - a.at).map((l) => l.id) };
   return work(T);
 }
+/** May change everything about the trip: whoever started it, and the admins they chose. */
+export const boss = (T) => !T.shared || T.owner === T.acc || T.admins.includes(T.acc);
+/** The account that added it. Older entries don't say, so there it is whoever paid. */
+const adder = (T, c) => c.own || T.people.find((p) => p.id === c.by)?.uid || "";
+/** Your own, or anything if you are an admin. In a finished trip only payments still move. */
+export const canChange = (T, c) => (!T.done || c.pay) && (boss(T) || adder(T, c) === T.acc);
+const canRemove = (T, p) => p.id !== T.me && boss(T) && (p.uid ? T.shared && p.uid !== T.owner && (T.owner === T.acc || !T.admins.includes(p.uid)) : !involved(T, p.id));
 function work(T) {
   const bal = Object.fromEntries(T.people.map((p) => [p.id, 0])), add = (k, v) => (bal[k] = (bal[k] || 0) + v);
   let total = 0, mine = 0;
@@ -112,6 +125,7 @@ const isMe = (n) => ["Me", "मैं", "હું"].includes(n); // the stand-i
 const myName = () => (app.state.user?.displayName || "").trim().split(" ")[0].slice(0, 40) || t("ln.me");
 /** Where you stand, in words and colour. */
 export function standing(T) {
+  if (T.asks?.length && boss(T)) return [t("tr.ask_n", { n: T.asks[0].name + (T.asks.length > 1 ? ` +${T.asks.length - 1}` : "") }), "acc"];
   if (T.unclaimed) return [t("tr.claim_hint"), "acc"];
   if (!T.items.length) return [t("tr.none"), "dim"];
   if (T.my > 0) return [`${t("ln.get")} ${cash(T.my, T.cur)}`, "ok"];
@@ -139,6 +153,36 @@ export const scene = (look, cls = "") => `<svg class="sc sc${look} ${cls}" viewB
 export const flow = (cls = "") => `<span class="flow ${cls}" aria-hidden="true"><i></i><i></i><i></i><svg viewBox="0 0 8 12"><path d="M1.500 1.500L6 6l-4.500 4.500"/></svg></span>`;
 
 // ── what you can do ───────────────────────────────────────────
+/** The line for the activity list. Your own trips don't keep one. */
+const act = (T, k, on = "", n = "", v = 0) => (!T.shared ? null : { key: app.store.newId(), line: { u: T.acc, a: (!T.me || isMe(mateName(T, T.me)) ? myName() : mateName(T, T.me)).slice(0, 40), at: Date.now(), k, id: on, ...(n ? { n: n.slice(0, 80) } : {}), ...(v ? { v } : {}) } });
+const now = (T) => tripOf(T.id) || T; // an undo may come long after the screen it was offered on
+const label = (T, c) => (c.pay ? `${mateName(T, c.by)} → ${mateName(T, c.to)}` : c.note || catById(app.state.settings, c.category).name);
+/** Who added it never changes, and only an admin can put back something of somebody else. */
+function putCost(T, c) {
+  T = now(T);
+  const old = T.items.find((x) => x.id === c.id), own = !T.shared ? c.own || "" : old ? old.own : boss(T) ? adder(T, c) || T.acc : T.acc;
+  app.store.putCost(T, { ...c, own }, act(T, old ? "edit" : c.pay ? "pay" : "add", c.id, label(T, c), c.amount));
+}
+const dropCost = (T, c) => { T = now(T); app.store.dropCost(T, c.id, act(T, c.pay ? "unpay" : "del", c.id, label(T, c), c.amount)); };
+/** Says why not, if not. */
+function free(T, c, old) {
+  if (old ? canChange(T, old) : !T.done || c.pay) return true;
+  toast(t(T.done ? "tr.done_lock" : "tr.not_own"), { kind: "err", duration: 6000 });
+  return false;
+}
+export function answer(T, who, yes) {
+  T = now(T); const a = T.asks.find((x) => x.uid === who); if (!a || !boss(T)) return;
+  app.store.answer(T, who, yes, act(T, yes ? "in" : "no", who, a.name)); haptic(18); if (yes) toast(t("tr.is_in", { n: a.name }));
+}
+/** Trips you asked to join. An entry goes away once you are in, or after two weeks without an answer. */
+export const waits = () => (Array.isArray(app.state.settings.asks) ? app.state.settings.asks : []).filter((w) => w?.trip);
+export function cancelWait(id) { app.store.unask?.(id, myName()); app.store.saveSettings({ asks: waits().filter((w) => w.trip !== id) }); }
+const answered = new Set();
+export function checkWaits() {
+  const over = waits().filter((w) => (tripOf(w.trip) || Date.now() - w.at > 14 * 864e5) && !answered.has(w.trip)); if (!over.length) return;
+  over.forEach((w) => answered.add(w.trip)); app.store.saveSettings({ asks: waits().filter((w) => !over.includes(w)) });
+  const T = over.map((w) => tripOf(w.trip)).find(Boolean); if (T) toast(t("tr.you_in", { n: T.name }));
+}
 export function newTrip(name, look, others) {
   const now = Date.now(), S = app.state.settings;
   const people = [myName(), ...others].map((n, i) => ({ id: app.store.newId(), name: n.trim().slice(0, 40), uid: "", at: now + i }));
@@ -147,33 +191,39 @@ export function newTrip(name, look, others) {
   return T;
 }
 export function addCost(T, c, { quiet = false } = {}) {
+  T = now(T);
   const old = T.items.find((x) => x.id === c.id);
-  app.store.putCost(T, c);
+  if (!free(T, c, old)) return;
+  putCost(T, c);
   const after = work({ ...T, items: [...T.items.filter((x) => x.id !== c.id), c] });
   if (c.pay && settled(after) && !settled(T)) confetti();
-  const undo = () => (old ? app.store.putCost(tripOf(T.id) || T, old) : app.store.dropCost(tripOf(T.id) || T, c.id));
+  const undo = () => (old ? putCost(T, old) : dropCost(T, c));
   if (quiet) return undo;
   const v = cash(c.amount, T.cur);
   toast(!c.pay ? `${T.name} · ${v}` : c.by === T.me ? t("tr.paid_to", { v, n: mateName(T, c.to) }) : t("tr.paid_by", { v, n: mateName(T, c.by), m: c.to === T.me ? t("tr.you_obj") : mateName(T, c.to) }), { action: t("c.undo"), onAction: undo });
   return undo;
 }
 export function removeCost(T, c) {
-  app.store.dropCost(T, c.id);
-  toast(t("l.deleted", { v: cash(c.amount, T.cur) }), { action: t("c.undo"), onAction: () => app.store.putCost(tripOf(T.id) || T, c) });
+  T = now(T); if (!free(T, c, c)) return;
+  dropCost(T, c);
+  toast(t("l.deleted", { v: cash(c.amount, T.cur) }), { action: t("c.undo"), onAction: () => putCost(T, c) });
 }
 /** An entry of yours was for the whole group: from now on it is in the trip, paid by you, and only your share counts. */
 export function moveToTrip(x, T) {
+  T = now(T); if (T.done || !T.me) return;
   const c = { id: app.store.newId(), pay: false, amount: x.amount, note: x.note || "", category: x.category, date: x.date, by: T.me, to: "", split: evenSplit(x.amount, T.people.map((p) => p.id), T.cur), even: true, at: x.createdAt || Date.now() };
-  app.store.putCost(T, c); app.store.remove(x.id);
-  toast(t("tr.moved", { n: T.name, v: cash(c.split[T.me] || 0, T.cur) }), { action: t("c.undo"), duration: 6000, onAction: () => { app.store.dropCost(tripOf(T.id) || T, c.id); app.store.add(x); } });
+  putCost(T, c); app.store.remove(x.id);
+  toast(t("tr.moved", { n: T.name, v: cash(c.split[T.me] || 0, T.cur) }), { action: t("c.undo"), duration: 6000, onAction: () => { dropCost(T, c); app.store.add(x); } });
 }
 export function closeTrip(T, done) {
-  app.store.patchTrip(T, { done }); if (done && settled(T) && T.items.length) confetti();
-  toast(t(done ? "tr.closed" : "tr.reopened", { n: T.name }), { action: t("c.undo"), onAction: () => app.store.patchTrip(tripOf(T.id) || T, { done: !done }) });
+  const go = (d) => { const N = now(T); app.store.patchTrip(N, { done: d }, act(N, d ? "done" : "open")); };
+  if (!boss(now(T))) return toast(t("tr.only_admin"), { kind: "err" });
+  go(done); if (done && settled(T) && T.items.length) confetti();
+  toast(t(done ? "tr.closed" : "tr.reopened", { n: T.name }), { action: t("c.undo"), onAction: () => go(!done) });
 }
 /** Your own trip can come back; one that others are in is really gone (or left), which is why the button asks first. */
 function removeTrip(T) {
-  app.store.dropTrip(T); app.go("lending");
+  app.store.dropTrip(T, act(T, "leave", T.me || T.acc)); app.go("lending");
   if (T.shared) toast(t(T.owner === uid() ? "s.removed" : "tr.left", { n: T.name }));
   else toast(t("s.removed", { n: T.name }), { action: t("c.undo"), duration: 8000, onAction: () => app.store.putTrip(T) });
 }
@@ -184,8 +234,9 @@ export function mergeTrips(list) {
     const T = cleanTrip(r); if (!T) continue;
     const here = tripOf(T.id);
     if (!here) { app.store.putTrip(T); n++; continue; }
+    if (here.done) continue; // finished: nothing is added any more
     const fresh = T.items.filter((c) => !here.items.some((x) => x.id === c.id) && [c.by, c.to, ...Object.keys(c.split)].every((id) => !id || here.people.some((p) => p.id === id)));
-    fresh.forEach((c) => app.store.putCost(here, c)); if (fresh.length) n++;
+    fresh.forEach((c) => putCost(here, c)); if (fresh.length) n++;
   }
   return n;
 }
@@ -199,7 +250,11 @@ export function sampleTrip(cur) {
   return work({ id: app.store.newId(), name: "Goa", look: 0, cur, shared: false, owner: "", code: "", uids: [], people: [t("ln.me"), "Asha", "Ravi", "Zoya"].map((name, i) => ({ id: "m" + i, name, uid: "", at: now + i })), items, me: "m0", done: false, createdAt: now });
 }
 /** After joining: this is me. No id: I wasn't in the list yet. */
-export const claim = (T, id) => { const m = T.people.find((p) => p.id === id); app.store.putMate(T, m ? { ...m, uid: uid() } : { id: app.store.newId(), name: myName(), uid: uid(), at: Date.now() }); haptic(18); };
+export function claim(T, id) {
+  T = now(T); const m = T.people.find((p) => p.id === id), upi = app.state.settings.upi || "";
+  const me = m ? { ...m, uid: uid(), upi: upi || m.upi } : { id: app.store.newId(), name: myName(), uid: uid(), at: Date.now(), upi };
+  app.store.putMate(T, me, act(T, "claim", me.id, me.name)); haptic(18);
+}
 
 /** Runs something that needs the server and says plainly what went wrong. */
 async function online(btn, run) {
@@ -209,7 +264,7 @@ async function online(btn, run) {
   try { await Promise.race([run(), new Promise((_, no) => (timer = setTimeout(() => no({ code: "unavailable" }), 20000)))]); return true; }
   catch (e) {
     console.error(e);
-    toast(e.code === "no-code" ? t("tr.no_code") : e.code === "permission-denied" ? t("tr.no_rules") : e.code === "unavailable" ? t("auth.network") : t("err.sync", { e: e.code || e.message }), { kind: "err", duration: 8000 });
+    toast(e.code === "no-code" ? t("tr.no_code") : e.code === "paused" ? t("tr.paused_msg") : e.code === "permission-denied" ? t("tr.no_rules") : e.code === "unavailable" ? t("auth.network") : t("err.sync", { e: e.code || e.message }), { kind: "err", duration: 8000 });
     return false;
   } finally { clearTimeout(timer); btn.classList.remove("busy"); }
 }
@@ -235,6 +290,7 @@ function formSheet(el, save, opts) {
 export function openSpend(tid, cid = null) {
   const T = tripOf(tid); if (!T) return;
   const old = cid && T.items.find((c) => c.id === cid);
+  if (old && !canChange(T, old)) return openSee(T, old);
   if (old?.pay) return openSettle(tid, old);
   const S = app.state.settings;
   let cat = old?.category || "food", chose = !!old, date = old?.date || today(), by = old?.by || T.me, even = old ? old.even : true;
@@ -304,10 +360,24 @@ export function openSpend(tid, cid = null) {
   const sheet = formSheet(el, save, { label: t("tr.add"), width: 840 });
 }
 
+/** An expense of somebody else, to look at. */
+function openSee(T, c) {
+  const who = adder(T, c), name = who && who !== T.acc && T.people.find((p) => p.uid === who)?.name;
+  const el = h(`<div class="tr-ed">
+    <header class="tx-head sheet-drag"><h2>${esc(c.pay ? t("tr.settled_row") : c.note || catById(app.state.settings, c.category).name)}</h2><button type="button" class="icon-btn" data-close aria-label="${t("c.close")}">${icon("x")}</button></header>
+    <b class="tr-fig">${cash(c.amount, T.cur)}</b>
+    <p class="lab">${esc(c.pay ? `${nameOf(T, c.by)} → ${nameOf(T, c.to)}` : t(c.by === T.me ? "tr.by_you" : "tr.by", { n: nameOf(T, c.by) }))} · ${fmtDay(c.date)}</p>
+    ${c.pay ? "" : `<ul class="sp-l">${T.people.filter((p) => c.split[p.id] > 0).map((p) => `<li>${face(p.name || "?")}<span>${esc(nameOf(T, p.id))}</span><b>${cash(c.split[p.id], T.cur)}</b></li>`).join("")}</ul>`}
+    <p class="none">${esc(T.done && !c.pay ? t("tr.done_lock") : name ? t("tr.who_can", { n: name }) : t("tr.not_own"))}</p></div>`);
+  const sheet = openSheet(el, { label: t("tr.trips"), width: 440 });
+  $("[data-close]", el).addEventListener("click", () => sheet.close());
+}
+
 // ── settling up ───────────────────────────────────────────────
 export function openSettle(tid, m) {
   const T = tripOf(tid); if (!T) return;
   const old = m.id ? m : null, from = old ? old.by : m.from, to = m.to;
+  if (old && !canChange(T, old)) return openSee(T, old);
   const el = h(`<form class="tx one" data-t autocomplete="off" novalidate>
     <header class="tx-head sheet-drag"><h2>${t("tr.settle_t")}</h2><button type="button" class="icon-btn" data-close aria-label="${t("c.close")}">${icon("x")}</button></header>
     <div class="st-ppl"><div>${face(mateName(T, from), "lg")}<b>${esc(nameOf(T, from))}</b></div>${flow("ok")}<div>${face(mateName(T, to), "lg")}<b>${esc(nameOf(T, to))}</b></div></div>
@@ -325,18 +395,20 @@ export function openSettle(tid, m) {
 // ── making and changing a trip ────────────────────────────────
 export function openTripEdit(tid = null) {
   let T = tid && tripOf(tid), look = T?.look ?? 0;
+  const may = !T || boss(T), off = may ? "" : "hidden"; // members only change their own name, or leave
   const list = [];
   const known = () => { const seen = new Set(); return [...app.state.trips.flatMap((x) => x.people.filter((p) => p.id !== x.me)), ...app.state.people].map((p) => p.name).filter((n) => n && !has(n) && !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase())); };
   const has = (n) => list.concat(T ? T.people.map((p) => p.name) : []).some((x) => x.toLowerCase() === n.trim().toLowerCase());
   const el = h(`<form class="tr-ed" autocomplete="off" novalidate>
-    <header class="tx-head sheet-drag"><h2>${t(T ? "tr.edit" : "tr.new")}</h2><button type="button" class="icon-btn" data-close aria-label="${t("c.close")}">${icon("x")}</button></header>
-    <input class="field" data-name maxlength="60" placeholder="${esc(t("tr.name_ph"))}" aria-label="${esc(t("tr.name_ph"))}" value="${esc(T?.name || "")}" ${T ? "" : "autofocus"}>
-    <div class="looks">${Array.from({ length: SCENES }, (_, i) => `<button type="button" data-look="${i}" aria-pressed="${i === look}" aria-label="${esc(t("tr.look", { n: i + 1 }))}">${scene(i)}</button>`).join("")}</div>
+    <header class="tx-head sheet-drag"><h2>${may ? t(T ? "tr.edit" : "tr.new") : esc(T.name)}</h2><button type="button" class="icon-btn" data-close aria-label="${t("c.close")}">${icon("x")}</button></header>
+    ${may ? "" : `<p class="none">${t("tr.only_admin_s")}</p>`}
+    <input class="field" ${off} data-name maxlength="60" placeholder="${esc(t("tr.name_ph"))}" aria-label="${esc(t("tr.name_ph"))}" value="${esc(T?.name || "")}" ${T ? "" : "autofocus"}>
+    <div class="looks" ${off}>${Array.from({ length: SCENES }, (_, i) => `<button type="button" data-look="${i}" aria-pressed="${i === look}" aria-label="${esc(t("tr.look", { n: i + 1 }))}">${scene(i)}</button>`).join("")}</div>
     <p class="lab">${t(T ? "tr.people" : "tr.who_t")}</p>
-    <div class="who-f"><input class="field" data-who maxlength="40" placeholder="${esc(t("ln.name_ph"))}" aria-label="${esc(t("ln.name_ph"))}" enterkeyhint="done"><button type="button" class="btn" data-add aria-label="${esc(t("c.add"))}">${icon("plus")}</button></div>
+    <div class="who-f" ${off}><input class="field" data-who maxlength="40" placeholder="${esc(t("ln.name_ph"))}" aria-label="${esc(t("ln.name_ph"))}" enterkeyhint="done"><button type="button" class="btn" data-add aria-label="${esc(t("c.add"))}">${icon("plus")}</button></div>
     <div data-ppl></div>
-    ${T && !T.unclaimed ? `<button type="button" class="btn" data-done>${icon(T.done ? "repeat" : "check")}${t(T.done ? "tr.reopen" : "tr.finish")}</button>` : ""}
-    <footer class="tx-foot">${T ? `<button type="button" class="btn danger" data-del>${icon("trash")}<span>${t(T.shared && T.owner !== uid() ? "tr.leave" : "c.delete")}</span></button>` : ""}<button type="submit" class="btn solid btn-save"><span>${t(T ? "tx.save_ch" : "tr.create")}</span></button></footer></form>`);
+    ${T && may && !T.unclaimed ? `<button type="button" class="btn" data-done>${icon(T.done ? "repeat" : "check")}${t(T.done ? "tr.reopen" : "tr.finish")}</button>` : ""}
+    <footer class="tx-foot">${T ? `<button type="button" class="btn danger" data-del>${icon("trash")}<span>${t(T.shared && T.owner !== uid() ? "tr.leave" : "c.delete")}</span></button>` : ""}<button type="submit" class="btn solid btn-save" ${off}><span>${t(T ? "tx.save_ch" : "tr.create")}</span></button></footer></form>`);
   const q = (s) => $(s, el), name = q("[data-name]"), inp = q("[data-who]"), box = q("[data-ppl]");
   let naming = null;
   const draw = () => {
@@ -344,10 +416,11 @@ export function openTripEdit(tid = null) {
     const s = inp.value.trim().toLowerCase();
     if (!T) { box.innerHTML = `<div class="chips"><span class="chip" aria-pressed="true">${t("tr.you")}</span>${list.map((n, i) => chip(true, `data-out="${i}"`, esc(n))).join("")}${known().filter((n) => !s || n.toLowerCase().includes(s)).slice(0, 8).map((n) => chip(false, `data-in="${esc(n)}"`, esc(n))).join("")}</div>`; return; }
     if (naming) return;
-    const boss = T.shared && T.owner === uid();
-    box.innerHTML = `<ul class="sp-l">${T.people.map((p) => { const gone = p.id !== T.me && (p.uid ? boss : !involved(T, p.id)); return `<li>${face(p.name || "?")}<span><button type="button" data-ren="${esc(p.id)}">${esc(p.id === T.me && !isMe(p.name) ? `${t("tr.you")} · ${p.name}` : nameOf(T, p.id))}</button>${p.uid && p.id !== T.me ? `<small class="ok">${t("tr.joined")}</small>` : ""}</span>${gone ? `<button type="button" class="icon-btn sm" data-rm="${esc(p.id)}" aria-label="${esc(t("s.remove", { n: p.name }))}">${icon("x")}</button>` : ""}</li>`; }).join("")}</ul>`;
+    const role = (p) => (!T.shared ? "" : p.uid && p.uid === T.owner ? t("tr.r_owner") : p.uid && T.admins.includes(p.uid) ? t("tr.r_admin") : p.uid && p.id !== T.me ? t("tr.joined") : "");
+    box.innerHTML = `<ul class="sp-l">${T.people.map((p) => { const gone = canRemove(T, p); return `<li>${face(p.name || "?")}<span><button type="button" data-ren="${esc(p.id)}" ${boss(T) || p.id === T.me ? "" : "disabled"}>${esc(p.id === T.me && !isMe(p.name) ? `${t("tr.you")} · ${p.name}` : nameOf(T, p.id))}</button>${role(p) ? `<small class="ok">${role(p)}</small>` : ""}</span>${gone ? `<button type="button" class="icon-btn sm" data-rm="${esc(p.id)}" aria-label="${esc(t("s.remove", { n: p.name }))}">${icon("x")}</button>` : ""}</li>`; }).join("")}</ul>`;
   };
-  const add = (n) => { n = n.trim().slice(0, 40); if (!n || has(n)) return; if (T) app.store.putMate(T, { id: app.store.newId(), name: n, uid: "", at: Date.now() }); else list.push(n); haptic(); };
+  const putMate = (m, k) => { const N = now(T); app.store.putMate(N, m, act(N, k, m.id, m.name)); };
+  const add = (n) => { n = n.trim().slice(0, 40); if (!n || !may || has(n)) return; if (T) putMate({ id: app.store.newId(), name: n, uid: "", at: Date.now() }, "p_add"); else list.push(n); haptic(); };
   const typed = () => { inp.value.split(",").forEach(add); inp.value = ""; draw(); };
   draw();
   inp.addEventListener("input", () => (inp.value.endsWith(",") ? typed() : T || draw()));
@@ -360,19 +433,19 @@ export function openTripEdit(tid = null) {
     if (g("out")) { list.splice(+g("out"), 1); draw(); haptic(); }
     if (g("rm")) {
       const m = T.people.find((p) => p.id === g("rm")), joined = T.shared && m.uid;
-      app.store.dropMate(T, m);
-      toast(t("s.removed", { n: m.name }), joined ? {} : { action: t("c.undo"), onAction: () => app.store.putMate(tripOf(tid) || T, m) });
+      app.store.dropMate(now(T), m, act(now(T), "out", m.id, m.name));
+      toast(t("s.removed", { n: m.name }), joined ? {} : { action: t("c.undo"), onAction: () => putMate(m, "p_add") });
     }
     if (g("ren")) {
       const m = T.people.find((p) => p.id === g("ren")), b = e.target.closest("[data-ren]");
       const f = h(`<input class="field" maxlength="40" value="${esc(m.name)}" aria-label="${esc(t("ln.name_ph"))}">`);
       naming = m.id; b.replaceWith(f); f.focus(); f.select();
-      const end = () => { if (!naming) return; naming = null; const n = f.value.trim(); if (n && n !== m.name) app.store.putMate(tripOf(tid) || T, { ...m, name: n.slice(0, 40) }); draw(); };
+      const end = () => { if (!naming) return; naming = null; const n = f.value.trim(); if (n && n !== m.name) putMate({ ...(now(T).people.find((p) => p.id === m.id) || m), name: n.slice(0, 40) }, "p_name"); draw(); };
       f.addEventListener("blur", end); f.addEventListener("keydown", (x) => { if (x.key === "Enter") { x.preventDefault(); x.stopPropagation(); end(); } });
     }
   });
   q("[data-done]")?.addEventListener("click", () => { closeTrip(T, !T.done); sheet.close(); });
-  if (T) armed(q("[data-del]"), t(T.shared && T.owner !== uid() ? "tr.leave_q" : "tx.confirm"), () => { sheet.close(); removeTrip(tripOf(tid) || T); });
+  if (T) armed(q("[data-del]"), t(!T.shared ? "tx.confirm" : T.owner !== uid() ? "tr.leave_q" : "tr.end_q"), () => { sheet.close(); removeTrip(tripOf(tid) || T); });
   const refresh = () => (tid && !tripOf(tid) ? sheet.close() : draw());
   if (T) addEventListener("cvx:people", refresh);
   function save() {
@@ -380,7 +453,7 @@ export function openTripEdit(tid = null) {
     if (!name.value.trim()) { name.focus(); name.classList.remove("shake"); void name.offsetWidth; name.classList.add("shake"); return; }
     sheet.close(); haptic(18);
     if (!T) return app.go("trip?id=" + newTrip(name.value, look, list).id);
-    if (name.value.trim() !== T.name || look !== T.look) app.store.patchTrip(T, { name: name.value.trim(), look });
+    if (may && (name.value.trim() !== T.name || look !== T.look)) app.store.patchTrip(now(T), { name: name.value.trim(), look }, act(T, "name", "", name.value.trim()));
   }
   const sheet = openSheet(el, { label: t(T ? "tr.edit" : "tr.new"), width: 480, onClose: () => removeEventListener("cvx:people", refresh) });
   q("[data-close]").addEventListener("click", () => sheet.close());
@@ -395,9 +468,9 @@ export function openInvite(tid) {
     const cloud = app.state.mode === "cloud", n = Math.min(8, T.people.length);
     el.innerHTML = `<header class="tx-head sheet-drag"><h2>${t("tr.invite_t")}</h2><button type="button" class="icon-btn" data-close aria-label="${t("c.close")}">${icon("x")}</button></header>
       <div class="ring"><span class="ring-c">${scene(T.look)}</span>${T.people.slice(0, 8).map((p, i) => { const g = (i / n + .75) * 2 * Math.PI; return `<span class="ring-f" style="--x:${(Math.cos(g) * 78).toFixed(1)}px;--y:${(Math.sin(g) * 52).toFixed(1)}px;--i:${i}">${face(p.name || "?")}</span>`; }).join("")}</div>
-      <p>${t(!cloud ? "tr.need_acc" : T.shared ? "tr.invite_on" : "tr.invite_b")}</p>
-      ${T.shared ? `<button type="button" class="code" data-copy aria-label="${esc(t("tr.copy"))} ${showCode(T.code)}">${[...showCode(T.code)].map((c, i) => `<span style="--i:${i}">${c}</span>`).join("")}</button><p class="none">${t("tr.code_b")}</p>` : ""}
-      <footer class="tx-foot"><button type="button" class="btn solid btn-save" data-go>${icon(!cloud ? "login" : T.shared ? "share" : "link")}<span>${t(!cloud ? "s.sign_in" : T.shared ? "tr.send" : "tr.make")}</span></button></footer>`;
+      <p>${t(!cloud ? "tr.need_acc" : T.shared && T.paused ? "tr.paused_b" : T.shared ? "tr.invite_on" : "tr.invite_b")}</p>
+      ${T.shared && !T.paused ? `<button type="button" class="code" data-copy aria-label="${esc(t("tr.copy"))} ${showCode(T.code)}">${[...showCode(T.code)].map((c, i) => `<span style="--i:${i}">${c}</span>`).join("")}</button><p class="none">${t(T.ask ? "tr.code_ask" : "tr.code_b")}</p>` : ""}
+      <footer class="tx-foot"><button type="button" class="btn solid btn-save" data-go ${T.shared && T.paused ? "hidden" : ""}>${icon(!cloud ? "login" : T.shared ? "share" : "link")}<span>${t(!cloud ? "s.sign_in" : T.shared ? "tr.send" : "tr.make")}</span></button></footer>`;
   };
   el.addEventListener("click", async (e) => {
     const T = tripOf(tid); if (!T) return;
@@ -407,7 +480,8 @@ export function openInvite(tid) {
     if (app.state.mode !== "cloud") { sheet.close(); return app.signIn(); }
     if (T.shared) return send(t("tr.msg", { n: T.name, l: `${SITE}?trip=${T.code}`, c: showCode(T.code) }));
     const mine = mateName(T, T.me);
-    if (await online(b, () => app.store.share(T, mine && !isMe(mine) ? mine : myName()))) haptic(18);
+    const name = mine && !isMe(mine) ? mine : myName(), line = { key: app.store.newId(), line: { u: uid(), a: name, at: Date.now(), k: "start", id: "", n: T.name } };
+    if (await online(b, () => app.store.share(T, name, app.state.settings.upi || "", line))) haptic(18);
   });
   let sheet = null;
   draw();
@@ -432,7 +506,11 @@ export function openJoin(code = "") {
     const c = readCode(inp.value);
     if (!c && (cloud || inp.value.trim())) { inp.classList.remove("shake"); void inp.offsetWidth; inp.classList.add("shake"); return; }
     if (!cloud) { app.pendingJoin(c); sheet.close(); return app.signIn(); }
-    let id;
-    if (await online($(".btn-save", el), async () => (id = await app.store.join(c)))) { app.pendingJoin(null); haptic(18); sheet.close(); app.go("trip?id=" + id); }
+    let j;
+    if (!(await online($(".btn-save", el), async () => (j = await app.store.join(c, myName()))))) return;
+    app.pendingJoin(null); haptic(18); sheet.close();
+    if (!j.asked) return app.go("trip?id=" + j.id);
+    answered.delete(j.id); app.store.saveSettings({ asks: [...waits().filter((w) => w.trip !== j.id), { trip: j.id, name: j.name, code: c, at: Date.now() }] });
+    toast(t("tr.asked"), { duration: 8000 }); app.go("lending");
   });
 }

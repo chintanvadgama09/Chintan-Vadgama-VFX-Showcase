@@ -12,6 +12,7 @@ import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
+import com.google.firebase.firestore.WriteBatch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -40,14 +41,15 @@ interface Store {
     fun putLoan(person: String, l: Loan)
     fun dropLoan(person: String, id: String)
 
-    // Trips. Every call takes the trip as it is now, because a shared one lives somewhere else than your own.
+    // Trips. Every call takes the trip as it is now, because a shared one lives somewhere else than your own,
+    // and for a shared one the line [a] for its activity list: without it the change is refused.
     fun putTrip(t: Trip)
-    fun patchTrip(t: Trip, patch: Map<String, Any>)
-    fun dropTrip(t: Trip)
-    fun putCost(t: Trip, c: Cost)
-    fun dropCost(t: Trip, id: String)
-    fun putMate(t: Trip, m: Mate)
-    fun dropMate(t: Trip, m: Mate)
+    fun patchTrip(t: Trip, patch: Map<String, Any>, a: Act?)
+    fun dropTrip(t: Trip, a: Act?)
+    fun putCost(t: Trip, c: Cost, a: Act?)
+    fun dropCost(t: Trip, id: String, a: Act?)
+    fun putMate(t: Trip, m: Mate, a: Act?)
+    fun dropMate(t: Trip, m: Mate, a: Act?)
     /** Waits until everything so far is safely stored on the phone. */
     suspend fun flush()
     fun stop()
@@ -113,12 +115,12 @@ class LocalStore(ctx: Context) : Store {
     override fun dropLoan(person: String, id: String) = edit(person) { p -> p.copy(loans = p.loans.filter { it.id != id }) }
     private fun trip(t: Trip, f: (Trip) -> Trip) { trips = trips.map { if (it.id == t.id) f(it) else it }; changed() }
     override fun putTrip(t: Trip) { trips = trips.filter { it.id != t.id } + t; changed() }
-    override fun patchTrip(t: Trip, patch: Map<String, Any>) = trip(t) { it.copy(name = patch["name"] as? String ?: it.name, look = patch["look"] as? Int ?: it.look, done = patch["done"] as? Boolean ?: it.done) }
-    override fun dropTrip(t: Trip) { trips = trips.filter { it.id != t.id }; changed() }
-    override fun putCost(t: Trip, c: Cost) = trip(t) { x -> x.copy(items = x.items.filter { it.id != c.id } + c) }
-    override fun dropCost(t: Trip, id: String) = trip(t) { x -> x.copy(items = x.items.filter { it.id != id }) }
-    override fun putMate(t: Trip, m: Mate) = trip(t) { x -> x.copy(people = x.people.filter { it.id != m.id } + m) }
-    override fun dropMate(t: Trip, m: Mate) = trip(t) { x -> x.copy(people = x.people.filter { it.id != m.id }) }
+    override fun patchTrip(t: Trip, patch: Map<String, Any>, a: Act?) = trip(t) { it.copy(name = patch["name"] as? String ?: it.name, look = patch["look"] as? Int ?: it.look, done = patch["done"] as? Boolean ?: it.done, budget = patch["budget"] as? Double ?: it.budget) }
+    override fun dropTrip(t: Trip, a: Act?) { trips = trips.filter { it.id != t.id }; changed() }
+    override fun putCost(t: Trip, c: Cost, a: Act?) = trip(t) { x -> x.copy(items = x.items.filter { it.id != c.id } + c) }
+    override fun dropCost(t: Trip, id: String, a: Act?) = trip(t) { x -> x.copy(items = x.items.filter { it.id != id }) }
+    override fun putMate(t: Trip, m: Mate, a: Act?) = trip(t) { x -> x.copy(people = x.people.filter { it.id != m.id } + m) }
+    override fun dropMate(t: Trip, m: Mate, a: Act?) = trip(t) { x -> x.copy(people = x.people.filter { it.id != m.id }) }
     override suspend fun flush() = suspendCancellableCoroutine { c -> io.execute { c.resume(Unit) } }
     override fun stop() { emit = null; io.shutdown() }
 }
@@ -244,42 +246,85 @@ class CloudStore(ctx: Context, private val db: FirebaseFirestore, private val ui
     override fun dropLoan(person: String, id: String) { pref(person).update(FieldPath.of("entries", id), FieldValue.delete()).addOnFailureListener(::failP) }
 
     override fun putTrip(t: Trip) { tref(t).set(t.toMap(false)).addOnFailureListener(::failP) }
-    override fun patchTrip(t: Trip, patch: Map<String, Any>) { tref(t).update(patch).addOnFailureListener(::failP) }
-    override fun dropTrip(t: Trip) {
+
+    /** An admin changed the trip in the meantime, or you are no longer in it. Firestore has already put back what was there. */
+    private fun failT(e: Exception) { if ((e as? FirebaseFirestoreException)?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) onError(t("tr.denied")) else failP(e) }
+    private fun at(vararg p: String) = FieldPath.of(*p)
+    /** Changes single fields of a trip, in a shared one together with its activity line. A full list loses its oldest lines. */
+    private fun change(t: Trip, a: Act?, f: List<Pair<FieldPath, Any>>, more: WriteBatch.() -> Unit = {}) {
+        val all = f + if (!t.shared || a == null) emptyList() else listOf(at("log", a.id) to a.toMap(), at("last") to a.id) +
+            if (t.log.size >= Act.FULL) t.log.drop(Act.KEEP).takeLast(40).map { at("log", it.id) to FieldValue.delete() } else emptyList()
+        val rest = all.drop(1).flatMap { listOf(it.first, it.second) }.toTypedArray()
+        db.batch().apply { update(tref(t), all[0].first, all[0].second, *rest); more() }.commit().addOnFailureListener { if (t.shared) failT(it) else failP(it) }
+    }
+    /** A new invitation code; the old one stops working. */
+    private fun WriteBatch.swapCode(t: Trip, code: String) { if (t.code.isNotEmpty()) delete(codes.document(t.code)); set(codes.document(code), invitation(t.id, t.name, t.mate(t.me)?.name)) }
+    private fun invitation(id: String, name: String, by: String?) = mapOf("trip" to id, "name" to name.take(60), "by" to by.orEmpty().take(40))
+
+    override fun patchTrip(t: Trip, patch: Map<String, Any>, a: Act?) = change(t, a, patch.map { (k, v) -> at(k) to v })
+    override fun dropTrip(t: Trip, a: Act?) {
         if (!t.shared) { tref(t).delete().addOnFailureListener(::fail); return }
         // whoever started it can end it for everybody; anybody else only takes themselves out
-        if (t.owner == uid) db.batch().apply { delete(tref(t)); if (t.code.isNotEmpty()) delete(codes.document(t.code)) }.commit().addOnFailureListener(::failP)
-        else tref(t).update(buildMap { put("uids", FieldValue.arrayRemove(uid)); if (t.me.isNotEmpty()) put("people.${t.me}.uid", FieldValue.delete()) }).addOnFailureListener(::failP)
+        if (t.owner == uid) db.batch().apply { delete(tref(t)); if (t.code.isNotEmpty()) delete(codes.document(t.code)) }.commit().addOnFailureListener(::failT)
+        else change(t, a, buildList {
+            add(at("uids") to FieldValue.arrayRemove(uid)); if (uid in t.admins) add(at("admins") to FieldValue.arrayRemove(uid))
+            if (t.me.isNotEmpty()) { add(at("people", t.me, "uid") to FieldValue.delete()); add(at("people", t.me, "upi") to FieldValue.delete()) }
+        })
     }
-    override fun putCost(t: Trip, c: Cost) { tref(t).update(FieldPath.of("items", c.id), c.toMap()).addOnFailureListener(::failP) }
-    override fun dropCost(t: Trip, id: String) { tref(t).update(FieldPath.of("items", id), FieldValue.delete()).addOnFailureListener(::failP) }
-    override fun putMate(t: Trip, m: Mate) { tref(t).update(FieldPath.of("people", m.id), m.toMap()).addOnFailureListener(::failP) }
-    override fun dropMate(t: Trip, m: Mate) {
-        val out = t.shared && m.uid.isNotEmpty() && m.uid != uid && t.owner == uid
-        if (!out) { tref(t).update(FieldPath.of("people", m.id), FieldValue.delete()).addOnFailureListener(::failP); return }
-        // they know the old invitation, so it stops working too
+    override fun putCost(t: Trip, c: Cost, a: Act?) = change(t, a, listOf(at("items", c.id) to c.toMap()))
+    override fun dropCost(t: Trip, id: String, a: Act?) = change(t, a, listOf(at("items", id) to FieldValue.delete()))
+    override fun putMate(t: Trip, m: Mate, a: Act?) = change(t, a, listOf(at("people", m.id) to m.toMap()))
+    override fun dropMate(t: Trip, m: Mate, a: Act?) {
+        if (!t.shared || m.uid.isEmpty()) { change(t, a, listOf(at("people", m.id) to FieldValue.delete())); return }
+        // whoever is part of an expense stays in the list, otherwise the sums would no longer work out
+        putOut(t, m.uid, listOf(at("people", m.id) to if (t.involved(m.id)) Mate(m.id, m.name, "", m.at).toMap() else FieldValue.delete()), a)
+    }
+    /** Takes an account out. They know the old invitation, so it stops working too. */
+    private fun putOut(t: Trip, who: String, f: List<Pair<FieldPath, Any>>, a: Act?) {
         val code = Trip.newCode()
-        db.batch().apply {
-            // whoever is part of an expense stays in the list, otherwise the sums would no longer work out
-            update(tref(t), FieldPath.of("people", m.id), if (t.involved(m.id)) Mate(m.id, m.name, "", m.at).toMap() else FieldValue.delete(), "uids", FieldValue.arrayRemove(m.uid), "code", code)
-            if (t.code.isNotEmpty()) delete(codes.document(t.code)); set(codes.document(code), mapOf("trip" to t.id, "name" to t.name, "by" to (t.mate(t.me)?.name ?: "")))
-        }.commit().addOnFailureListener(::failP)
+        change(t, a, f + listOf(at("uids") to FieldValue.arrayRemove(who), at("code") to code) + if (who in t.admins) listOf(at("admins") to FieldValue.arrayRemove(who)) else emptyList()) { swapCode(t, code) }
     }
+
+    // ── what admins do ────────────────────────────────────────
+    /** Somebody who joined but never said who they are. */
+    fun dropAccount(t: Trip, who: String, a: Act?) = putOut(t, who, emptyList(), a)
+    fun answer(t: Trip, who: String, yes: Boolean, a: Act?) = change(t, a, listOf(at("asks", who) to FieldValue.delete()) + if (yes) listOf(at("uids") to FieldValue.arrayUnion(who)) else emptyList())
+    fun renewCode(t: Trip, a: Act?) { val code = Trip.newCode(); change(t, a, listOf(at("code") to code)) { swapCode(t, code) } }
+    fun setAdmin(t: Trip, who: String, on: Boolean, a: Act?) = change(t, a, listOf(at("admins") to if (on) FieldValue.arrayUnion(who) else FieldValue.arrayRemove(who)))
+    /** You stay an admin. */
+    fun handOver(t: Trip, who: String, a: Act?) = change(t, a, listOf(at("owner") to who, at("admins") to (t.admins - who + uid).distinct()))
 
     // ── inviting and joining: these need a connection, so the caller waits and is told how it went ──
     /** Moves a trip of your own to where others can see it, in one step: either all of it happens or none. */
-    suspend fun share(t: Trip, myName: String) {
-        val code = Trip.newCode(); val me = t.mate(t.me)
-        val s = t.copy(shared = true, owner = uid, code = code, uids = listOf(uid), people = t.people.map { if (it.id == me?.id) Mate(it.id, myName, uid, it.at) else it })
-        db.batch().apply { set(shared.document(t.id), s.toMap(false)); set(codes.document(code), mapOf("trip" to t.id, "name" to t.name, "by" to myName)); delete(meta.document("trip_${t.id}")) }.commit().await()
+    suspend fun share(t: Trip, myName: String, upi: String, a: Act) {
+        val code = Trip.newCode()
+        val s = t.copy(shared = true, owner = uid, code = code, uids = listOf(uid), items = t.items.map { it.ownedBy(uid) },
+            people = t.people.map { if (it.id == t.me) Mate(it.id, myName, uid, it.at, upi.ifEmpty { it.upi }) else it })
+        db.batch().apply { set(shared.document(t.id), s.toMap(false) + mapOf("log" to mapOf(a.id to a.toMap()), "last" to a.id)); set(codes.document(code), invitation(t.id, t.name, myName)); delete(meta.document("trip_${t.id}")) }.commit().await()
         runCatching { io.execute(::hear) }
     }
-    /** Returns the trip's id. */
-    suspend fun join(code: String): String {
-        val c = codes.document(code).get(Source.SERVER).await(); val id = c.getString("trip") ?: throw NoSuchElementException(code)
-        if (joined.none { it.id == id }) shared.document(id).update(mapOf("uids" to FieldValue.arrayUnion(uid), "via" to code)).await()
+
+    class Joined(val trip: String, val name: String, val asked: Boolean)
+    class Paused : Exception()
+    private suspend fun <T> orDenied(f: suspend () -> T): T? = try { f() } catch (e: FirebaseFirestoreException) { if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) null else throw e }
+    /** In you go, or in line if the admins want to be asked first. Nobody outside can look at the trip to find out which, so it is simply tried. */
+    suspend fun join(code: String, myName: String): Joined {
+        val c = codes.document(code).get(Source.SERVER).await(); val id = c.getString("trip") ?: throw NoSuchElementException(code); val name = c.getString("name") ?: ""
+        val ref = shared.document(id)
+        suspend fun enter(k: String, f: FieldPath, v: Any) = orDenied {
+            val a = Act(newId(), uid, myName, System.currentTimeMillis(), k, uid, myName, 0.0)
+            ref.update(f, v, at("via"), code, at("log", a.id), a.toMap(), at("last"), a.id).await(); true
+        } == true
+        val inside = joined.any { it.id == id } || orDenied { ref.get(Source.SERVER).await().exists() } == true
+        val asked = !inside && !enter("join", at("uids"), FieldValue.arrayUnion(uid))
+        if (asked && !enter("ask", at("asks", uid), mapOf("name" to myName.take(40), "at" to System.currentTimeMillis()))) throw Paused()
         runCatching { io.execute(::hear) }
-        return id
+        return Joined(id, name, asked)
+    }
+    /** Changed your mind before anybody answered. If somebody has, there is nothing left to take back. */
+    fun unask(trip: String, myName: String) {
+        val a = Act(newId(), uid, myName, System.currentTimeMillis(), "unask", uid, myName, 0.0)
+        shared.document(trip).update(at("asks", uid), FieldValue.delete(), at("log", a.id), a.toMap(), at("last"), a.id)
     }
     override suspend fun flush() { withTimeoutOrNull(6000) { db.waitForPendingWrites().await() } }
     override fun stop() { emit = null; hearing?.remove(); hearing = null; regs.forEach { it.remove() }; runCatching { net.unregisterNetworkCallback(netCb) }; io.shutdown() }

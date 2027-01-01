@@ -111,6 +111,8 @@ class Settings(
     val payees: Map<String, Payee>,
     /** The budget each earlier month had, by "2026-12". 0: that month is left out of the total balance. */
     val budgets: Map<String, Double>, val goal: Goal?,
+    /** Where friends send you money, and the trips you have asked to join. */
+    val upi: String, val waits: List<Wait>,
     /** Untouched copy of what is stored, so a backup keeps fields this app doesn't know. */
     val raw: Map<String, Any?>,
 ) {
@@ -133,7 +135,8 @@ class Settings(
                 rules = (m["recurring"] as? List<*>).orEmpty().mapNotNull { Rule.from(it as? Map<*, *>) },
                 payees = (m["payees"] as? Map<*, *>).orEmpty().entries.mapNotNull { (k, v) -> (v as? Map<*, *>)?.let { k.toString() to Payee(it["cat"] as? String ?: "", it["name"] as? String ?: "", it["skip"] == true) } }.toMap(),
                 budgets = (m["budgets"] as? Map<*, *>).orEmpty().entries.associate { it.key.toString() to n(it.value) },
-                goal = (m["goal"] as? Map<*, *>)?.let { Goal(it["name"] as? String ?: "", n(it["amount"])) }?.takeIf { it.amount > 0 }, raw = m,
+                goal = (m["goal"] as? Map<*, *>)?.let { Goal(it["name"] as? String ?: "", n(it["amount"])) }?.takeIf { it.amount > 0 },
+                upi = readUpi(m["upi"] as? String ?: "") ?: "", waits = (m["asks"] as? List<*>).orEmpty().mapNotNull { Wait.from(it as? Map<*, *>) }, raw = m,
             )
         }
         fun catFrom(c: Map<*, *>?): Cat? {
@@ -144,6 +147,13 @@ class Settings(
 }
 
 class Payee(val cat: String, val name: String, val skip: Boolean = false) { fun toMap(): Map<String, Any> = mapOf("cat" to cat, "name" to name, "skip" to skip) }
+
+/** You asked to join this trip and an admin hasn't answered yet. */
+class Wait(val trip: String, val name: String, val code: String, val at: Long) {
+    fun toMap(): Map<String, Any> = mapOf("trip" to trip, "name" to name, "code" to code, "at" to at)
+    fun old(now: Long) = now - at > 14 * 86400000L
+    companion object { fun from(m: Map<*, *>?): Wait? = Wait(m?.get("trip") as? String ?: return null, m["name"] as? String ?: "", m["code"] as? String ?: "", (m["at"] as? Number)?.toLong() ?: 0L) }
+}
 
 /** Something to save for. */
 class Goal(val name: String, val amount: Double)

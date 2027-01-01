@@ -118,7 +118,7 @@ Every delete shows an **Undo** toast.
 
 **Lending** — who owes you and whom you owe, with due dates, settle up and split a bill. It never touches your spending, budget or rating. The Android app shows the same people.
 
-**Trips** — add people, note who paid, split equally or by amount, and see the fewest payments that settle everything. Only your own share counts as your spending. Invite friends with a link (`?trip=CODE`) or a code; that needs Google sign-in and the published rules.
+**Trips** — add people, note who paid, split equally or by amount, and see the fewest payments that settle everything. Only your own share counts as your spending. Invite friends with a link (`?trip=CODE`) or a code; that needs Google sign-in and the published rules. In a shared trip everybody changes only what they added; admins can change everything and let people in. Choosing admins, the trip budget, pausing joining and the activity list are in the Android app.
 
 **Quick add** — type `chai 20` as the note and leave the amount empty: both the amount and the category fill in.
 
@@ -137,7 +137,9 @@ users/{uid}/meta/person_{id}   { kind: "person", name, phone, due, createdAt,
                                  entries: { id: { dir: "gave"|"got", amount, date, note, createdAt } } }
 users/{uid}/meta/trip_{id}     { kind: "trip", … }   // a trip that is not shared yet, plus me: personId
 trips/{id}                     { kind: "trip", name, look, cur, done, createdAt, owner, code, uids: [...],
-                                 people: { id: { name, at, uid? } },
+                                 admins?: [uid], ask?, paused?, asks?: { uid: { name, at } }, budget?,
+                                 log: { id: { u, a, at, k, id, n?, v? } }, last,   // every change adds one line; the rules check it
+                                 people: { id: { name, at, uid?, upi? } },          // items also carry u: the account that added them
                                  items: { id: { kind: "spend", amount, note, date, by, createdAt, category, mode, split: { personId: amount } }
                                             | { kind: "pay", amount, note, date, by, to, createdAt } } }
 trip_codes/{code}              { trip, name, by }    // the invitation

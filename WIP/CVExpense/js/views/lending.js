@@ -4,7 +4,7 @@ import { esc, refs, odometer } from "../ui.js";
 import { icon } from "../icons.js";
 import { money, relDay } from "../data.js";
 import { lendTotals, loansOf, dueLabel, face, openLoan, openPerson, openSplit } from "../lend.js";
-import { standing, faces, scene, openTripEdit, openJoin } from "../trip.js";
+import { standing, faces, scene, openTripEdit, openJoin, waits, cancelWait } from "../trip.js";
 import { t } from "../i18n.js";
 
 export function mount(el) {
@@ -37,12 +37,13 @@ export function mount(el) {
 
   let first = true, sig = "";
   function trips() {
-    const list = app.state.trips, s = JSON.stringify(list.map((T) => [T.id, T.name, T.look, T.my, T.done, T.shared, T.unclaimed, T.items.length, T.people.map((p) => p.name)]));
+    const list = app.state.trips, s = JSON.stringify(list.map((T) => [T.id, T.name, T.look, T.my, T.done, T.shared, T.unclaimed, T.items.length, T.people.map((p) => p.name), T.asks.length]).concat([waits().map((w) => w.trip)]));
     if (s === sig) return; // the pictures keep moving while something else changes
     sig = s;
-    x.trips.innerHTML = !list.length ? `<article class="card trip0"><div class="trip-sc">${scene(0)}</div><div><h2>${t("tr.empty_t")}</h2><p>${t("tr.empty_b")}</p><button type="button" class="btn solid" data-act="trip">${icon("plus")}${t("tr.new")}</button></div></article>`
+    const wait = waits().filter((w) => !list.some((T) => T.id === w.trip)).map((w) => `<article class="card tr-done tr-wait-row">${icon("lock")}<p>${esc(w.name || w.code)}<br><small class="none">${t("tr.waiting")}</small></p><button type="button" class="icon-btn" data-unask="${esc(w.trip)}" aria-label="${esc(t("tr.wait_x"))}">${icon("x")}</button></article>`).join("");
+    x.trips.innerHTML = wait + (!list.length ? `<article class="card trip0"><div class="trip-sc">${scene(0)}</div><div><h2>${t("tr.empty_t")}</h2><p>${t("tr.empty_b")}</p><button type="button" class="btn solid" data-act="trip">${icon("plus")}${t("tr.new")}</button></div></article>`
       : list.map((T, i) => { const [say, cls] = standing(T); return `<a class="card trip ${T.done ? "off" : ""}" style="--i:${Math.min(i, 6)}" href="#/trip?id=${encodeURIComponent(T.id)}"><span class="trip-sc">${scene(T.look)}</span><span class="trip-m">${faces(T)}${T.shared ? icon("link") : ""}</span><b>${esc(T.name)}</b><small class="${cls}">${esc(say)}</small></a>`; }).join("")
-        + `<button type="button" class="card trip-new" data-act="trip"><span>${icon("plus")}</span>${t("tr.new")}</button>`;
+        + `<button type="button" class="card trip-new" data-act="trip"><span>${icon("plus")}</span>${t("tr.new")}</button>`);
   }
   function render() {
     trips();
@@ -65,6 +66,7 @@ export function mount(el) {
   x.q.addEventListener("input", () => { q = x.q.value; render(); });
   el.addEventListener("click", (e) => {
     const p = e.target.closest("[data-p]"), act = e.target.closest("[data-act]")?.dataset.act;
+    const w = e.target.closest("[data-unask]"); if (w) return cancelWait(w.dataset.unask);
     if (p) openPerson(p.dataset.p);
     if (act === "add") openLoan();
     if (act === "split") openSplit();

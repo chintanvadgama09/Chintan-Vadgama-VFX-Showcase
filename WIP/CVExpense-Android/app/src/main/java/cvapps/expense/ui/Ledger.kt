@@ -188,7 +188,7 @@ private fun SwipeRow(x: Txn, sn: Snap, last: Boolean, modifier: Modifier) {
                 fun end() {
                     val d = dx
                     scope.launch {
-                        if (d < -arm) { animate(d, -size.width.toFloat(), animationSpec = tween(170)) { v, _ -> dx = v }; buzz.confirm(); Hub.removeWithUndo(now) }
+                        if (d < -arm && Hub.mayRemove(now)) { animate(d, -size.width.toFloat(), animationSpec = tween(170)) { v, _ -> dx = v }; buzz.confirm(); Hub.removeWithUndo(now) }
                         else { if (d > arm) { buzz.confirm(); Hub.repeatToday(now) }; launch { pop.animateTo(0f) }; animate(d, 0f, animationSpec = spring(.72f, 420f)) { v, _ -> dx = v } }
                     }
                 }

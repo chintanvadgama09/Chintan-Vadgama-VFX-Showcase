@@ -16,7 +16,7 @@ import * as Budgets from "./views/budgets.js";
 import * as Settings from "./views/settings.js";
 import * as TripPage from "./views/trip.js";
 import { cleanPerson, mergePeople, openLoan } from "./lend.js";
-import { cleanTrip, shares, mergeTrips, sampleTrip, readCode, openJoin, openSpend, removeCost, tripOf } from "./trip.js";
+import { cleanTrip, shares, mergeTrips, sampleTrip, readCode, openJoin, openSpend, removeCost, tripOf, checkWaits } from "./trip.js";
 import { initAppearance, applyAccent } from "./appearance.js";
 
 initAppearance();
@@ -134,6 +134,7 @@ function startSession(store, user) {
     renderChrome();
     if (!shown) { shown = true; showApp(); route(); openPendingAdd(); if (pendingCode()) setTimeout(() => document.querySelector(".sheet-wrap") || openJoin(pendingCode()), 500); }
     else { current?.update?.(); dispatchEvent(new Event("cvx:people")); }
+    if (store.kind === "cloud") checkWaits();
     if (store.kind === "cloud" && !offeredImport) offerImport();
   });
 }
@@ -344,6 +345,7 @@ app.setLang = (l) => {
   if (app.store && app.state.settings.lang !== l) app.store.saveSettings({ lang: l });
 };
 
+window.addEventListener("cvx:denied", () => toast(t("tr.denied"), { kind: "err", duration: 8000 }));
 window.addEventListener("cvx:error", (e) => {
   const d = e.detail || {};
   const msg = d.code === "permission-denied" ? t("err.denied") : t("err.sync", { e: d.code || d.message || "unknown error" });
